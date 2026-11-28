@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'WE7.03 2026-11-28 13:30';
+  var BUILD = 'WE7.04 2026-11-28 18:00';
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1767,7 +1767,7 @@
     <div id="panel-loadout" class="stash-panel active" role="tabpanel" aria-labelledby="tab-loadout">
       <div class="loadout">
         <div>
-          <p class="panel-sub">点击装备格可卸下（放回仓库）· 安全箱默认 2 格，商店可购买 4 / 6 / 9 格 · 阵亡不掉 · 卡包默认 2 格，商店可升级 4 / 6 格（房卡必须装进卡包才能带进局） · 胸挂格子和背包合并计算 · 装备价值按「武器＋护甲＋背包＋胸挂」计算，开局时检测</p>
+          <p class="panel-sub">点击装备格可卸下（放回仓库）· 安全箱默认 2 格，商店可购买 4 / 6 / 9 格 · 阵亡不掉 · 卡包默认 2 格，商店可升级 4 / 6 格（房卡必须装进卡包才能带进局，卡包和房卡阵亡也不掉落） · 胸挂格子和背包合并计算 · 装备价值按「武器＋护甲＋背包＋胸挂」计算，开局时检测</p>
           <div id="equip-slots" class="loadout-slots"></div>
           <p class="panel-sub" id="cardpack-hint" style="margin-top:10px">卡包（房卡只能放这里带进局内）</p>
           <div id="cardpack-slots" class="loadout-slots" style="grid-template-columns:repeat(auto-fill,minmax(86px,1fr));margin-top:6px"></div>
@@ -4635,6 +4635,13 @@ function renderSettlement(items, point, opts) {
       smeta.textContent = '安全箱保护 · 已带回仓库';
       srow.appendChild(sname); srow.appendChild(smeta); list.appendChild(srow);
     }
+    (opts.keptCards || []).forEach(function(kc) {
+      var krow = document.createElement('div'); krow.className = 'settlement-item';
+      krow.insertAdjacentHTML('afterbegin', itemIcon(kc));
+      var kname = document.createElement('span'); kname.className = kc.rarity + '-text'; kname.textContent = kc.name;
+      var kmeta = document.createElement('span'); kmeta.style.color = '#86efac'; kmeta.textContent = '卡包保护 · 已带回仓库';
+      krow.appendChild(kname); krow.appendChild(kmeta); list.appendChild(krow);
+    });
     lostItems.forEach(function(it) {
       var row = document.createElement('div'); row.className = 'settlement-item lost';
       row.insertAdjacentHTML('afterbegin', itemIcon(it));
@@ -4732,19 +4739,23 @@ function handlePlayerDeath() {
 
   var lostItems = bag.filter(Boolean);
   var lostGear = EQUIP_SLOTS.map(function(slot) { return equip[slot.key]; })
-    .filter(function(it) { return it && it.equip !== 'safebox'; });   // 安全箱本体不丢
+    .filter(function(it) { return it && it.equip !== 'safebox' && it.equip !== 'cardpack'; });   // WE7.04：安全箱 / 卡包本体不丢   // 安全箱本体不丢
   var lostValue = lostItems.reduce(function(sum, it) { return sum + it.value; }, 0);
 
   // W6.3：安全箱内的物品阵亡后保底带回，直接进仓库
   var securedList = SECURE_SLOTS.filter(Boolean);
   securedList.forEach(function(si) { stash.push(si); });
   var securedItem = securedList[0] || null;
+  /* WE7.04：卡包里的房卡保底带回仓库（卡包与房卡阵亡不掉落，同安全箱待遇） */
+  var keptCards = CARDPACK_SLOTS.filter(Boolean);
+  keptCards.forEach(function(ci) { stash.push(ci); });
 
   // 清空：背包、配装（安全箱保留）、本局快照
   bag.fill(null); RUN_BAG = [];
-  var keepSafeBox = equip.safebox;
-  equip = { weapon:null, armor:null, pack:null, rig:null, med:null, safebox:keepSafeBox };
+  var keepSafeBox = equip.safebox, keepCardpack = equip.cardpack;
+  equip = { weapon:null, armor:null, pack:null, rig:null, med:null, safebox:keepSafeBox, cardpack:keepCardpack };
   SECURE_SLOTS = [null, null];
+  CARDPACK_SLOTS = CARDPACK_SLOTS.map(function() { return null; });   // 卡包里的卡已保回仓库
   syncBagSize(false);
   totalRuns++;
   /* W16.21：失败也有少量经验（击杀与坚持时间折算） */
@@ -4754,7 +4765,7 @@ function handlePlayerDeath() {
   renderLoot(); renderStash(); renderLoadout(); renderShop();
 
   deathEl.style.display = 'none';
-  renderSettlement([], null, { failed:true, lostItems:lostItems, lostGear:lostGear, lostValue:lostValue, securedItem:securedItem });
+  renderSettlement([], null, { failed:true, lostItems:lostItems, lostGear:lostGear, lostValue:lostValue, securedItem:securedItem, keptCards:keptCards });
   settlementOverlay.classList.add('open');
   document.getElementById('settlement-close').focus({preventScroll:true});
   /* W14.4：联机局失败 → 清掉「本局已开始」标记，回到组队等待状态，
@@ -4782,17 +4793,21 @@ function handleRunTimeout() {
 
   var lostItems = bag.filter(Boolean);
   var lostGear = EQUIP_SLOTS.map(function(slot) { return equip[slot.key]; })
-    .filter(function(it) { return it && it.equip !== 'safebox'; });
+    .filter(function(it) { return it && it.equip !== 'safebox' && it.equip !== 'cardpack'; });   // WE7.04：安全箱 / 卡包本体不丢
   var lostValue = lostItems.reduce(function(sum, it) { return sum + it.value; }, 0);
 
   var securedList = SECURE_SLOTS.filter(Boolean);
   securedList.forEach(function(si) { stash.push(si); });
   var securedItem = securedList[0] || null;
+  /* WE7.04：卡包里的房卡保底带回仓库（卡包与房卡阵亡不掉落，同安全箱待遇） */
+  var keptCards = CARDPACK_SLOTS.filter(Boolean);
+  keptCards.forEach(function(ci) { stash.push(ci); });
 
   bag.fill(null); RUN_BAG = [];
-  var keepSafeBox = equip.safebox;
-  equip = { weapon:null, armor:null, pack:null, rig:null, med:null, safebox:keepSafeBox };
+  var keepSafeBox = equip.safebox, keepCardpack = equip.cardpack;
+  equip = { weapon:null, armor:null, pack:null, rig:null, med:null, safebox:keepSafeBox, cardpack:keepCardpack };
   SECURE_SLOTS = [null, null];
+  CARDPACK_SLOTS = CARDPACK_SLOTS.map(function() { return null; });   // 卡包里的卡已保回仓库
   syncBagSize(false);
   totalRuns++;
   lastXpResult = addXp(calcRunXp(false, kills, 0, performance.now() - runStart));
@@ -4801,7 +4816,7 @@ function handleRunTimeout() {
   renderLoot(); renderStash(); renderLoadout(); renderShop();
 
   renderSettlement([], null, { failed:true, timedOut:true, lostItems:lostItems, lostGear:lostGear,
-    lostValue:lostValue, securedItem:securedItem });
+    lostValue:lostValue, securedItem:securedItem, keptCards:keptCards });
   settlementOverlay.classList.add('open');
   document.getElementById('settlement-close').focus({preventScroll:true});
   if (mpInRoom()) {
@@ -11629,6 +11644,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'WE7.04', t:'2026年11月28日 18:00', items:[
+    { k:'调整', d:'卡包与房卡改为阵亡不掉落（和安全箱一样）：阵亡 / 迷失时卡包本体保住，卡包里装的房卡也全部保回仓库，结算单里会列出「卡包保护 · 已带回仓库」' }
+  ]},
   { v:'WE7.03', t:'2026年11月28日 13:30', items:[
     { k:'修复', d:'组队房间码和 S0 正式服完全一致：统一的 6 位纯数字房间码，删掉「9 开头 7 位源头房号」——之前建出来的 7 位码连自己这边都提示「请输入 6 位房间码」，好友根本进不来' },
     { k:'优化', d:'建房自动查重：生成的房间码如果撞上正在等待的房间，自动换一个，不会加错门' }
