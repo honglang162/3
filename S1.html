@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'WE7.04 2026-11-28 18:00';
+  var BUILD = 'WE7.05 2026-11-29 16:00';
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1672,7 +1672,7 @@
 
     <div class="start-foot">
       <span class="keys">局内操作：<i>WASD</i> 移动 · <i>鼠标</i> 射击 · <i>R</i> 装填 · <i>C</i> 滑铲 · <i>F</i> 搜刮/撤离 · <i>I</i> 背包 · <i>H</i> 治疗 · <i>O</i> 地图 · <i>M</i> 音效</span>
-      <span>进度保存在本机浏览器 · <button id="sfx-toggle" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">音效：开</button> · <button id="music-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">音乐：关</button> · <button id="tut-mode-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">教程：手游</button> · <button id="start-settings" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">设置</button> · <button id="start-check-update" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">检测更新</button> · <button id="start-changelog" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">更新日记</button> · <button id="start-reset" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px"><button id="live-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">🔴 直播</button> · <button id="start-reset" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">清空存档</button></span>
+      <span>进度保存在本机浏览器 · <button id="sfx-toggle" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">音效：开</button> · <button id="music-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">音乐：关</button> · <button id="tut-mode-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">教程：手游</button> · <button id="start-settings" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">设置</button> · <button id="start-check-update" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">检测更新</button> · <button id="start-changelog" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">更新日记</button> · <button id="start-reset" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">清空存档</button></span>
     </div>
   </div>
 </div>
@@ -2129,8 +2129,10 @@ function buildWallGrid() {
   for (var i = 0; i < wallGrid.length; i++) wallGrid[i] = [];
   for (var w = 0; w < walls.length; w++) {
     var wl = walls[w];
-    var c0 = Math.max(0, Math.floor(wl.x / GRID_SIZE)), c1 = Math.min(gridCols - 1, Math.floor((wl.x + wl.w) / GRID_SIZE));
-    var r0 = Math.max(0, Math.floor(wl.y / GRID_SIZE)), r1 = Math.min(gridRows - 1, Math.floor((wl.y + wl.h) / GRID_SIZE));
+    /* WE7.05：起止桶双向 clamp —— 房卡房间外壁整体在地图外侧（负坐标 / 超边界），
+       之前起点桶只 clamp 下限，纯越界墙 r0>c1 直接跳过没进网格，外壁形同虚设 */
+    var c0 = Math.min(gridCols - 1, Math.max(0, Math.floor(wl.x / GRID_SIZE))), c1 = Math.min(gridCols - 1, Math.max(0, Math.floor((wl.x + wl.w) / GRID_SIZE)));
+    var r0 = Math.min(gridRows - 1, Math.max(0, Math.floor(wl.y / GRID_SIZE))), r1 = Math.min(gridRows - 1, Math.max(0, Math.floor((wl.y + wl.h) / GRID_SIZE)));
     for (var cy2 = r0; cy2 <= r1; cy2++) for (var cx2 = c0; cx2 <= c1; cx2++) wallGrid[cy2 * gridCols + cx2].push(wl);
   }
 }
@@ -2139,8 +2141,11 @@ buildWallGrid();
 function hitWallFast(x, y, r) {
   if (!wallGrid) return hitWall(x, y, r);
   var margin = r + 4;
-  var c0 = Math.max(0, Math.floor((x - margin) / GRID_SIZE)), c1 = Math.min(gridCols - 1, Math.floor((x + margin) / GRID_SIZE));
-  var r0 = Math.max(0, Math.floor((y - margin) / GRID_SIZE)), r1 = Math.min(gridRows - 1, Math.floor((y + margin) / GRID_SIZE));
+  /* WE7.05：起点桶也要 clamp 上限 —— 外挂房卡房间在地图外侧（y 超下边 / x 超左右边），
+     玩家进房后 y-margin 越界，r0 算出比网格最大行还大的行号，r0>r1 循环空转，
+     整个墙检测直接失效 → 刷一张白卡就能穿墙进所有房间（吸墙 bug 根因） */
+  var c0 = Math.min(gridCols - 1, Math.max(0, Math.floor((x - margin) / GRID_SIZE))), c1 = Math.min(gridCols - 1, Math.max(0, Math.floor((x + margin) / GRID_SIZE)));
+  var r0 = Math.min(gridRows - 1, Math.max(0, Math.floor((y - margin) / GRID_SIZE))), r1 = Math.min(gridRows - 1, Math.max(0, Math.floor((y + margin) / GRID_SIZE)));
   for (var gy = r0; gy <= r1; gy++) for (var gx = c0; gx <= c1; gx++) {
     var cell = wallGrid[gy * gridCols + gx];
     for (var i = 0; i < cell.length; i++) {
@@ -11644,6 +11649,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'WE7.05', t:'2026年11月29日 16:00', items:[
+    { k:'修复', d:'重大修复：房卡房间「没有墙」——之前走进任何房卡房间后碰撞检测整体失效，刷一张白卡就能穿墙进所有房卡房间。根因是地图外侧房间的坐标超出碰撞网格范围导致查询空转，现已修复，每个房间都必须刷对应房卡才能进' },
+    { k:'移除', d:'删掉主菜单的「🔴 直播」按钮（直播面板代码保留，以后想加回随时可以）' }
+  ]},
   { v:'WE7.04', t:'2026年11月28日 18:00', items:[
     { k:'调整', d:'卡包与房卡改为阵亡不掉落（和安全箱一样）：阵亡 / 迷失时卡包本体保住，卡包里装的房卡也全部保回仓库，结算单里会列出「卡包保护 · 已带回仓库」' }
   ]},
@@ -12281,7 +12290,7 @@ function liveStop() {
   lstat('已停播');
 }
 /* ============ UI ============ */
-document.getElementById('live-btn').addEventListener('click', function () {
+var __liveBtn = document.getElementById('live-btn'); if (__liveBtn) __liveBtn.addEventListener('click', function () {   /* WE7.05：直播按钮已删，绑定改判空，面板代码保留备用 */
   document.getElementById('live-panel').classList.add('show');
   var ni = document.getElementById('live-name');
   if (!ni.value) {
