@@ -152,6 +152,7 @@
     <h1>开发者控制台 <span class="stat" id="hdr-ver"></span></h1>
     <span class="stat" id="hdr-stat">加载中…</span>
     <a class="refresh" href="/game.html" target="_blank">返回游戏</a>
+    <button class="refresh mla acc" id="btn-code" type="button" style="border-color:#7c5a1e;color:#e2c87f">💰 发码</button>
     <button class="refresh mla acc" id="btn-src" type="button">⌨ 源码</button>
     <button class="refresh mla" id="btn-upd" type="button">⇡ 检查更新</button>
     <button class="refresh mla" id="btn-refresh" type="button">↻ 刷新</button>
@@ -209,7 +210,56 @@
   </div>
 </div>
 
+<style>
+/* 发码面板 */
+#codemask { position:fixed; inset:0; z-index:1500; background:rgba(2,6,12,.9); display:none; align-items:center; justify-content:center; padding:16px; }
+#codemask.show { display:flex; }
+#codepanel { width:min(520px,100%); max-height:calc(100dvh - 32px); overflow:auto; border:1px solid #7c5a1e; border-radius:14px;
+  background:linear-gradient(180deg,#171a12,#0d1017); padding:20px; box-shadow:0 24px 60px rgba(0,0,0,.7); }
+#codepanel h2 { color:#e2c87f; font-size:20px; margin:0 0 6px; }
+#codepanel .csub { color:#8fa6bd; font-size:12px; line-height:1.6; margin-bottom:14px; }
+#codepanel label { display:block; color:#9db7cc; font-size:12px; margin:10px 0 4px; }
+#codepanel select, #codepanel input { width:100%; box-sizing:border-box; border:1px solid #475569; border-radius:6px;
+  background:#0d1420; color:#e6eef7; padding:9px 10px; font-size:13px; }
+.code-row { display:flex; gap:8px; margin-top:14px; }
+.code-row button { flex:1; border:1px solid #1d4ed8; border-radius:7px; background:#1d4ed8; color:#fff;
+  padding:11px; font-size:13px; font-weight:700; cursor:pointer; }
+.code-row button.gray { border-color:#475569; background:#182437; color:#cbd5e1; }
+#coderesult { margin-top:16px; border:1px dashed #4b3a26; border-radius:10px; padding:14px; text-align:center; display:none; }
+#coderesult .cc { font-size:28px; letter-spacing:.16em; color:#4ade80; font-weight:800; font-family:monospace; }
+#coderesult .ci { font-size:11px; color:#8fa6bd; margin-top:6px; line-height:1.6; }
+#codecopy { margin-top:10px; border:1px solid #166534; border-radius:7px; background:#166534; color:#fff; padding:9px 18px; font-size:12px; cursor:pointer; }
+</style>
+
 <!-- 源码口令门 -->
+<div id="codemask">
+  <div id="codepanel">
+    <button class="close-btn" id="code-x" type="button" style="float:right" aria-label="关闭">×</button>
+    <h2>💰 充值发码</h2>
+    <div class="csub">玩家微信付款并发来截图后，在这里选商品 → 生成兑换码 → 复制发给他。玩家在游戏内充值商店输入兑换码，物品立刻到账（每码只能用一次）。</div>
+    <label>商品</label>
+    <select id="code-item">
+      <option value="revive|1">🩸 重生卡 ×1 — ¥0.50</option>
+      <option value="gold|100000">💰 10 万金币礼包 — ¥0.10</option>
+      <option value="gold|250000">💰 25 万金币礼包 — ¥0.20</option>
+      <option value="gold|500000">💰 50 万大礼包 — ¥0.50</option>
+      <option value="gold|2500000">💰 250 万大礼包 — ¥2.00</option>
+    </select>
+    <label>备注（可选，记是谁买的）</label>
+    <input id="code-note" type="text" placeholder="例如：微信名 张三 / 群昵称" autocomplete="off">
+    <div class="code-row">
+      <button id="code-gen" type="button">生成兑换码</button>
+      <button id="code-list-btn" class="gray" type="button">查最近发码</button>
+    </div>
+    <div id="coderesult">
+      <div class="cc" id="code-value">CT-A1B2C3</div>
+      <div class="ci" id="code-info"></div>
+      <button id="codecopy" type="button">复制兑换码</button>
+    </div>
+    <div id="codelog" style="margin-top:12px;font-size:11px;color:#9db7cc;line-height:1.7;max-height:180px;overflow:auto"></div>
+  </div>
+</div>
+
 <div class="srcmask" id="srcgate">
   <div class="gatebox">
     <h2>主策划验证</h2>
@@ -229,7 +279,7 @@
 (function () {
   'use strict';
   /* 控制台自身版本号 —— 每次改完 dev.html 记得同步改这里，玩家端「检查更新」靠它对比 */
-  var DEV_VERSION = 'W16.99c';
+  var DEV_VERSION = 'W17.0';
   /* ---------- 后端（与游戏同一套 anon 通道） ---------- */
   var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
@@ -1350,7 +1400,77 @@
     setTimeout(function () { checkUpdate(false); }, 2500);   /* 打开后自动查一次新版本 */
   }
   boot();
+  window.__devApi = api; window.__devToast = toast;   /* 暴露给发码工具 */
 })();
+
+/* ===== 充值发码工具 ===== */
+(function initCodeTool() {
+  var mask = document.getElementById('codemask');
+  var btn = document.getElementById('btn-code');
+  if (!mask || !btn) return;
+  var A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   /* 去掉易混的 I O 0 1 */
+  function rnd(n) { var o = ''; for (var i = 0; i < n; i++) o += A[(Math.random() * A.length) | 0]; return o; }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function(c) { return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
+
+  btn.addEventListener('click', function() {
+    mask.classList.add('show');
+    document.getElementById('coderesult').style.display = 'none';
+  });
+  document.getElementById('code-x').addEventListener('click', function() { mask.classList.remove('show'); });
+  mask.addEventListener('click', function(e) { if (e.target === mask) mask.classList.remove('show'); });
+
+  document.getElementById('code-gen').addEventListener('click', function() {
+    var btnG = this;
+    var v = document.getElementById('code-item').value.split('|');
+    var item = v[0], qty = Number(v[1]) || 1;
+    var note = (document.getElementById('code-note').value || '').trim();
+    var code = 'CT-' + rnd(6);
+    btnG.disabled = true; btnG.textContent = '生成中…';
+    var data = JSON.stringify({ item:item, qty:qty, used:false, note:note, ts:Date.now(), by:'主策划' });
+    window.__devApi('/rest/v1/saves?on_conflict=user_id', {
+      method:'POST', headers:{ 'Prefer':'resolution=merge-duplicates,return=minimal' },
+      body:JSON.stringify({ user_id:'rc:' + code, data:data })
+    }).then(function() {
+      btnG.disabled = false; btnG.textContent = '生成兑换码';
+      document.getElementById('code-value').textContent = code;
+      document.getElementById('code-info').textContent =
+        (item === 'revive' ? '重生卡 ×' + qty : '金币 ×' + qty.toLocaleString()) +
+        (note ? ' · 备注：' + note : '') + ' · 未使用';
+      document.getElementById('coderesult').style.display = '';
+      window.__devToast('兑换码已生成，复制发给玩家即可', 'ok');
+      listCodes();
+    }).catch(function(e) {
+      btnG.disabled = false; btnG.textContent = '生成兑换码';
+      window.__devToast('生成失败：' + (e && e.message ? e.message : '网络错误'), 'err');
+    });
+  });
+
+  document.getElementById('codecopy').addEventListener('click', function() {
+    var code = document.getElementById('code-value').textContent.trim();
+    var done = function() { window.__devToast('已复制：' + code + '，发给玩家', 'ok'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done).catch(function(){ done(); });
+    else { var ta = document.createElement('textarea'); ta.value = code; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(ta); done(); }
+  });
+
+  function listCodes() {
+    var log = document.getElementById('codelog');
+    window.__devApi('/rest/v1/saves?select=user_id,data,updated_at&user_id=like.rc:CT-*&order=updated_at.desc&limit=20').then(function(rows) {
+      if (!rows || !rows.length) { log.innerHTML = '最近还没有发过码'; return; }
+      log.innerHTML = '<b>最近兑换码（20 条）：</b><br>' + rows.map(function(r) {
+        var d = r.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) {} }
+        d = d || {};
+        var code = String(r.user_id).replace(/^rc:/, '');
+        var what = d.item === 'revive' ? ('重生卡×' + d.qty) : ('金币×' + (d.qty || 0).toLocaleString());
+        return esc(code) + ' · ' + esc(what) + (d.used ? ' · <span style="color:#4ade80">已兑换</span>' : ' · <span style="color:#f0b429">未使用</span>') +
+          (d.note ? ' · ' + esc(d.note) : '');
+      }).join('<br>');
+    }).catch(function() { log.textContent = '读取失败'; });
+  }
+  document.getElementById('code-list-btn').addEventListener('click', listCodes);
+  listCodes();
+})();
+
 </script>
 </body>
 </html>
