@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.03 2026-11-30 19:38';   // 四人组队 + 开麦
+  var BUILD = 'W17.04 2026-11-30 20:25';   // 开麦按钮挪血条旁 + 语音音量全场一致
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -155,8 +155,10 @@
   .ui-btn:hover { background:#164e63; border-color:var(--cyan); }
   .ui-btn:active { transform:scale(.96); }
   #flip-btn { right:max(10px, env(safe-area-inset-right)); bottom:max(10px, env(safe-area-inset-bottom)); }
-  /* W17.23：联机开麦按钮（叠在治疗按钮上方，只在联机对局内出现） */
-  #mic-btn { right:max(10px, env(safe-area-inset-right)); bottom:calc(max(10px, env(safe-area-inset-bottom)) + 108px); }
+  /* W17.24：联机开麦按钮 —— 小方块放左上血条右侧（原来叠在滑铲键上方会挡操作） */
+  #mic-btn { left:150px; top:8px; right:auto; bottom:auto; min-height:0; height:30px; padding:0 8px;
+    display:inline-flex; align-items:center; gap:4px; font-size:12.5px; border-radius:6px; }
+  #mic-btn svg { width:14px; height:14px; flex:none; }
   #mic-btn.on { background:#0b3b21; border-color:#4ade80; color:#bbf7d0; }
   /* W6.1：背包按钮移到左下角，避开右上角的小地图 */
   #bag-btn { left:max(10px, env(safe-area-inset-left)); bottom:max(10px, env(safe-area-inset-bottom)); }
@@ -1580,7 +1582,7 @@
 <button id="revive-btn" class="ui-btn" type="button" aria-label="救援队友，按住不放" onselectstart="return false" oncontextmenu="return false"><i class="rv-ring" id="rv-ring"></i><img class="rv-ico" alt="" draggable="false" src="data:image/png;base64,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"><span class="rv-name" id="rv-name"></span></button>
 <button id="new-run-btn" class="ui-btn" type="button" hidden>再来一局</button>
 <button id="flip-btn" class="ui-btn" type="button">翻转屏幕</button>
-<button id="mic-btn" class="ui-btn" type="button" hidden aria-label="开关麦克风">🎤 开麦</button>
+<button id="mic-btn" class="ui-btn" type="button" hidden aria-label="开关麦克风"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5v4"/></svg><span>麦</span></button>
 <div id="save-hint">进度自动保存在本机</div>
 <div id="map-overlay" role="dialog" aria-modal="true" aria-labelledby="map-title">
   <div class="map-box">
@@ -6610,7 +6612,6 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
     try { want = mpInRoom() && runLive(); } catch (e) {}
     btn.hidden = !want;
     if (!want && micOn) micStop(false);
-    btn.textContent = micOn ? '🎤 已开麦·点关闭' : '🎤 开麦';
     btn.classList.toggle('on', micOn);
   }
   setInterval(ui, 600);
@@ -6688,12 +6689,7 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
       for (var i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
       var s = playAC.createBufferSource(); s.buffer = buf;
       var g = playAC.createGain();
-      /* 距离衰减：近的队友听得清，远的轻一点 */
-      var a = MP.allies[id], vol = 1;
-      if (a && typeof runLive === 'function' && runLive()) {
-        vol = Math.max(0.25, Math.min(1, 1.15 - Math.hypot(a.x - player.x, a.y - player.y) / 1100));
-      }
-      g.gain.value = vol;
+      g.gain.value = 1;   /* W17.24：音量全场一致，不随距离衰减 */
       var now = playAC.currentTime;
       if (playAt < now + 0.06) playAt = now + 0.06;
       if (playAt > now + 0.8) playAt = now + 0.06;   // 积压过多直接丢包追实时
@@ -11342,6 +11338,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.04', t:'2026年11月30日 20:25', items:[
+    { k:'调整', d:'联机开麦按钮改版：小方块（麦克风图标＋「麦」字）挪到左上角血条旁边，不再叠在滑铲键上方挡操作' },
+    { k:'调整', d:'队友语音音量改为全场一致，不再随距离衰减——远处的队友说话和身边一样清楚' }
+  ]},
   { v:'W17.03', t:'2026年11月30日 19:30', items:[
     { k:'新增', d:'组队升级 2~4 人：双人、三人、四人都能开局（也可房主单人先出发），全员点「准备」后房主才能开局；房间内显示 4 个队员位' },
     { k:'新增', d:'联机开麦：对局内右下新增「🎤 开麦」按钮，点击开/关麦；开麦后全队实时语音（音量随距离衰减），关麦即静音，退出对局自动关麦' }
