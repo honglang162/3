@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'WE7.06 2026-11-29 17:30';   // 充值商店 + 战术重生
+  var BUILD = 'W17.23 2026-11-30 19:52';   // 小地图外置房 + 安全箱回退修复 + 四人组队 + 开麦
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -130,6 +130,9 @@
   .ui-btn:hover { background:#164e63; border-color:var(--cyan); }
   .ui-btn:active { transform:scale(.96); }
   #flip-btn { right:max(10px, env(safe-area-inset-right)); bottom:max(10px, env(safe-area-inset-bottom)); }
+  /* W17.23：联机开麦按钮（叠在治疗按钮上方，只在联机对局内出现） */
+  #mic-btn { right:max(10px, env(safe-area-inset-right)); bottom:calc(max(10px, env(safe-area-inset-bottom)) + 108px); }
+  #mic-btn.on { background:#0b3b21; border-color:#4ade80; color:#bbf7d0; }
   /* W6.1：背包按钮移到左下角，避开右上角的小地图 */
   #bag-btn { left:max(10px, env(safe-area-inset-left)); bottom:max(10px, env(safe-area-inset-bottom)); }
   /* W6.2：手游治疗按钮（屏幕底部居中偏右，单手可点） */
@@ -430,7 +433,7 @@
   #tut-arrow b { display:block; font-size:18px; line-height:1; }
   @keyframes tutBounce { 50% { transform:translate(-50%, 6px); } }
 
-/* ===== WE7.06：充值商店 & 战术重生 ===== */
+/* ===== W17.22：充值商店 & 战术重生 ===== */
 #recharge-overlay { position:fixed; inset:0; z-index:1300; display:none; align-items:center; justify-content:center;
   background:rgba(2,6,12,.86); padding:14px; backdrop-filter:blur(4px); }
 #recharge-overlay.show { display:flex; }
@@ -1552,6 +1555,7 @@
 <button id="revive-btn" class="ui-btn" type="button" aria-label="救援队友，按住不放" onselectstart="return false" oncontextmenu="return false"><i class="rv-ring" id="rv-ring"></i><img class="rv-ico" alt="" draggable="false" src="data:image/png;base64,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"><span class="rv-name" id="rv-name"></span></button>
 <button id="new-run-btn" class="ui-btn" type="button" hidden>再来一局</button>
 <button id="flip-btn" class="ui-btn" type="button">翻转屏幕</button>
+<button id="mic-btn" class="ui-btn" type="button" hidden aria-label="开关麦克风">🎤 开麦</button>
 <div id="save-hint">进度自动保存在本机</div>
 <div id="map-overlay" role="dialog" aria-modal="true" aria-labelledby="map-title">
   <div class="map-box">
@@ -1699,7 +1703,7 @@
         <p id="game-version" style="margin:4px 0 0;color:#fbbf24;font-size:11px;font-family:ui-monospace,monospace;">版本加载中…</p>
         <div class="brand-btns">
           <button id="set-open-big" class="lb-big-btn cfg" type="button">⚙️ 设置<small>画质 · 操作 · 布局</small></button>
-          <button id="mp-open" class="lb-big-btn mp" type="button">🤝 双人组队<small>和好友一起打 · 倒地可互救</small></button>
+          <button id="mp-open" class="lb-big-btn mp" type="button">🤝 组队开黑<small>2~4 人一起打 · 倒地可互救</small></button>
           <button id="lb-open" class="lb-big-btn" type="button">🏆 干员财富榜<small>全区总价值排名 · 点开围观</small></button>
           <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
           <button id="gift-open" class="lb-big-btn" type="button">🎁 新手福利<small>领取 10 颗东洲之星</small></button>
@@ -2215,7 +2219,7 @@ function buildWallGrid() {
   for (var i = 0; i < wallGrid.length; i++) wallGrid[i] = [];
   for (var w = 0; w < walls.length; w++) {
     var wl = walls[w];
-    /* WE7.05：起止桶双向 clamp —— 房卡房间外壁整体在地图外侧（负坐标 / 超边界），
+    /* W17.21：起止桶双向 clamp —— 房卡房间外壁整体在地图外侧（负坐标 / 超边界），
        之前起点桶只 clamp 下限，纯越界墙 r0>c1 直接跳过没进网格，外壁形同虚设 */
     var c0 = Math.min(gridCols - 1, Math.max(0, Math.floor(wl.x / GRID_SIZE))), c1 = Math.min(gridCols - 1, Math.max(0, Math.floor((wl.x + wl.w) / GRID_SIZE)));
     var r0 = Math.min(gridRows - 1, Math.max(0, Math.floor(wl.y / GRID_SIZE))), r1 = Math.min(gridRows - 1, Math.max(0, Math.floor((wl.y + wl.h) / GRID_SIZE)));
@@ -2227,7 +2231,7 @@ buildWallGrid();
 function hitWallFast(x, y, r) {
   if (!wallGrid) return hitWall(x, y, r);
   var margin = r + 4;
-  /* WE7.05：起点桶也要 clamp 上限 —— 外挂房卡房间在地图外侧（y 超下边 / x 超左右边），
+  /* W17.21：起点桶也要 clamp 上限 —— 外挂房卡房间在地图外侧（y 超下边 / x 超左右边），
      玩家进房后 y-margin 越界，r0 算出比网格最大行还大的行号，r0>r1 循环空转，
      整个墙检测直接失效 → 刷一张白卡就能穿墙进所有房间（吸墙 bug 根因） */
   var c0 = Math.min(gridCols - 1, Math.max(0, Math.floor((x - margin) / GRID_SIZE))), c1 = Math.min(gridCols - 1, Math.max(0, Math.floor((x + margin) / GRID_SIZE)));
@@ -3105,7 +3109,7 @@ var SAVE_KEY = 'extractionS1.save.v1', SAVE_VER = 2;   // S1 赛季本地存档 
 var equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:null, safebox:null, cardpack:null };  // 装备实例（S1 增加头盔 / 卡包）
 /* W6.3：安全箱两格存放在 SECURE_SLOTS（见上方定义），死亡也不掉落 */
 var stash = [], money = 4500, totalRuns = 0, totalExtracts = 0, totalKills = 0, kindStats = {};
-var reviveCards = 0;   /* WE7.06：重生卡数量，随存档云端同步 */
+var reviveCards = 0;   /* W17.22：重生卡数量，随存档云端同步 */
 /* W6：安全箱走「升级」流程，不占用商店货架 */
 var gearDefs = ITEM_DEFS.filter(function(d) { return d.equip && d.equip !== 'safebox'; });
 var kindMap = {};
@@ -3152,6 +3156,11 @@ function syncSecureSlots() {
   }
   SECURE_SLOTS.length = n;
   while (SECURE_SLOTS.length < n) SECURE_SLOTS.push(null);
+}
+/* W17.23：结算清空安全箱携带 —— 只清物品不砍格位（修复买 9 格箱后第二局变回 2 格的 bug） */
+function resetSecureSlots() {
+  SECURE_SLOTS = SECURE_SLOTS.map(function() { return null; });
+  syncSecureSlots();
 }
 /* S1 W17.8：卡包 —— 房卡不占背包，必须放进卡包才能带进局内刷卡。
    默认 2 格；商店买 4 / 6 格卡包后卡位随之增加（超出容量的卡自动退回仓库，不丢失） */
@@ -4653,7 +4662,7 @@ function completeExtraction() {
   try { localStorage.setItem('lastBonus', String(bonus)); } catch (e) {}
   // W6.3：安全箱内的物品随撤离一并入仓
   SECURE_SLOTS.forEach(function(si) { if (si) stash.push(si); });
-  SECURE_SLOTS = [null, null];
+  resetSecureSlots();   /* W17.23：保留格位数量，只清空物品 */
   bag.fill(null); RUN_BAG = [];
   saveGame(); renderStash(); renderLoadout(); renderShop();
   cloudAutoSync('extract-ok');         // W15.3：撤离成功结算后同步一次
@@ -4824,7 +4833,7 @@ function dropBagOnDeath() {
 /* W5.1：阵亡即失败，不可复活 —— 背包战利品与带进局内的装备全部丢失 */
 function handlePlayerDeath() {
   if (player.dead || runEnded) return;
-  /* WE7.06：持有重生卡 → 弹复活面板，背包 / 装备 / 位置原封不动，本局继续 */
+  /* W17.22：持有重生卡 → 弹复活面板，背包 / 装备 / 位置原封不动，本局继续 */
   if (typeof window.__rcMaybeRevive === 'function' && window.__rcMaybeRevive()) return;
   settlePlayerDeath();
 }
@@ -4840,14 +4849,14 @@ function settlePlayerDeath() {
 
   var lostItems = bag.filter(Boolean);
   var lostGear = EQUIP_SLOTS.map(function(slot) { return equip[slot.key]; })
-    .filter(function(it) { return it && it.equip !== 'safebox' && it.equip !== 'cardpack'; });   // WE7.04：安全箱 / 卡包本体不丢   // 安全箱本体不丢
+    .filter(function(it) { return it && it.equip !== 'safebox' && it.equip !== 'cardpack'; });   // W17.20：安全箱 / 卡包本体不丢   // 安全箱本体不丢
   var lostValue = lostItems.reduce(function(sum, it) { return sum + it.value; }, 0);
 
   // W6.3：安全箱内的物品阵亡后保底带回，直接进仓库
   var securedList = SECURE_SLOTS.filter(Boolean);
   securedList.forEach(function(si) { stash.push(si); });
   var securedItem = securedList[0] || null;
-  /* WE7.04：卡包里的房卡保底带回仓库（卡包与房卡阵亡不掉落，同安全箱待遇） */
+  /* W17.20：卡包里的房卡保底带回仓库（卡包与房卡阵亡不掉落，同安全箱待遇） */
   var keptCards = CARDPACK_SLOTS.filter(Boolean);
   keptCards.forEach(function(ci) { stash.push(ci); });
 
@@ -4855,7 +4864,7 @@ function settlePlayerDeath() {
   bag.fill(null); RUN_BAG = [];
   var keepSafeBox = equip.safebox, keepCardpack = equip.cardpack;
   equip = { weapon:null, armor:null, pack:null, rig:null, med:null, safebox:keepSafeBox, cardpack:keepCardpack };
-  SECURE_SLOTS = [null, null];
+  resetSecureSlots();   /* W17.23：保留格位数量，只清空物品 */
   CARDPACK_SLOTS = CARDPACK_SLOTS.map(function() { return null; });   // 卡包里的卡已保回仓库
   syncBagSize(false);
   totalRuns++;
@@ -4894,20 +4903,20 @@ function handleRunTimeout() {
 
   var lostItems = bag.filter(Boolean);
   var lostGear = EQUIP_SLOTS.map(function(slot) { return equip[slot.key]; })
-    .filter(function(it) { return it && it.equip !== 'safebox' && it.equip !== 'cardpack'; });   // WE7.04：安全箱 / 卡包本体不丢
+    .filter(function(it) { return it && it.equip !== 'safebox' && it.equip !== 'cardpack'; });   // W17.20：安全箱 / 卡包本体不丢
   var lostValue = lostItems.reduce(function(sum, it) { return sum + it.value; }, 0);
 
   var securedList = SECURE_SLOTS.filter(Boolean);
   securedList.forEach(function(si) { stash.push(si); });
   var securedItem = securedList[0] || null;
-  /* WE7.04：卡包里的房卡保底带回仓库（卡包与房卡阵亡不掉落，同安全箱待遇） */
+  /* W17.20：卡包里的房卡保底带回仓库（卡包与房卡阵亡不掉落，同安全箱待遇） */
   var keptCards = CARDPACK_SLOTS.filter(Boolean);
   keptCards.forEach(function(ci) { stash.push(ci); });
 
   bag.fill(null); RUN_BAG = [];
   var keepSafeBox = equip.safebox, keepCardpack = equip.cardpack;
   equip = { weapon:null, armor:null, pack:null, rig:null, med:null, safebox:keepSafeBox, cardpack:keepCardpack };
-  SECURE_SLOTS = [null, null];
+  resetSecureSlots();   /* W17.23：保留格位数量，只清空物品 */
   CARDPACK_SLOTS = CARDPACK_SLOTS.map(function() { return null; });   // 卡包里的卡已保回仓库
   syncBagSize(false);
   totalRuns++;
@@ -5326,7 +5335,7 @@ function damagePlayer(amount) {
 function emitNoise(x, y, radius) {
   for (var i = 0; i < ais.length; i++) {
     var a = ais[i];
-    /* WE7.02：联机队友端跳过回放敌人（remote）—— 回放敌人的 tx/ty 是房主快照
+    /* W17.18：联机队友端跳过回放敌人（remote）—— 回放敌人的 tx/ty 是房主快照
        目标，本地改了就会被回放逻辑当成新目标把人机「吸」到自己脸上
        （队友端一开枪附近人机全围过来的「吸兵大法」根因） */
     if (!a.alive || a.state === 'combat' || a.remote) continue;
@@ -6760,22 +6769,39 @@ function render() {
 
 /* W6.1：小地图 —— 只画玩家与撤离点（不再显示敌人），点击可展开全屏 */
 var MINI_RECT = { x:0, y:0, w:0, h:0 };
+/* W17.23：小地图/全图绘制范围 —— 把挂在地图外墙外的房卡房间也框进来 */
+function mapDrawBounds() {
+  var x0 = 0, y0 = 0, x1 = WORLD.w, y1 = WORLD.h;
+  for (var i = 0; i < keyRoomDoors.length; i++) {
+    var r = keyRoomDoors[i].room;
+    if (r.x < x0) x0 = r.x;
+    if (r.y < y0) y0 = r.y;
+    if (r.x + r.w > x1) x1 = r.x + r.w;
+    if (r.y + r.h > y1) y1 = r.y + r.h;
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
 function miniGeometry() {
   /* W16.68：小地图的位置（九宫格）与大小可调 */
   var c = (SET.layout && SET.layout.minimap) || LAY_DEF.minimap;
   var mw = Math.min(220, viewW * 0.26) * ((c.s || 100) / 100);
-  var mh = mw * (WORLD.h / WORLD.w);
+  var B0 = mapDrawBounds();   /* W17.23：比例按「主地图 + 外置房卡房」的总范围算 */
+  var mh = mw * (B0.h / B0.w);
   var a = c.a || 'tr', pad = 12;
   var x = a[1] === 'l' ? pad : (a[1] === 'r' ? viewW - mw - pad : (viewW - mw) / 2);
   var y = a[0] === 't' ? pad : (a[0] === 'b' ? viewH - mh - pad : (viewH - mh) / 2);
-  return { x: x, y: y, w: mw, h: mh, k: mw / WORLD.w };
+  return { x: x, y: y, w: mw, h: mh, k: mw / B0.w };
 }
 /* 地图绘制的公共部分：isFull 时画得更细（网格、区域名、容器） */
 function paintMap(g, baseX, baseY, k, isFull) {
+  var B = mapDrawBounds();
   g.save();
   g.translate(baseX, baseY);
+  /* W17.23：绘制范围扩到「主地图 + 地图外的房卡房间」，先铺外区底色再裁剪 */
+  g.fillStyle = '#0a1120'; g.fillRect(0, 0, B.w * k, B.h * k);
+  g.beginPath(); g.rect(0, 0, B.w * k, B.h * k); g.clip();
+  g.translate(-B.x * k, -B.y * k);
   g.fillStyle = (MAP_PLANS[selectedMap.id] && MAP_PLANS[selectedMap.id].ground) || '#1c2431'; g.fillRect(0, 0, WORLD.w * k, WORLD.h * k);
-  g.beginPath(); g.rect(0, 0, WORLD.w * k, WORLD.h * k); g.clip();   /* W17.13：外挂房间超出地图矩形的部分不画 */
   for (var z = 0; z < ZONES.length; z++) {
     var Zn = ZONES[z];
     g.fillStyle = Zn.tint.replace(/\.[0-9]+\)/, isFull ? '.26)' : '.35)');
@@ -6877,12 +6903,13 @@ function drawFullMap() {
   g.setTransform(dprM, 0, 0, dprM, 0, 0);
   g.clearRect(0, 0, cw, ch);
   // 等比居中铺满
-  var k = Math.min(cw / WORLD.w, ch / WORLD.h);
-  var ox = (cw - WORLD.w * k) / 2, oy = (ch - WORLD.h * k) / 2;
+  var Bf = mapDrawBounds();   /* W17.23：全图也框进外置房卡房间 */
+  var k = Math.min(cw / Bf.w, ch / Bf.h);
+  var ox = (cw - Bf.w * k) / 2, oy = (ch - Bf.h * k) / 2;
   g.fillStyle = '#060a11'; g.fillRect(0, 0, cw, ch);
   paintMap(g, ox, oy, k, true);
   g.strokeStyle = '#2b394d'; g.lineWidth = 1;
-  g.strokeRect(ox + .5, oy + .5, WORLD.w * k - 1, WORLD.h * k - 1);
+  g.strokeRect(ox - Bf.x * k + .5, oy - Bf.y * k + .5, WORLD.w * k - 1, WORLD.h * k - 1);
 }
 /* 点击右上角小地图即展开 */
 function hitMinimap(cx, cy) {
@@ -6896,6 +6923,125 @@ canvas.addEventListener('pointerdown', function(e) {
 }, true);
 document.getElementById('map-close').addEventListener('click', closeMap);
 mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) closeMap(); });
+
+
+/* ===== W17.23：联机开麦 —— 房间广播通道传语音（16kHz 单声道 PCM，200ms 一包） ===== */
+(function () {
+  var btn = null;
+  var micOn = false, trying = false;
+  var AC = null, micStream = null, srcNode = null, procNode = null;
+  var playAC = null, seq = 0, pcmBuf = null, pcmLen = 0;
+  var DOWN_SR = 16000, CHUNK = 3200;            // 200ms 一包
+  function ui() {
+    btn = btn || document.getElementById('mic-btn');
+    if (!btn) return;
+    var want = false;
+    try { want = mpInRoom() && runLive(); } catch (e) {}
+    btn.hidden = !want;
+    if (!want && micOn) micStop(false);
+    btn.textContent = micOn ? '🎤 已开麦·点关闭' : '🎤 开麦';
+    btn.classList.toggle('on', micOn);
+  }
+  setInterval(ui, 600);
+  function b64FromInt16(arr, n) {
+    var s = '', u = new Uint8Array(arr.buffer, 0, n * 2);
+    for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, Math.min(i + 0x8000, u.length)));
+    return btoa(s);
+  }
+  function int16FromB64(b64) {
+    var s = atob(b64), u = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return new Int16Array(u.buffer);
+  }
+  function sendChunk() {
+    if (pcmLen <= 0) return;
+    mpBroadcast('voice', { id: frMe(), n: seq++, s: b64FromInt16(pcmBuf, pcmLen) });
+    pcmLen = 0;
+  }
+  function micStart() {
+    if (micOn || trying) return;
+    if (!mpInRoom()) { showToast('先进组队房间再开麦'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showToast('这个浏览器不支持麦克风'); return; }
+    trying = true;
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function(stream) {
+      trying = false;
+      micStream = stream;
+      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
+      srcNode = AC.createMediaStreamSource(stream);
+      procNode = AC.createScriptProcessor(4096, 1, 1);
+      var step = Math.max(1, Math.round(AC.sampleRate / DOWN_SR));
+      pcmBuf = new Int16Array(CHUNK * 2); pcmLen = 0;
+      procNode.onaudioprocess = function(ev) {
+        if (!micOn) return;
+        try {
+          var inp = ev.inputBuffer.getChannelData(0);
+          for (var i = 0; i < inp.length; i++) {
+            if (i % step === 0) {
+              var v = Math.max(-1, Math.min(1, inp[i]));
+              pcmBuf[pcmLen++] = v < 0 ? v * 0x8000 : v * 0x7fff;
+              if (pcmLen >= CHUNK) sendChunk();
+            }
+          }
+        } catch (e) {}
+      };
+      srcNode.connect(procNode);
+      var mute = AC.createGain(); mute.gain.value = 0;   // 零增益落地：不上喇叭，避免回授
+      procNode.connect(mute); mute.connect(AC.destination);
+      micOn = true; ui();
+      showToast('已开麦，全队都能听到你说话（再点一次关闭）');
+    }).catch(function() {
+      trying = false;
+      showToast('麦克风打开失败（请检查权限）');
+    });
+  }
+  function micStop(notice) {
+    micOn = false;
+    try { if (procNode) procNode.onaudioprocess = null; } catch (e) {}
+    try { if (srcNode) srcNode.disconnect(); } catch (e) {}
+    try { if (procNode) procNode.disconnect(); } catch (e) {}
+    procNode = null; srcNode = null;
+    try { if (micStream) micStream.getTracks().forEach(function(t) { t.stop(); }); } catch (e) {}
+    micStream = null; pcmLen = 0;
+    if (notice) showToast('已关麦');
+    ui();
+  }
+  function playVoice(id, b64) {
+    try {
+      if (!playAC || playAC.state === 'closed') playAC = new (window.AudioContext || window.webkitAudioContext)();
+      if (playAC.state === 'suspended') { try { playAC.resume(); } catch (e) {} }
+      var pcm = int16FromB64(b64);
+      if (!pcm.length) return;
+      var buf = playAC.createBuffer(1, pcm.length, DOWN_SR);
+      var ch = buf.getChannelData(0);
+      for (var i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
+      var s = playAC.createBufferSource(); s.buffer = buf;
+      var g = playAC.createGain();
+      /* 距离衰减：近的队友听得清，远的轻一点 */
+      var a = MP.allies[id], vol = 1;
+      if (a && typeof runLive === 'function' && runLive()) {
+        vol = Math.max(0.25, Math.min(1, 1.15 - Math.hypot(a.x - player.x, a.y - player.y) / 1100));
+      }
+      g.gain.value = vol;
+      var now = playAC.currentTime;
+      if (playAt < now + 0.06) playAt = now + 0.06;
+      if (playAt > now + 0.8) playAt = now + 0.06;   // 积压过多直接丢包追实时
+      s.connect(g); g.connect(playAC.destination);
+      s.start(playAt);
+      playAt += buf.duration;
+    } catch (e) {}
+  }
+  var playAt = 0;
+  window.__mpVoicePlay = playVoice;
+  window.__mpVoiceStop = function() { if (micOn) micStop(false); };
+  function bind() {
+    btn = document.getElementById('mic-btn');
+    if (!btn) return;
+    btn.addEventListener('click', function() { if (micOn) micStop(true); else micStart(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
 
 /* ============ W5：开局载入存档 ============ */
 loadGame();
@@ -7395,7 +7541,7 @@ function sbLoadSess() {
       s = null;
     }
     if (s && s.access_token && s.user) {
-      /* WE7.0：老版本（W17.15 测试期）存在本地的会话身份带「s1-」前缀，
+      /* W17.16：老版本（W17.15 测试期）存在本地的会话身份带「s1-」前缀，
          正式服身份没有前缀 —— 恢复会话时统一剥掉，不然会登回测试身份、
          拉到测试期的旧档，玩家会以为正式存档丢了 */
       try {
@@ -7598,7 +7744,7 @@ function validNick(nick) {
    所以在 users 表里自建账号：PBKDF2-SHA256(12 万次) + 随机盐，密码不落明文。
    老玩家第一次登录时，仍用老后端 Supabase 校验一次密码，成功后把存档搬过来并落地本地账号。 */
 var UB_USERS = '/rest/v1/users';
-/* WE7.0：S1 赛季正式上线 —— 直接使用 S0 正式服账号体系，uid / 存档 / 排行榜 / 好友
+/* W17.16：S1 赛季正式上线 —— 直接使用 S0 正式服账号体系，uid / 存档 / 排行榜 / 好友
    全部与正式服完全相同，账号里的东西原封不动，不再做任何赛季隔离 */
 function s1BaseNick(nick) { return String(nick || '').replace(/^S1·/, '').replace(/·测试号$/, ''); }   /* 纯昵称：兼容老库里可能残留的前后缀 */
 function s1StoreNick(nick) { return s1BaseNick(nick); }   /* 库内存原昵称（与正式服一致） */
@@ -7701,7 +7847,7 @@ function acctSignIn() {
       var u = rows[0];
       return ubHash(p, u.salt).then(function(h) {
         if (h !== u.hash) { fail('昵称或密码错误'); return; }
-        ubSetSession(u.uid, u.nick);   /* WE7.0：直接用正式服身份，仓库/榜单/好友与 S0 完全一致 */
+        ubSetSession(u.uid, u.nick);   /* W17.16：直接用正式服身份，仓库/榜单/好友与 S0 完全一致 */
         acctMsg('登录成功，正在拉取云端存档…', 'ok');
         return cloudPullFirst().then(function(r) {
           if (r === 'pulled') acctMsg('登录成功 · 已载入云端存档', 'ok');
@@ -7956,7 +8102,7 @@ function afterAcctReady() {
   if (sbSess) {
     setAcctStatus('已登录 · 存档自动同步');
     if (window.__s1SessionFixed) {
-      /* WE7.0：刚从 s1- 测试身份切回正式身份，本地存的是测试期旧档，
+      /* W17.16：刚从 s1- 测试身份切回正式身份，本地存的是测试期旧档，
          不比时间戳，无条件拉云端正式档，防止测试档反把正式档盖掉 */
       cloudPullFirst().then(function(r) {
         if (r === 'pulled') refreshAllUI();
@@ -7995,7 +8141,7 @@ function lbPush() {
 }
 function lbFetch() {
   /* 多取一些，过滤掉兜底昵称后仍能凑够一屏 */
-  return sbApi('/rest/v1/leaderboard?select=user_id,nick,total,money,extracts,kills,updated_at&order=total.desc,nick.asc&limit=100', {});   /* WE7.0：与正式服同一份榜单 */
+  return sbApi('/rest/v1/leaderboard?select=user_id,nick,total,money,extracts,kills,updated_at&order=total.desc,nick.asc&limit=100', {});   /* W17.16：与正式服同一份榜单 */
 }
 function lbRender(rows) {
   var ul = document.getElementById('lb-list');
@@ -8260,7 +8406,7 @@ function frIsBadNick(nick) {
   return false;
 }
 function frLoadAll() {
-  return sbApi('/rest/v1/user_nicks?select=uid,nick&order=nick.asc&limit=200', {})   /* WE7.0：与正式服同一份玩家列表 */
+  return sbApi('/rest/v1/user_nicks?select=uid,nick&order=nick.asc&limit=200', {})   /* W17.16：与正式服同一份玩家列表 */
     .then(function(rows) {
       frAll = (rows || []).map(function(r) {
         return { id: r.uid || r.id, nick: s1Nick(r.nick) };     /* S1：去前缀 */
@@ -8616,7 +8762,7 @@ function mpRoomCode() {
   for (var i = 0; i < 6; i++) o += String(u[i] % 10);   // 纯数字：输入框是数字键盘
   return o;
 }
-/* WE7.03：建房前查重 —— 组队码和正式服共用 6 位空间，撞上正在等待的房间就换一个 */
+/* W17.19：建房前查重 —— 组队码和正式服共用 6 位空间，撞上正在等待的房间就换一个 */
 function mpRoomCodeFresh(tries, cb) {
   var code = mpRoomCode();
   sbApi('/rest/v1/mp_rooms?code=eq.' + code + '&status=eq.waiting&select=rid&limit=1', {})
@@ -8658,7 +8804,7 @@ function mpJoin(code, cb) {
   if (!sbSess) { cb && cb({ ok: false, reason: 'not_logged_in' }); return; }
   var c = String(code || '').trim();
   if (!c) { cb && cb({ ok: false, reason: 'empty_code' }); return; }
-  if (!/^\d{6}$/.test(c)) { cb && cb({ ok: false, reason: '请输入 6 位房间码' }); return; }   /* WE7.03：与正式服一致的 6 位房间码 */
+  if (!/^\d{6}$/.test(c)) { cb && cb({ ok: false, reason: '请输入 6 位房间码' }); return; }   /* W17.19：与正式服一致的 6 位房间码 */
   MP.busy = true;
   var uid = frMe(), rid = null;
   sbApi('/rest/v1/mp_rooms?code=eq.' + encodeURIComponent(c) + '&status=eq.waiting&select=rid,map_index&limit=1', {})
@@ -8669,8 +8815,14 @@ function mpJoin(code, cb) {
         list = list || [];
         var mine = null;
         for (var i = 0; i < list.length; i++) if (list[i].user_id === uid) mine = list[i];
-        if (list.length >= 2 && !mine) { MP.busy = false; cb && cb({ ok: false, reason: 'room_full' }); return; }
-        var slot = mine ? mine.slot : 1;
+        /* W17.23：四人以内组队 —— 满 4 人才算满员，加入的人依次占用 slot 1~3 */
+        if (list.length >= 4 && !mine) { MP.busy = false; cb && cb({ ok: false, reason: 'room_full' }); return; }
+        var slot = mine ? mine.slot : (function() {
+          var used = {};
+          (list || []).forEach(function(x) { used[x.slot] = true; });
+          for (var s = 1; s < 4; s++) if (!used[s]) return s;
+          return 1;
+        })();
         return sbApi('/rest/v1/mp_members?on_conflict=k', {
           method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
           body: JSON.stringify({ k: rid + '|' + uid, room_id: rid, user_id: uid, nick: mpMyNick(),
@@ -9064,6 +9216,10 @@ function mpHandleBroadcast(payload) {
     if (mpIsHost()) mpApplyHits(d);
   } else if (ev === 'kill') {
     if (typeof showToast === 'function') showToast(d.nick + ' 击杀了敌人');
+  } else if (ev === 'voice') {
+    /* W17.23：队友语音包（PCM 16kHz 单声道，约 200ms 一包） */
+    if (!d || !d.id || d.id === frMe() || !d.s) return;
+    if (typeof window.__mpVoicePlay === 'function') { try { window.__mpVoicePlay(d.id, d.s); } catch (e2) {} }
   }
   } catch (e) { if (window.__mpDebug) console.warn('[MP] 广播处理异常', ev, e && e.message); }
 }
@@ -9117,7 +9273,7 @@ function mpRemoteShot(d) {
     }
   }
   if (typeof sfx === 'function') sfx('shoot');
-  /* WE7.02：房主端听到队友枪声 → 房主 AI 正常警觉、去队友枪声位置查看，
+  /* W17.18：房主端听到队友枪声 → 房主 AI 正常警觉、去队友枪声位置查看，
      再经快照同步给队友，两边表现一致。以前只画弹道不惊动 AI，
      队友开枪「没效果」，而队友端本地噪音又错改回放目标造成吸兵 */
   if (mpIsHost() && typeof emitNoise === 'function') emitNoise(a.x, a.y, 460);
@@ -10129,9 +10285,9 @@ function mpRenderLobby() {
   var box = document.getElementById('mp-members');
   if (!box) return;
   var list = MP.members.slice();
-  /* 补齐空位到 2 人 */
+  /* W17.23：补齐空位到 4 人（2/3/4 人都可开局） */
   var html = '';
-  for (var i = 0; i < 2; i++) {
+  for (var i = 0; i < 4; i++) {
     var m = list.filter(function(x) { return x.slot === i; })[0];
     if (m) {
       var isMe = m.user_id === me;
@@ -10153,22 +10309,22 @@ function mpRenderLobby() {
   }
   box.innerHTML = html;
 
-  /* 只有房主能开始；W16.91：满员后还需 2 号玩家「准备」 */
+  /* 只有房主能开始；W17.23：四人以内组队 —— 其他成员全部点「准备」即可开（1/2/3/4 人都行） */
   var startBtn = document.getElementById('mp-start');
   var readyBtn = document.getElementById('mp-ready');
+  var others = list.filter(function(x) { return x.slot !== MP.slot; });
+  var allReady = others.length > 0 && others.every(function(x) { return x.ready; });
+  var myRow = list.filter(function(x) { return x.user_id === me; })[0];
+  var myReady = !!(myRow && myRow.ready);
   if (startBtn) {
     var isHost = MP.slot === 0;
-    var full = MP.members.length >= 2;
-    var mate = list.filter(function(x) { return x.slot !== MP.slot; })[0];
-    var mateReady = !!(mate && mate.ready);
     startBtn.style.display = isHost ? '' : 'none';
-    startBtn.disabled = !full || !mateReady;
-    startBtn.textContent = full ? (mateReady ? '开始游戏' : '等待队友准备…') : '等待队友加入…';
-    /* 准备按钮：只显示给 2 号玩家，且房间满员才有意义 */
+    startBtn.disabled = isHost ? (others.length ? !allReady : false) : true;
+    startBtn.textContent = !others.length ? '开始游戏（当前 1 人）'
+      : (allReady ? '开始游戏（' + (others.length + 1) + ' 人）' : '等待队友准备…');
+    /* 准备按钮：所有非房主成员都可点 */
     if (readyBtn) {
-      var myRow = list.filter(function(x) { return x.user_id === me; })[0];
-      var myReady = !!(myRow && myRow.ready);
-      readyBtn.style.display = (!isHost && full) ? '' : 'none';
+      readyBtn.style.display = !isHost ? '' : 'none';
       readyBtn.textContent = myReady ? '取消准备' : '准备';
       readyBtn.classList.toggle('ghost', myReady);
     }
@@ -10181,8 +10337,9 @@ function mpRenderLobby() {
     mapLine.textContent = '🗺 ' + _m.name + ' · ' + _m.risk + ' · ' + _m.lootLabel +
       (MP.slot === 0 ? '（大厅换图后重新建房生效）' : '');
   }
-  if (tip2 && MP.slot !== 0) tip2.textContent = full ? '准备好了告诉房主，等 TA 开始游戏' : '等待房主开始游戏…';
-  else if (tip2 && MP.slot === 0) tip2.textContent = full ? (mateReady ? '两人已就绪，可以出发了' : '等队友点「准备」后才能出发') : '';
+  if (tip2 && MP.slot !== 0) tip2.textContent = myReady ? '已准备，等房主出发' : '点「准备」后房主才能出发';
+  else if (tip2 && MP.slot === 0) tip2.textContent = !others.length ? '没有队友也能直接出发，有人加入再一起准备'
+    : (allReady ? '全员已就绪，可以出发了' : '等所有队友点「准备」后才能出发');
 }
 
 function escapeHtml(s) {
@@ -10448,10 +10605,10 @@ function closeMpPanel() {
     var startBtn = document.getElementById('mp-start');
     if (startBtn) startBtn.addEventListener('click', function() {
       if (!MP.roomId || MP.slot !== 0) return;
-      /* W16.91：队友没准备不许开始 —— 防手滑把还没准备的队友直接拽进局 */
-      var mate = MP.members.filter(function(x) { return x.slot !== MP.slot; })[0];
-      if (MP.members.length >= 2 && mate && !mate.ready) {
-        mpTip2('队友还没准备，等 TA 点「准备」后再开始', 'err');
+      /* W17.23：任一队友没准备不许开始 —— 2/3/4 人都要求全员准备 */
+      var notReady = MP.members.filter(function(x) { return x.slot !== MP.slot && !x.ready; });
+      if (notReady.length) {
+        mpTip2('「' + (notReady[0].nick || '队友') + '」还没准备，等所有队友点「准备」后再开始', 'err');
         return;
       }
       startBtn.disabled = true;
@@ -11511,7 +11668,7 @@ addEventListener('keydown', function(e) {
 <div id="mp-overlay" role="dialog" aria-modal="true" aria-labelledby="mp-title">
   <div id="mp-panel">
     <button class="mp-close" id="mp-close" type="button" aria-label="关闭">×</button>
-    <h2 id="mp-title">🤝 双人组队</h2>
+    <h2 id="mp-title">🤝 组队开黑（2~4 人）</h2>
     <p class="mp-sub">敌人是 AI，队友是真人 · 倒地后队友可以来救你</p>
 
     <!-- 阶段一：未进房（横屏两栏） -->
@@ -11745,29 +11902,36 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
-  { v:'WE7.06', t:'2026年11月29日 17:30', items:[
+  { v:'W17.23', t:'2026年11月30日 19:30', items:[
+    { k:'修复', d:'安全箱格位回退 bug：撤离/阵亡结算只清空物品、不再把格位砍回 2 格 —— 之前买了 9 格安全箱，第一局是 9 格，第二局又变回 2 格，要刷新页面才恢复' },
+    { k:'新增', d:'小地图与全屏战术地图现在能看到地图外的房卡房间：外墙外挂的 6 间加密房整体画进地图范围，门按房卡品质上色，房间墙体一并显示' },
+    { k:'修复', d:'房卡房穿墙回归测试：三张图 18 间房逐面墙做碰撞检测与真实移动模拟全部通过；若仍有玩家遇到穿墙，让其强制刷新页面（旧缓存版本才有此问题）' },
+    { k:'新增', d:'组队升级 2~4 人：双人、三人、四人都能开局（也可房主单人先出发），全员点「准备」后房主才能开局；房间内显示 4 个队员位' },
+    { k:'新增', d:'联机开麦：对局内右下新增「🎤 开麦」按钮，点击开/关麦；开麦后全队实时语音（音量随距离衰减），关麦即静音，退出对局自动关麦' }
+  ]},
+  { v:'W17.22', t:'2026年11月29日 17:30', items:[
     { k:'新增', d:'充值商店：重生卡 ¥0.5 / 10万金币 ¥0.1 / 25万金币 ¥0.2 / 50万金币 ¥0.5 / 250万金币 ¥2，微信收款码付款后凭兑换码秒到账' },
     { k:'新增', d:'战术重生：持有重生卡阵亡时可原地复活，背包物品、带入装备、当前位置全部不变' }
   ]},
-  { v:'WE7.05', t:'2026年11月29日 16:00', items:[
+  { v:'W17.21', t:'2026年11月29日 16:00', items:[
     { k:'修复', d:'重大修复：房卡房间「没有墙」——之前走进任何房卡房间后碰撞检测整体失效，刷一张白卡就能穿墙进所有房卡房间。根因是地图外侧房间的坐标超出碰撞网格范围导致查询空转，现已修复，每个房间都必须刷对应房卡才能进' },
     { k:'移除', d:'删掉主菜单的「🔴 直播」按钮（直播面板代码保留，以后想加回随时可以）' }
   ]},
-  { v:'WE7.04', t:'2026年11月28日 18:00', items:[
+  { v:'W17.20', t:'2026年11月28日 18:00', items:[
     { k:'调整', d:'卡包与房卡改为阵亡不掉落（和安全箱一样）：阵亡 / 迷失时卡包本体保住，卡包里装的房卡也全部保回仓库，结算单里会列出「卡包保护 · 已带回仓库」' }
   ]},
-  { v:'WE7.03', t:'2026年11月28日 13:30', items:[
+  { v:'W17.19', t:'2026年11月28日 13:30', items:[
     { k:'修复', d:'组队房间码和 S0 正式服完全一致：统一的 6 位纯数字房间码，删掉「9 开头 7 位源头房号」——之前建出来的 7 位码连自己这边都提示「请输入 6 位房间码」，好友根本进不来' },
     { k:'优化', d:'建房自动查重：生成的房间码如果撞上正在等待的房间，自动换一个，不会加错门' }
   ]},
-  { v:'WE7.02', t:'2026年11月27日 21:10', items:[
+  { v:'W17.18', t:'2026年11月27日 21:10', items:[
     { k:'修复', d:'联机「吸兵大法」修复：以前队友一开枪，附近人机就突然全围到你脸上——根因是队友端开枪的噪音错改了回放敌人的巡逻目标。现在队友开枪只惊动房主端的 AI（两边表现一致），队友端人机稳稳按房主快照行动，不再瞬移吸人' }
   ]},
-  { v:'WE7.01', t:'2026年11月27日 20:45', items:[
+  { v:'W17.17', t:'2026年11月27日 20:45', items:[
     { k:'修复', d:'重要修复：测试期登录过的同学打开新版本会显示测试期的旧档（东西「不见了」）——已修复，打开自动切回正式身份并载入云端正式存档，仓库、金币、装备原样恢复' }
   ]},
-  { v:'WE7.0', t:'2026年11月27日 20:00', items:[
-    { k:'赛季', d:'S1 赛季「源头」正式上线！版本号迈入全新的 WE7.0，不再是测试服' },
+  { v:'W17.16', t:'2026年11月27日 20:00', items:[
+    { k:'赛季', d:'S1 赛季「源头」正式上线！版本号迈入全新的 W17.16，不再是测试服' },
     { k:'账号', d:'账号彻底与 S0 正式服合体：直接用正式服账号登录，仓库、金币、战绩、好友、排行榜原封不动，进游戏就是你现在的一切' },
     { k:'清理', d:'所有测试服账号与测试数据已彻底删除，服务器只保留正式数据' },
     { k:'简化', d:'删掉上线弹窗等过渡提示，打开游戏直接玩' }
@@ -12390,7 +12554,7 @@ function liveStop() {
   lstat('已停播');
 }
 /* ============ UI ============ */
-var __liveBtn = document.getElementById('live-btn'); if (__liveBtn) __liveBtn.addEventListener('click', function () {   /* WE7.05：直播按钮已删，绑定改判空，面板代码保留备用 */
+var __liveBtn = document.getElementById('live-btn'); if (__liveBtn) __liveBtn.addEventListener('click', function () {   /* W17.21：直播按钮已删，绑定改判空，面板代码保留备用 */
   document.getElementById('live-panel').classList.add('show');
   var ni = document.getElementById('live-name');
   if (!ni.value) {
@@ -12421,7 +12585,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 
 
 <script>
-/* ===== WE7.06：充值商店 + 战术重生 + 兑换码核销 ===== */
+/* ===== W17.22：充值商店 + 战术重生 + 兑换码核销 ===== */
 (function initRecharge() {
   'use strict';
   var PAY_WX = '红狼';   /* 主策划微信号（收款码昵称），想改就改这里 */
