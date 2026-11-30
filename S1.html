@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.24 2026-11-30 20:25';   // 开麦按钮挪血条旁 + 语音音量全场一致
+  var BUILD = 'W17.25 2026-11-30 20:48';   // 联机装备门槛 + 语音听不见修复
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -6967,8 +6967,7 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function(stream) {
       trying = false;
       micStream = stream;
-      AC = AC || new (window.AudioContext || window.webkitAudioContext)();
-      if (AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
+      if (!sharedAC()) { trying = false; showToast('音频初始化失败'); return; }
       srcNode = AC.createMediaStreamSource(stream);
       procNode = AC.createScriptProcessor(4096, 1, 1);
       var step = Math.max(1, Math.round(AC.sampleRate / DOWN_SR));
@@ -7007,10 +7006,23 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
     if (notice) showToast('已关麦');
     ui();
   }
+  /* W17.25：播放与采集共用同一个 AudioContext（playAC 曾独立创建，收到第一个语音包时
+     没有用户手势 → 被浏览器自动播放策略挂起且 resume 静默失败 → 队友说话永远听不见）。
+     再加全局手势兜底：对局里随便点一下屏幕就会把音频上下文唤醒。 */
+  function sharedAC() {
+    try {
+      if (!AC || AC.state === 'closed') AC = new (window.AudioContext || window.webkitAudioContext)();
+      if (AC.state === 'suspended') { try { AC.resume(); } catch (e) {} }
+    } catch (e) { return null; }
+    return AC;
+  }
+  ['pointerdown', 'touchstart', 'keydown'].forEach(function (et) {
+    document.addEventListener(et, function () { sharedAC(); }, { passive: true });
+  });
   function playVoice(id, b64) {
     try {
-      if (!playAC || playAC.state === 'closed') playAC = new (window.AudioContext || window.webkitAudioContext)();
-      if (playAC.state === 'suspended') { try { playAC.resume(); } catch (e) {} }
+      playAC = sharedAC();
+      if (!playAC || playAC.state === 'suspended') return;   // 还没唤醒：丢包总比无声堆积强
       var pcm = int16FromB64(b64);
       if (!pcm.length) return;
       var buf = playAC.createBuffer(1, pcm.length, DOWN_SR);
@@ -10465,9 +10477,26 @@ function mpStartMatch(force) {
   if (!MP.roomId) return;
   if (mpRunStarted && !force) return;               // 已在本局里，忽略重复的 playing 推送
   if (!force && Date.now() - mpRunStartAt < 8000) return;   // 8 秒冷却：结算/回菜单期间不许重进
+  var map = MAPS[MP.mapIndex] || MAPS[0];
+  /* W17.25：联机同样执行装备价值门槛 —— 谁的战备不够谁自己进不去，空装备混进超高风险图一律拦下 */
+  var gearErrMp = gearGateFail(map);
+  if (gearErrMp) {
+    showToast(gearErrMp + '（组队也要达标才能进这张图）');
+    /* 自动取消准备：免得房主马上再点开始又触发一轮失败 */
+    try {
+      var me = frMe();
+      var myRow = (MP.members || []).filter(function(x) { return x.user_id === me; })[0];
+      if (myRow) myRow.ready = false;
+      if (MP.roomId && me) sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&user_id=eq.' + me, {
+        method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
+        body: JSON.stringify({ ready: false })
+      }).catch(function() {});
+      if (typeof mpRenderLobby === 'function') mpRenderLobby();
+    } catch (e2) {}
+    return;
+  }
   mpRunStarted = true;
   mpRunStartAt = Date.now();
-  var map = MAPS[MP.mapIndex] || MAPS[0];
   closeMpPanel();
   closeGift();                          // W16.3：联机开局关掉福利弹窗，别挡住队友
   document.body.classList.remove('in-menu');
@@ -11898,6 +11927,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.25', t:'2026年11月30日 20:48', items:[
+    { k:'修复', d:'组队装备门槛生效：房主选的地图（含超高风险）现在同样校验每个人的装备价值，战备不够的玩家会被拦下并提示要求金额，空装备混进高强度图不再可能' },
+    { k:'修复', d:'联机语音听不见的根因：播放用的音频上下文在没有点击手势时被浏览器挂起且唤醒静默失败。现在语音与麦克风共用一个音频上下文，并对局内任意点击都会自动唤醒——开麦即说即达' }
+  ]},
   { v:'W17.24', t:'2026年11月30日 20:25', items:[
     { k:'调整', d:'联机开麦按钮改版：小方块（麦克风图标＋「麦」字）挪到左上角血条旁边，不再叠在滑铲键上方挡操作' },
     { k:'调整', d:'队友语音音量改为全场一致，不再随距离衰减——远处的队友说话和身边一样清楚' }
