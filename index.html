@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.34 2026-12-02 00:55';   // 充值商店/战术重生面板改竖屏正立显示（方便扫码付款）
+  var BUILD = 'W17.35 2026-12-02 01:22';   // 绝密图取消补刷:开局25个杀光即醒BOSS;删掉10休息小兵只留4护卫
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -5427,7 +5427,7 @@ var BOSS = {
   enabled:false,            // 本局是否为 BOSS 局（仅绝密图会 roll）
   phase:'none',             // none / sleep / awake / dead
   door:null, room:null, boss:null, guards:[], minions:[],
-  aiSpawned:0, aiCap:25,    // 绝密图人机累计生成数 / 上限
+  aiSpawned:0, aiCap:25,    // 绝密图人机开局铺满 25 / 上限（W17.35：取消补刷，开局25个杀光即醒BOSS）
   banner:'', bannerT:0,     // 顶部横幅提示
   arrow:null, arrows:null, charge:null,   // 技能视觉状态
   skillCd:0
@@ -5907,18 +5907,11 @@ function setupBossRoom() {
   /* BOSS 本体 —— 沉睡，血量 250 不受地图倍率加成 */
   BOSS.boss = spawnAiAt('boss', cx, cy, { home:'bossroom', isBoss:true, sleeping:true, state:'sleep',
     tx:cx, ty:cy, hp:250, maxHp:250, vision:0, alertT:0 });
-  /* 10 个小兵在房间里休息 —— 沉睡 */
-  for (var m = 0; m < 10; m++) {
-    var ang = (m / 10) * 6.283, rr = 90 + (m % 3) * 28;
-    var mx = cx + Math.cos(ang) * rr, my = cy + Math.sin(ang) * rr;
-    var mn = spawnAiAt('scav', mx, my, { home:'bossroom', bossMinion:true, sleeping:true,
-      state:'sleep', tx:mx, ty:my, vision:0, alertT:0 });
-    BOSS.minions.push(mn);
-  }
-  bossBanner('⚠ BOSS 存在 · 绝密图人机上限 25', 4.5);
+  /* W17.35：删掉原来 10 个休息小兵 —— BOSS 周围只留 4 个最强护卫(pmc) */
+  bossBanner('⚠ BOSS 存在 · 清光 25 个人机唤醒它', 4.5);
 }
 
-/* 清光 25 人机后：BOSS 与 4 顶级小兵惊醒、房门自动打开、10 休息小兵加入战斗 */
+/* 清光 25 人机后：BOSS 与 4 顶级护卫惊醒、房门自动打开（W17.35：已删掉 10 休息小兵） */
 function bossRoomWake() {
   if (!BOSS.enabled || BOSS.phase !== 'sleep') return;
   BOSS.phase = 'awake';
@@ -6196,8 +6189,8 @@ function killAI(a) {
 }
 /* W6：重生回到自己的区域，并且不会贴脸刷在玩家旁边 */
 function respawnAI(a) {
-  /* W17.29：绝密图人机最多刷 25 个 —— 已达上限的普通人机不再重生（BOSS 势力本身不参与常规重生判定见下） */
-  if (isTopMap() && !a.isBoss && !a.bossGuard && !a.bossMinion && BOSS.aiSpawned >= BOSS.aiCap) return;
+  /* W17.35：绝密图取消补刷 —— 开局铺满 25 个，杀一个少一个，死透不再重生（BOSS 势力本来就不参与常规重生） */
+  if (isTopMap() && !a.isBoss && !a.bossGuard && !a.bossMinion) return;
   var home = ZONES.filter(function(z) { return z.id === a.home; })[0] || zoneAt(a.x, a.y);
   var p = zoneSpawnPos(home, 560);
   a.x = p.x; a.y = p.y; a.hp = a.maxHp; a.alive = true;
@@ -7516,7 +7509,7 @@ var MAPS = [
   { id:'port', name:'港口仓储区', gearMin:25000, unlocked:true, size:'3200 × 2000',
     risk:'超高风险', lootLabel:'爆率很高', starChance:0.001, aiDiff:1.4,
     lootMul:{ common:0.8, uncommon:0.9, rare:2.3, epic:2.9, legendary:2.9, mythic:2.5 },   /* W16.85：爆率上调 */
-    aiDist:{ factory:{scav:2,pmc:4,sniper:2}, depot:{scav:1,pmc:5,sniper:1}, airport:{scav:1,pmc:3,sniper:2} },
+    aiDist:{ factory:{scav:3,pmc:5,sniper:2}, depot:{scav:2,pmc:5,sniper:1}, airport:{scav:2,pmc:3,sniper:2} },   /* W17.35：开局铺满 25 个（3+5+2 + 2+5+1 + 2+3+2 = 25），死透不补刷 */
     desc:'重兵把守的货运港口，AI 更硬更狠（血量与伤害 +40%），加密保险箱与军用武器箱遍布堆场。高风险高回报。' }
 ];
 /* W16.22：按存档里记住的地图恢复选中（loadGame 在 MAPS 定义之前执行，所以在这里落地） */
