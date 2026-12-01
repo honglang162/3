@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.29 2026-12-01 19:25';   // 绝密图BOSS休息室+双技能+人机上限25+限时20分；修准备自动取消
+  var BUILD = 'W17.33 2026-12-01 23:50';   // Windows 下载改为解压后的 EXE 本体直链
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2563,7 +2563,7 @@ function generateLoot(c) {
     if (c.type === 'safe' && !c.slots.some(function(it) { return it && (it.rarity === 'epic' || it.rarity === 'legendary' || it.rarity === 'mythic'); })) {
       c.slots[indexes[0]] = randomItem('safe', mulWeights({epic:84,legendary:14,mythic:2}, lm));
     }
-    /* 东洲之星：仅加密保险箱，概率随地图风险变化 */
+    /* 东洲之星：仅加密保险箱，概率随地图风险变化（W17.31：恢复原概率，BOSS房不特判） */
     if (c.type === 'safe' && lootRng() < (cur.starChance || 0.0025)) {
       var starIdx = Math.floor(lootRng() * count);
       c.slots[indexes[starIdx]] = createItem(STAR_ITEM);
@@ -5887,13 +5887,7 @@ function setupBossRoom() {
   BOSS.door = door; BOSS.room = door.room;
   door.bossRoom = true;
 
-  /* 60% 普通房：房卡可刷开，房间照常有物资；40% BOSS 局 */
-  if (Math.random() < 0.60) {
-    BOSS.phase = 'none';
-    door.name = 'BOSS休息室·物资';
-    return;
-  }
-  /* —— BOSS 局 —— */
+  /* W17.31：BOSS 局改为 100% 刷新 —— 每局绝密图 BOSS 休息室都是 BOSS 局 */
   BOSS.enabled = true; BOSS.phase = 'sleep';
   door.name = 'BOSS休息室·封印';
   door.bossSealed = true;              /* 房卡本局失效 */
@@ -12093,7 +12087,7 @@ addEventListener('keydown', function(e) {
     if (!panel) return;
     /* 手机系统自动提示，但仍可改选 */
     if (iosTip) iosTip.hidden = true;
-    if (dlSub) dlSub.textContent = isIOS ? '检测到 iPhone · 建议选右边' : '选择你的手机系统';
+    if (dlSub) dlSub.textContent = isIOS ? '检测到 iPhone · 建议选右边' : '选择你的设备';
     if (isIOS && iosOpt && androidOpt) {
       iosOpt.style.order = -1;
       iosOpt.style.borderColor = '#22d3ee';
@@ -12118,8 +12112,23 @@ addEventListener('keydown', function(e) {
     }catch(e){ try{ showToast('下载失败，请先用网页版游玩'); }catch(_e){} }
   }
 
+  /* W17.33：Windows 安装包 —— 解压后的 EXE 本体，网盘「下载链接」永久直链 */
+  var WIN_DL_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host/d/qJcGg330ABMqE8vV?sharecode=DRZDPQLGJC';
+  function downloadWinZip() {
+    try {
+      try { showToast('Windows EXE 开始下载 · 约 169 MB · 下载完双击「三角形突围.exe」即可运行'); } catch (_e) {}
+      var a = document.createElement('a');
+      a.href = WIN_DL_URL;
+      a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      closeDl();
+    } catch (e) { try { showToast('下载失败，请稍后重试'); } catch (_e) {} }
+  }
+
   btn.addEventListener('click', openDl);
   if (androidOpt) androidOpt.addEventListener('click', downloadApk);
+  var winOpt = document.getElementById('dl-windows');
+  if (winOpt) winOpt.addEventListener('click', downloadWinZip);
   if (iosOpt) iosOpt.addEventListener('click', function() {
     if (iosTip) iosTip.hidden = false;
     if (dlSub) dlSub.textContent = '按下面三步操作，1 分钟装好';
@@ -12601,7 +12610,7 @@ var CHANGELOG = [
       <h2>下载 APP 版本</h2>
       <button id="dl-close-x" class="mp-x" type="button" aria-label="关闭">×</button>
     </div>
-    <p id="dl-sub" class="mp-now">选择你的手机系统</p>
+    <p id="dl-sub" class="mp-now">选择你的设备</p>
     <div class="dl-opts">
       <button id="dl-android" class="dl-opt" type="button">
         <span class="dl-ico">🤖</span>
@@ -12612,6 +12621,11 @@ var CHANGELOG = [
         <span class="dl-ico">🍎</span>
         <b>苹果 iPhone</b>
         <small>添加到主屏幕 · 免签名 · 不过期</small>
+      </button>
+      <button id="dl-windows" class="dl-opt" type="button">
+        <span class="dl-ico">💻</span>
+        <b>Windows 电脑</b>
+        <small>下载 EXE 安装包 · 169 MB · 双击直接运行</small>
       </button>
     </div>
     <div id="dl-ios-tip" class="dl-tip" hidden>
@@ -12633,7 +12647,7 @@ var CHANGELOG = [
   .dl-card { width:100%; max-width:440px; background:linear-gradient(180deg,#0d1522,#0a111c);
     border:1px solid #22303f; border-radius:14px; padding:18px 18px 16px; color:#e2e8f0;
     display:flex; flex-direction:column; gap:10px; box-shadow:0 18px 50px rgba(0,0,0,.6); }
-  .dl-opts { display:flex; gap:10px; margin-top:2px; }
+  .dl-opts { display:flex; flex-wrap:wrap; gap:10px; margin-top:2px; }
   .dl-opt { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center;
     gap:5px; padding:16px 10px 14px; border:1px solid #26364b; border-radius:11px;
     background:rgba(13,21,34,.72); color:#cbd5e1; font-family:inherit; cursor:pointer;
