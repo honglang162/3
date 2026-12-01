@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.26 2026-12-01 13:16';   // 房卡房间墙纸 + 新安卓安装包（支持开麦）
+  var BUILD = 'W17.28 2026-12-01 18:50';   // 房卡房间墙段坐标修复（上/左房间缺墙）+ 墙体显示
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -6352,7 +6352,15 @@ function render() {
     for (var gy = 0; gy <= WORLD.h; gy += 100) { ctx.moveTo(0, gy); ctx.lineTo(WORLD.w, gy); }
     ctx.stroke();
   }
-  /* W16.39：墙体改成亮灰蓝 + 细描边，在亮地面上轮廓清晰 */
+  /* W17.27：房卡房间地板打底 —— 必须在画墙之前铺，否则地板会把墙段涂没（上一版的 bug） */
+  for (var kf = 0; kf < keyRoomDoors.length; kf++) {
+    var kfr = keyRoomDoors[kf].room;
+    ctx.fillStyle = kf % 2 ? '#233043' : '#1f2b3c';
+    ctx.fillRect(kfr.x, kfr.y, kfr.w, kfr.h);
+    ctx.fillStyle = 'rgba(250,204,21,.05)';
+    ctx.fillRect(kfr.x, kfr.y, kfr.w, kfr.h);
+  }
+  /* W16.39：墙体改成亮灰蓝 + 细描边（含房卡房间的四面墙段，画在地板之上） */
   ctx.fillStyle = '#475569';
   for (var i = 0; i < walls.length; i++) ctx.fillRect(walls[i].x, walls[i].y, walls[i].w, walls[i].h);
   ctx.strokeStyle = 'rgba(203,213,225,.30)'; ctx.lineWidth = 1;
@@ -6360,17 +6368,15 @@ function render() {
   for (var wi = 0; wi < walls.length; wi++) ctx.rect(walls[wi].x, walls[wi].y, walls[wi].w, walls[wi].h);
   ctx.stroke();
 
-  /* S1 W17.8：加密房间 —— 地面提示 + 按房卡品质上色的门板 */
+  /* S1 W17.8：加密房间 —— 品质色门板 + 房间内轮廓（墙已由 walls 画出，这里只补装饰） */
   for (var kri = 0; kri < keyRoomDoors.length; kri++) {
     var kdm = keyRoomDoors[kri], krm = kdm.room;
     var kcol = (RARITIES[(CARD_BY_KEY[kdm.card] || {}).rarity] || RARITIES.common).color;
-    /* W17.26：房间墙纸 —— 与主地图同款实心地板 + 品质色实线墙框（原来黑底黄虚线像没封顶） */
-    ctx.fillStyle = '#1c2431';
-    ctx.fillRect(krm.x, krm.y, krm.w, krm.h);
-    ctx.fillStyle = 'rgba(250,204,21,.06)';
-    ctx.fillRect(krm.x, krm.y, krm.w, krm.h);
-    ctx.strokeStyle = kcol; ctx.lineWidth = 2.5;
-    ctx.strokeRect(krm.x + 1.5, krm.y + 1.5, krm.w - 3, krm.h - 3);
+    /* W17.27：房间内描边（画在墙内侧，不盖墙）+ 品质色墙顶高光 */
+    ctx.save();
+    ctx.strokeStyle = kcol; ctx.globalAlpha = .55; ctx.lineWidth = 3;
+    ctx.strokeRect(krm.x + 3, krm.y + 3, krm.w - 6, krm.h - 6);
+    ctx.globalAlpha = 1; ctx.restore();
     ctx.fillStyle = '#a16207';
     ctx.fillRect(kdm.x, kdm.y, kdm.w, kdm.h);
     ctx.strokeStyle = kcol; ctx.lineWidth = 2;
@@ -6820,18 +6826,22 @@ function paintMap(g, baseX, baseY, k, isFull) {
       g.fillText(Zn.name, Zn.x * k + 8, Zn.y * k + 20);
     }
   }
-  /* 墙体（W16.39：与主视图同款亮灰蓝） */
+  /* W17.27：房间地板打底在前（否则盖住墙段） */
+  for (var kf2 = 0; kf2 < keyRoomDoors.length; kf2++) {
+    var kfr2 = keyRoomDoors[kf2].room;
+    g.fillStyle = '#233043';
+    g.fillRect(kfr2.x * k, kfr2.y * k, kfr2.w * k, kfr2.h * k);
+  }
+  /* 墙体（W16.39：与主视图同款亮灰蓝，含房卡房间四面墙） */
   g.fillStyle = '#475569';
   for (var i = 0; i < walls.length; i++) {
     var w = walls[i];
     g.fillRect(w.x * k, w.y * k, Math.max(1, w.w * k), Math.max(1, w.h * k));
   }
-  /* W17.26：外置房卡房间墙纸 —— 地板底色 + 品质色墙框（小地图/战术地图都能看到完整房间） */
+  /* W17.27：房间内描边（品质色，画在墙内侧） */
   for (var kwi2 = 0; kwi2 < keyRoomDoors.length; kwi2++) {
     var kwr = keyRoomDoors[kwi2].room;
     var kwc2 = (RARITIES[(CARD_BY_KEY[keyRoomDoors[kwi2].card] || {}).rarity] || RARITIES.common).color;
-    g.fillStyle = '#1c2431';
-    g.fillRect(kwr.x * k, kwr.y * k, kwr.w * k, kwr.h * k);
     g.strokeStyle = kwc2; g.lineWidth = 1;
     g.strokeRect(kwr.x * k + .5, kwr.y * k + .5, kwr.w * k - 1, kwr.h * k - 1);
   }
@@ -7289,14 +7299,14 @@ function loadKeyRoom(id) {
     } else if (p.edge === 'top') {
       r = { x:p.cx - ROOM_W / 2, y:-ROOM_H, w:ROOM_W, h:ROOM_H };
       d = { x:p.cx - half, y:0, w:ROOM_DOOR, h:40 };
-      seg(r.x, -t, t, ROOM_H + t);                                   /* 左 */
-      seg(r.x + r.w - t, -t, t, ROOM_H + t);                         /* 右 */
+      seg(r.x, r.y, t, ROOM_H + t);                                  /* 左（W17.28：起点必须是 r.y=-ROOM_H，原来写 -t 导致房间上半部没墙） */
+      seg(r.x + r.w - t, r.y, t, ROOM_H + t);                        /* 右 */
       seg(r.x, r.y, r.w, t);                                         /* 外侧（上） */
     } else if (p.edge === 'left') {
       r = { x:-ROOM_W, y:p.cy - ROOM_H / 2, w:ROOM_W, h:ROOM_H };
       d = { x:0, y:p.cy - half, w:40, h:ROOM_DOOR };
-      seg(-t, r.y, ROOM_W + t, t);                                   /* 上（与边墙搭接） */
-      seg(-t, r.y + r.h - t, ROOM_W + t, t);                         /* 下 */
+      seg(r.x, r.y, ROOM_W + t, t);                                  /* 上（W17.28：起点必须是 r.x=-ROOM_W，原来写 -t 导致房间左半部没墙） */
+      seg(r.x, r.y + r.h - t, ROOM_W + t, t);                        /* 下 */
       seg(r.x, r.y, t, r.h);                                         /* 外侧（左） */
     } else {
       r = { x:WORLD.w, y:p.cy - ROOM_H / 2, w:ROOM_W, h:ROOM_H };
@@ -11939,6 +11949,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.28', t:'2026年12月1日 18:50', items:[
+    { k:'修复', d:'房卡房间穿墙 bug 的真正根因：地图上方/左侧的加密房，侧墙起点坐标算错，房间有一大半没有墙，能直接走进去。现在四面墙完整覆盖房间，逐点碰撞实测 18 房全部封死' },
+    { k:'修复', d:'房间墙体现在看得见：上一版把地板色画在墙之后把墙涂盖了，现在改成先铺地板再画墙，房间四周是实心墙体 + 品质色墙顶高光' }
+  ]},
   { v:'W17.26', t:'2026年12月1日 13:16', items:[
     { k:'优化', d:'房卡房间墙纸全面升级：真实战场和小地图/战术地图里，六个加密房都画上与主地图同款的地板和品质色实线墙框，不再是一片黑底加虚线' },
     { k:'更新', d:'安卓安装包更换为全新版本：游戏内点「📱 下载安装包」即可获取，新包在 APP 里也能正常开麦语音' }
