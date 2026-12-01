@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.33 2026-12-01 23:50';   // Windows 下载改为解压后的 EXE 本体直链
+  var BUILD = 'W17.34 2026-12-02 00:55';   // 充值商店/战术重生面板改竖屏正立显示（方便扫码付款）
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1992,8 +1992,11 @@ function applyCssRotate(on) {
 function portraitPanelOpen() {
   var mu = document.getElementById('music-panel');
   var dl = document.getElementById('dl-panel');
+  /* W17.34：充值商店 / 战术重生面板也走竖屏正立 —— 方便竖屏扫码付款、看商品 */
   return !!(document.querySelector('#fr-overlay.show') ||
     document.querySelector('#credits-overlay.show') ||
+    document.querySelector('#recharge-overlay.show') ||
+    document.querySelector('#revive-overlay.show') ||
     (mu && mu.style.display === 'flex') ||
     (dl && dl.style.display === 'flex'));
 }
