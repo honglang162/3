@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.28 2026-12-01 18:50';   // 房卡房间墙段坐标修复（上/左房间缺墙）+ 墙体显示
+  var BUILD = 'W17.29 2026-12-01 19:25';   // 绝密图BOSS休息室+双技能+人机上限25+限时20分；修准备自动取消
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2363,6 +2363,7 @@ var ITEM_DEFS = [
   { name:'情报房卡',   short:'情报卡', rarity:'epic',      value:6500,  kind:'房卡', card:'intel',   room:'情报室',         sources:[] },
   { name:'工作室房卡', short:'工作室卡', rarity:'legendary', value:14000, kind:'房卡', card:'studio',  room:'起源工作室', sources:[] },
   { name:'起源房卡',   short:'起源卡', rarity:'mythic',    value:32000, kind:'房卡', card:'origin',  room:'策划红狼工作室',     sources:[] },
+  { name:'BOSS室房卡', short:'BOSS卡', rarity:'mythic',    value:50000, kind:'房卡', card:'bossroom',room:'BOSS休息室',        sources:[] },   /* W17.29：绝密图专属 BOSS 休息室房卡 */
   /* S1 W17.8：卡包 —— 只能靠卡包带房卡进局内（房卡不占背包、必须装备在卡包格）。
      默认自带 2 格「简易卡包」；W17.15 涨价：4 格 $18000 / 6 格 $70000 商店购买 */
   { name:'简易卡包', short:'卡包', rarity:'common',    value:0,     kind:'卡包', equip:'cardpack', cards:2, sources:[], noSell:true, hidden:true },
@@ -2410,7 +2411,7 @@ var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数�
 };
 /* 东洲之星：对标“非洲之星”，只在加密保险箱里以极低概率出货 */
 var STAR_ITEM = ITEM_DEFS.filter(function(d) { return d.name === '东洲之星'; })[0];
-var KEYCARDS = ITEM_DEFS.filter(function(d) { return d.card; });      /* S1 W17.8：六种房卡 */
+var KEYCARDS = ITEM_DEFS.filter(function(d) { return d.card; });      /* S1 W17.29：七种房卡（含绝密 BOSS 室房卡） */
 var CARD_BY_KEY = {};                                                  /* 门锁键 → 房卡定义 */
 KEYCARDS.forEach(function(d) { CARD_BY_KEY[d.card] = d; });
 /* W17.14：房卡点数制 —— 每张卡 10 点；图1 刷一次扣 1 点 / 图2 扣 2 点 / 图3 扣 3 点，扣完卡作废。
@@ -4602,8 +4603,9 @@ var EXTRACTION_POINTS = [
 var nearestExtractionPoint = null, extraction = null, runEnded = false;
 var lastXpResult = null;      // W16.21：本局经验结算结果（供结算面板展示）
 var runStart = performance.now(), shotsFired = 0, shotsHit = 0, deathCount = 0;
-/* W16.67：单局限时 15 分钟，时间到判定「迷失」（等同撤离失败的掉落处理） */
+/* W16.67：单局限时 15 分钟；W17.29：绝密图（port）改为 20 分钟 */
 var RUN_LIMIT_MS = 15 * 60 * 1000;
+function refreshRunLimit() { RUN_LIMIT_MS = (isTopMap() ? 20 : 15) * 60 * 1000; }
 var bagBtn = document.getElementById('bag-btn'), newRunBtn = document.getElementById('new-run-btn');
 var extractStatus = document.getElementById('extract-status');
 var settlementOverlay = document.getElementById('settlement-overlay');
@@ -5088,6 +5090,8 @@ function startNewRun() {
   carryKeycards();   /* S1 W17.8：卡包里的房卡自动算进本局（房卡必须装卡包才能刷） */
   containers.forEach(function(c) { c.slots.fill(null); c.opened = false; });
   populateAIs();
+  setupBossRoom();     /* W17.29：每局重新 roll 绝密图 BOSS 分支 */
+  refreshRunLimit();   /* W17.29：绝密图 20 分钟 / 其它 15 分钟 */
   kills = 0; containersOpened = 0; itemsLooted = 0; deathCount = 0;
   shotsFired = 0; shotsHit = 0; runStart = performance.now(); runEnded = false;
   lastXpResult = null;      // W16.21：新一局清掉上局经验结果
@@ -5412,6 +5416,46 @@ function burst(x, y, color) {
 /* scav  拾荒者：步枪兵，厂区为主，血少主用“听枪声→过来”的软压制
    pmc   雇佣兵：技能更全面的小队兵，仓库区为主，会主动搜索、压制走位
    sniper 狙击手：机场与塔楼，射程远、伤害高、射速慢，发现后会开镜钉住 */
+/* ============ W17.29：绝密图 BOSS 休息室事件 ============
+   仅最高难度图（port 港口仓储区）生效：一局 40% 概率刷 BOSS，60% 概率房间是可刷卡搜刮的普通房。
+   BOSS 局：房间里 4 个顶级小兵 + BOSS + 10 个沉睡小兵，房卡本局失效。
+   绝密图人机累计上限 25；清光后 BOSS 与 4 顶级小兵惊醒、房门自动打开。 */
+var BOSS = {
+  enabled:false,            // 本局是否为 BOSS 局（仅绝密图会 roll）
+  phase:'none',             // none / sleep / awake / dead
+  door:null, room:null, boss:null, guards:[], minions:[],
+  aiSpawned:0, aiCap:25,    // 绝密图人机累计生成数 / 上限
+  banner:'', bannerT:0,     // 顶部横幅提示
+  arrow:null, arrows:null, charge:null,   // 技能视觉状态
+  skillCd:0
+};
+function isTopMap() { return !!(selectedMap && selectedMap.id === 'port'); }
+function bossFxReset() {
+  BOSS.arrow = null; BOSS.arrows = null; BOSS.charge = null;
+  BOSS.banner = ''; BOSS.bannerT = 0; BOSS.skillCd = 0;
+}
+function bossBanner(txt, sec) { BOSS.banner = txt; BOSS.bannerT = sec || 3.2; }
+function bossFxUpdate(dt) {
+  if (BOSS.bannerT > 0) { BOSS.bannerT -= dt; if (BOSS.bannerT <= 0) BOSS.banner = ''; }
+  if (BOSS.arrow)  { BOSS.arrow.t  -= dt; if (BOSS.arrow.t  <= 0) { BOSS.arrow.act(); BOSS.arrow = null; } }
+  if (BOSS.arrows) { BOSS.arrows.t -= dt; if (BOSS.arrows.t <= 0) { BOSS.arrows.act(); BOSS.arrows = null; } }
+  if (BOSS.charge) {
+    var c = BOSS.charge; c.t -= dt;
+    var b = BOSS.boss;
+    if (b && b.alive) {
+      var sp = 1500 * dt;
+      var nx = b.x + Math.cos(c.ang) * sp, ny = b.y + Math.sin(c.ang) * sp;
+      if (!hitWallFast(nx, b.y, b.r)) b.x = nx;
+      if (!hitWallFast(b.x, ny, b.r)) b.y = ny;
+      /* 冲撞路径命中玩家 */
+      if (!player.dead && !MP.downed && Math.hypot(player.x - b.x, player.y - b.y) < b.r + player.r + 6) {
+        damagePlayer(46); floaters.push({ x:player.x, y:player.y - 28, txt:'野牛冲撞 -46', t:1.1, color:'#f87171' });
+        shake = Math.min(shake + 8, 12); c.t = 0;
+      }
+    }
+    if (c.t <= 0) BOSS.charge = null;
+  }
+}
 var AI_TYPES = {
   scav:   { label:'拾荒者', hp:55,  speed:78,  vision:270, attackRange:330, dmg:7,  fireGap:0.72,
             spread:0.13, bulletSpeed:520, r:16, color:'#dc2626', visionAngle:1.05, react:0.45,
@@ -5421,7 +5465,11 @@ var AI_TYPES = {
             loot:{common:18,uncommon:30,rare:33,epic:15,legendary:3.4,mythic:0.6} },
   sniper: { label:'狙击手', hp:80,  speed:58,  vision:520, attackRange:900, dmg:34, fireGap:1.9,
             spread:0.012, bulletSpeed:1150, r:18, color:'#7c3aed', visionAngle:0.8, react:0.9,
-            loot:{common:10,uncommon:24,rare:34,epic:24,legendary:6,mythic:1.4} }
+            loot:{common:10,uncommon:24,rare:34,epic:24,legendary:6,mythic:1.4} },
+  /* W17.29：绝密图 BOSS —— 血量 250、移动稍慢、高伤、配一把改装突击步枪 */
+  boss:   { label:'BOSS·牛魔王', hp:250, speed:52, vision:620, attackRange:560, dmg:22, fireGap:0.34,
+            spread:0.055, bulletSpeed:900, r:30, color:'#f43f5e', visionAngle:2.4, react:0.18,
+            loot:{common:0,uncommon:0,rare:10,epic:35,legendary:40,mythic:15} }
 };
 var ais = [];
 
@@ -5444,7 +5492,10 @@ var TROOP_PAL = {
             pack:'#2a3850', skin:'#f2f6fa', gun:'#3a4552', gunDark:'#232b36' },
   sniper: { suit:'#3b1e6e', dark:'#22103f', plate:'#5b21b6', edge:'#c4b5fd',
             pants:'#2e1065', boots:'#1e1b4b', visor:'#c4b5fd',
-            pack:'#312e81', skin:'#f2f6fa', gun:'#3a4552', gunDark:'#232b36' }
+            pack:'#312e81', skin:'#f2f6fa', gun:'#3a4552', gunDark:'#232b36' },
+  boss:   { suit:'#7f1d1d', dark:'#450a0a', plate:'#dc2626', edge:'#fca5a5',
+            pants:'#3f0d0d', boots:'#1c0505', visor:'#fca5a5',
+            pack:'#5b1010', skin:'#f2f6fa', gun:'#1f2937', gunDark:'#0b0f16' }
 };
 function rrPath(c, x, y, w, h, rad) {
   if (c.roundRect) { c.beginPath(); c.roundRect(x, y, w, h, rad); return; }
@@ -5776,6 +5827,7 @@ function spawnAI(type, zone) {
      不满足，重试 160 次后返回最后一个完全随机的点，运气差就刷在玩家出生点旁边
      （同学反馈的「一开局全部围到出生点」）。改成和重生一样至少离玩家 560px。 */
   var p = zoneSpawnPos(zone, 560);
+  if (isTopMap()) BOSS.aiSpawned++;      /* W17.29：绝密图累计生成计数（含补刷） */
   ais.push({
     aid: ++AI_SEQ,          // W14.5：稳定编号，同步快照按它对号入座
     type: type, home: zone.id,
@@ -5795,12 +5847,119 @@ function spawnAI(type, zone) {
 /* 按配置铺满整张地图的 AI */
 function populateAIs() {
   ais.length = 0;
+  BOSS.aiSpawned = 0;
   ZONES.forEach(function(zone) {
     var dist = AI_DISTRIBUTION[zone.id] || { scav:3 };
     for (var t in dist) for (var n = 0; n < dist[t]; n++) spawnAI(t, zone);
   });
 }
-populateAIs();
+
+/* ===== W17.29：绝密图 BOSS 休息室 —— 每局 roll 分支、生成沉睡 BOSS 一股势力 ===== */
+function spawnAiAt(type, x, y, overrides) {
+  var cfg = AI_TYPES[type] || AI_TYPES.scav;
+  var dif = (selectedMap && selectedMap.aiDiff) || 1;
+  var a = {
+    aid: ++AI_SEQ, type: type, home: 'bossroom',
+    x: x, y: y, r: cfg.r, elite: type !== 'scav',
+    hp: Math.round(cfg.hp * dif), maxHp: Math.round(cfg.hp * dif),
+    speed: cfg.speed, vision: Math.round(cfg.vision * (0.85 + 0.15 * dif)),
+    attackRange: Math.round(cfg.attackRange * (0.9 + 0.1 * dif)),
+    dmg: Math.round(cfg.dmg * dif), fireGap: cfg.fireGap / (0.75 + 0.25 * dif),
+    spread: cfg.spread / (0.8 + 0.2 * dif), bulletSpeed: cfg.bulletSpeed,
+    visionAngle: cfg.visionAngle, react: cfg.react / dif, lootTable: cfg.loot,
+    state: 'patrol', tx: x, ty: y, waitT: 0, thinkT: Math.random() * 2,
+    lastSeen: null, seenT: 99, fireCd: 0, strafeDir: 1, strafeT: 0,
+    angle: Math.random() * 6.283, alive: true, alertT: 0, aimT: 0
+  };
+  if (overrides) for (var k in overrides) a[k] = overrides[k];
+  ais.push(a);
+  return a;
+}
+function setupBossRoom() {
+  bossFxReset();
+  BOSS.enabled = false; BOSS.phase = 'none';
+  BOSS.door = null; BOSS.room = null; BOSS.boss = null;
+  BOSS.guards = []; BOSS.minions = [];
+
+  var door = null;
+  for (var i = 0; i < keyRoomDoors.length; i++) if (keyRoomDoors[i].card === 'bossroom') { door = keyRoomDoors[i]; break; }
+  if (!isTopMap() || !door) return;   /* 非绝密图 / 本图没建 BOSS 房 → 不触发 */
+  BOSS.door = door; BOSS.room = door.room;
+  door.bossRoom = true;
+
+  /* 60% 普通房：房卡可刷开，房间照常有物资；40% BOSS 局 */
+  if (Math.random() < 0.60) {
+    BOSS.phase = 'none';
+    door.name = 'BOSS休息室·物资';
+    return;
+  }
+  /* —— BOSS 局 —— */
+  BOSS.enabled = true; BOSS.phase = 'sleep';
+  door.name = 'BOSS休息室·封印';
+  door.bossSealed = true;              /* 房卡本局失效 */
+  var r = door.room;
+  var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+
+  /* 4 个最高等级小兵（pmc）守在 BOSS 周围 —— 沉睡 */
+  var guardPos = [[cx-120,cy-70],[cx+120,cy-70],[cx-120,cy+70],[cx+120,cy+70]];
+  for (var g = 0; g < 4; g++) {
+    var gd = spawnAiAt('pmc', guardPos[g][0], guardPos[g][1], { home:'bossroom', bossGuard:true, sleeping:true,
+      state:'sleep', tx:guardPos[g][0], ty:guardPos[g][1], vision:0, alertT:0 });
+    BOSS.guards.push(gd);
+  }
+  /* BOSS 本体 —— 沉睡，血量 250 不受地图倍率加成 */
+  BOSS.boss = spawnAiAt('boss', cx, cy, { home:'bossroom', isBoss:true, sleeping:true, state:'sleep',
+    tx:cx, ty:cy, hp:250, maxHp:250, vision:0, alertT:0 });
+  /* 10 个小兵在房间里休息 —— 沉睡 */
+  for (var m = 0; m < 10; m++) {
+    var ang = (m / 10) * 6.283, rr = 90 + (m % 3) * 28;
+    var mx = cx + Math.cos(ang) * rr, my = cy + Math.sin(ang) * rr;
+    var mn = spawnAiAt('scav', mx, my, { home:'bossroom', bossMinion:true, sleeping:true,
+      state:'sleep', tx:mx, ty:my, vision:0, alertT:0 });
+    BOSS.minions.push(mn);
+  }
+  bossBanner('⚠ BOSS 存在 · 绝密图人机上限 25', 4.5);
+}
+
+/* 清光 25 人机后：BOSS 与 4 顶级小兵惊醒、房门自动打开、10 休息小兵加入战斗 */
+function bossRoomWake() {
+  if (!BOSS.enabled || BOSS.phase !== 'sleep') return;
+  BOSS.phase = 'awake';
+  BOSS.skillCd = 4;
+  var i;
+  for (i = 0; i < BOSS.guards.length; i++) wakeSleeper(BOSS.guards[i]);
+  for (i = 0; i < BOSS.minions.length; i++) wakeSleeper(BOSS.minions[i]);
+  wakeSleeper(BOSS.boss);
+  /* 房门自动打开 */
+  if (BOSS.door) {
+    walls = walls.filter(function(w) { return w !== BOSS.door.wall; });
+    var k = keyRoomDoors.indexOf(BOSS.door);
+    if (k >= 0) keyRoomDoors.splice(k, 1);
+    BOSS.door.opened = true; BOSS.door.bossSealed = false;
+    buildWallGrid();
+  }
+  bossBanner('🔥 BOSS 清醒 · 房门已开 · 小心野牛冲撞与万箭齐射', 5);
+  showToast('BOSS 清醒了！它带着 4 名顶级护卫冲出休息室');
+  sfx('kill'); shake = 6;
+}
+function wakeSleeper(a) {
+  if (!a || !a.alive) return;
+  a.sleeping = false; a.state = 'combat'; a.alertT = 2; a.seenT = 0;
+  a.vision = Math.round((AI_TYPES[a.type] || AI_TYPES.scav).vision * (0.85 + 0.15 * (selectedMap.aiDiff || 1)));
+  a.tx = player.x; a.ty = player.y; a.thinkT = 0;
+}
+/* 绝密图：击杀累计是否已达上限（用于判定「清光 25 人机」） */
+function bossAllCleared() {
+  if (!isTopMap()) return false;
+  if (BOSS.phase !== 'sleep') return false;
+  if (BOSS.aiSpawned < BOSS.aiCap) return false;   /* 还没刷满 25 个不算清光 */
+  for (var i = 0; i < ais.length; i++) {
+    var a = ais[i];
+    if (a.alive && !a.isBoss && !a.bossGuard && !a.bossMinion) return false;  /* 还有普通人机活着 */
+  }
+  return true;
+}
+populateAIs();       /* BOSS 分支在 startNewRun 里 roll（那时房间已建好） */
 
 /* W14.4：敌人目标选择 —— 队友也会被看见、被打（早前只认本地玩家，队友在敌人眼里是空气） */
 function aiPickTarget(a) {
@@ -5862,8 +6021,73 @@ function aiCanSee(a) {
 function normAng(x) { while (x > Math.PI) x -= 6.283; while (x < -Math.PI) x += 6.283; return x; }
 
 
+/* W17.29：BOSS 技能逻辑
+   1) 野牛冲撞：锁定「此刻」玩家方向画箭头，2 秒后沿锁定方向猛冲，撞到高伤 46
+   2) 万箭齐射：锁定「此刻」玩家坐标画圆，1.5 秒后箭雨落圆内，高伤 40
+   目标/方向在释放瞬间锁定，之后不再跟随玩家（和主流游戏一致） */
+function bossUpdate(a, dt) {
+  if (!BOSS.enabled || BOSS.phase !== 'awake') return;
+  var seen = aiCanSee(a);
+  var tg = seen ? a.targetRef : a.lastSeen;
+  /* 冲撞/箭雨进行中不打断 */
+  if (BOSS.charge || BOSS.arrow || BOSS.arrows) return;
+  if (!tg) { /* 没目标就慢慢挪向玩家大方向 */
+    if (bossAllCleared()) return;
+    moveAI(a, player.x, player.y, dt, 0.5);
+    return;
+  }
+  var dp = Math.hypot(tg.x - a.x, tg.y - a.y);
+  /* 技能冷却 */
+  BOSS.skillCd -= dt;
+  if (BOSS.skillCd <= 0 && seen && dp < 760) {
+    if (Math.random() < 0.5) {
+      /* 野牛冲撞：锁定当前方向 */
+      var ang = Math.atan2(tg.y - a.y, tg.x - a.x);
+      BOSS.arrow = { x:a.x, y:a.y, ang:ang, t:2.0, total:2.0, act:function() {
+        BOSS.charge = { ang:ang, t:0.42 };
+        shake = Math.min(shake + 5, 10);
+      }};
+      bossBanner('⚠ 野牛冲撞 · 躲开箭头方向！', 2);
+    } else {
+      /* 万箭齐射：锁定当前玩家坐标 */
+      var tx = tg.x, ty = tg.y;
+      BOSS.arrows = { x:tx, y:ty, r:150, t:1.5, total:1.5, act:function() {
+        for (var q = 0; q < 46; q++) {
+          var aa = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * 150;
+          emitPart(tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr, 0, -520, 0.5, '#fbbf24', 0.9);
+        }
+        if (!player.dead && !MP.downed && Math.hypot(player.x - tx, player.y - ty) <= 150) {
+          damagePlayer(40);
+          floaters.push({ x:player.x, y:player.y - 28, txt:'万箭齐射 -40', t:1.1, color:'#fbbf24' });
+          shake = Math.min(shake + 6, 12);
+        }
+      }};
+      bossBanner('⚠ 万箭齐射 · 离开红圈！', 1.5);
+    }
+    BOSS.skillCd = 6 + Math.random() * 2;
+    return;
+  }
+  /* 常规配枪对射 —— 和 pmc 一致，用 BOSS 自己的高伤参数 */
+  if (seen && dp < a.attackRange) {
+    a.angle = Math.atan2(tg.y - a.y, tg.x - a.x);
+    a.fireCd -= dt;
+    a.aimT = seen ? a.aimT + dt : 0;
+    if (a.fireCd <= 0 && a.aimT > a.react) {
+      a.fireCd = a.fireGap;
+      var err = (Math.random() - .5) * (a.spread || 0.1), bs = a.bulletSpeed || 700;
+      var aa = a.angle + err;
+      bullets.push({ x:a.x + Math.cos(a.angle) * 30, y:a.y + Math.sin(a.angle) * 30,
+        vx:Math.cos(aa) * bs, vy:Math.sin(aa) * bs, life:1.7, fromEnemy:true, dmg:a.dmg,
+        range:(a.attackRange || 500) + 80 });
+    }
+  } else moveAI(a, tg.x, tg.y, dt, 1);
+}
 function updateAI(a, dt) {
   if (!a.alive) return;
+  /* W17.29：沉睡的 BOSS 势力原地待命，直到被唤醒 */
+  if (a.sleeping) return;
+  /* W17.29：BOSS 专属逻辑 —— 技能（野牛冲撞 / 万箭齐射）+ 配枪射击 */
+  if (a.isBoss) { bossUpdate(a, dt); return; }
   var seen = aiCanSee(a);
   if (seen) {
     var tg = a.targetRef;
@@ -5969,10 +6193,14 @@ function killAI(a) {
       })
     });
   }
+  /* W17.29：绝密图 BOSS 局 —— 清光 25 人机后唤醒 BOSS（沉睡护卫不算） */
+  if (a && !a.isBoss && !a.bossGuard && !a.bossMinion && bossAllCleared()) bossRoomWake();
   setTimeout(function() { if (a.alive === false) respawnAI(a); }, 5000);
 }
 /* W6：重生回到自己的区域，并且不会贴脸刷在玩家旁边 */
 function respawnAI(a) {
+  /* W17.29：绝密图人机最多刷 25 个 —— 已达上限的普通人机不再重生（BOSS 势力本身不参与常规重生判定见下） */
+  if (isTopMap() && !a.isBoss && !a.bossGuard && !a.bossMinion && BOSS.aiSpawned >= BOSS.aiCap) return;
   var home = ZONES.filter(function(z) { return z.id === a.home; })[0] || zoneAt(a.x, a.y);
   var p = zoneSpawnPos(home, 560);
   a.x = p.x; a.y = p.y; a.hp = a.maxHp; a.alive = true;
@@ -6016,6 +6244,7 @@ function emitPart(x, y, vx, vy, t, color, g) {
   parts.push(pt);
 }
 function updateFx(dt) {   // 死亡时粒子照跑
+  bossFxUpdate(dt);        /* W17.29：BOSS 技能计时/冲撞/横幅 */
   for (var p = parts.length - 1; p >= 0; p--) {
     var pt = parts[p];
     if (pt.g) { pt.vy += pt.g * dt; }        // W7：带重力的粒子（弹壳等）
@@ -6470,6 +6699,14 @@ function render() {
       ctx.beginPath(); ctx.arc(0, 0, a.r + 7, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
     }
     ctx.restore();
+    /* W17.29：BOSS 头顶皇冠 + 血条加粗 */
+    if (a.isBoss) {
+      ctx.save(); ctx.textAlign = 'center';
+      ctx.font = 'bold 20px ui-monospace, monospace';
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText('♛', a.x, a.y - a.r - 16);
+      ctx.restore();
+    }
     // 警觉标记
     if (a.state !== 'patrol') {
       ctx.fillStyle = a.state === 'combat' ? '#f87171' : '#fbbf24';
@@ -6653,6 +6890,41 @@ function render() {
     ctx.fillText(floaters[f].txt, floaters[f].x, floaters[f].y);
   }
   ctx.globalAlpha = 1;
+
+  /* ===== W17.29：BOSS 技能视觉（箭头 / 红圈 / 横幅） ===== */
+  if (BOSS.arrow) {
+    var ar = BOSS.arrow, prog = 1 - ar.t / ar.total;
+    ctx.save(); ctx.translate(ar.x, ar.y); ctx.rotate(ar.ang);
+    ctx.globalAlpha = 0.35 + 0.55 * prog;
+    ctx.strokeStyle = '#f87171'; ctx.fillStyle = '#f87171';
+    ctx.lineWidth = 8 + prog * 4;
+    ctx.beginPath(); ctx.moveTo(30, 0); ctx.lineTo(620, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(640, 0); ctx.lineTo(600, -22); ctx.lineTo(600, 22); ctx.closePath(); ctx.fill();
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+  if (BOSS.arrows) {
+    var ac = BOSS.arrows, ap = 1 - ac.t / ac.total;
+    ctx.save();
+    ctx.globalAlpha = 0.3 + 0.5 * ap;
+    ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3 + ap * 5;
+    ctx.setLineDash([16, 10]);
+    ctx.beginPath(); ctx.arc(ac.x, ac.y, ac.r, 0, 6.283); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(251,191,36,' + (0.08 + 0.16 * ap) + ')';
+    ctx.beginPath(); ctx.arc(ac.x, ac.y, ac.r, 0, 6.283); ctx.fill();
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+  /* 顶部横幅（BOSS 存在 / 清醒 / 技能预警） */
+  if (BOSS.bannerT > 0 && BOSS.banner) {
+    ctx.save(); ctx.textAlign = 'center';
+    var bw = Math.min(viewW - 40, ctx.measureText(BOSS.banner).width + 60);
+    var bcx = viewW / 2;
+    ctx.fillStyle = 'rgba(8,12,20,.82)'; ctx.fillRect(bcx - bw/2, 44, bw, 34);
+    ctx.strokeStyle = 'rgba(248,113,113,.7)'; ctx.lineWidth = 1.5; ctx.strokeRect(bcx - bw/2, 44, bw, 34);
+    ctx.fillStyle = '#fecaca'; ctx.font = 'bold 16px ui-monospace, sans-serif';
+    ctx.fillText(BOSS.banner, bcx, 66);
+    ctx.restore();
+  }
 
   /* 摇杆 */
   if (joy) {
@@ -7177,7 +7449,8 @@ var KEY_ROOM_PLANS = {
     { card:'weapon',  cx:1400, edge:'top'    },
     { card:'intel',   cx:2760, edge:'top'    },
     { card:'studio',  cy:1000, edge:'left'   },
-    { card:'origin',  cy:1650, edge:'right'  }
+    { card:'origin',  cy:1650, edge:'right'  },
+    { card:'bossroom',cx:2700, edge:'bottom', boss:true }   /* W17.29：绝密图专属 BOSS 休息室（地图下方） */
   ]
 };
 /* 房内物资（相对房间左上角的偏移）—— 品质越高箱子越多越值钱 */
@@ -7194,7 +7467,10 @@ var ROOM_LOOT = {
   studio:  [[60,100,'safe'],    [160,100,'safe'],    [260,100,'safe'],   [360,100,'weapon'],
             [60,250,'safe'],    [160,250,'safe'],    [260,250,'weapon'], [360,250,'safe']],
   origin:  [[60,100,'safe'],    [160,100,'safe'],    [260,100,'safe'],   [360,100,'safe'],
-            [60,250,'safe'],    [160,250,'safe'],    [260,250,'safe'],   [360,250,'safe']]
+            [60,250,'safe'],    [160,250,'safe'],    [260,250,'safe'],   [360,250,'safe']],
+  /* W17.29：BOSS 休息室 —— 4 保险箱 + 2 武器箱 + 2 医疗箱（房间尺寸 460×360） */
+  bossroom:[[60,100,'safe'],    [160,100,'safe'],    [260,100,'safe'],   [360,100,'safe'],
+            [70,250,'weapon'],  [190,250,'weapon'],  [310,250,'medical'],[420,250,'medical']]
 };
 var keyRoomDoors = [];     /* 本局所有还没刷开的房卡门（可交互） */
 (function () {
@@ -7338,6 +7614,11 @@ function carryKeycards() { ensureCardpack(); }
 function tryOpenKeyRoom(door) {
   door = door || nearestKeyDoor;
   if (!door || player.dead || runEnded || extraction) return;
+  /* W17.29：BOSS 局房卡本局失效 —— 只能先把 25 人机清光唤醒 BOSS，房门会自动开 */
+  if (door.bossSealed) {
+    showToast('「' + door.name + '」被封印 —— 本局房卡失效，先清光 ' + BOSS.aiCap + ' 个人机唤醒里面的东西');
+    return;
+  }
   var def = CARD_BY_KEY[door.card];
   var ci = cardForDoor(door);
   if (ci < 0) {
@@ -10472,6 +10753,9 @@ function mpCanAutoJoin() {
   if (!MP.roomId) return false;
   if (mpRunStarted) return false;
   if (Date.now() - mpRunStartAt < 10000) return false;  // 刚结算过，10 秒内不许重进
+  /* W17.29：在大厅里「等待队友准备」阶段不许被残留的 playing 房间自动拉进局。
+     只有房主真的点开始（写入 joining=true 开局信号）才跟进，mpCheckStartSignal 会查 joining；
+     若上次开局自己没进成、joining 残留 true，由修复1/开局信号清理解决。 */
   return true;
 }
 /* W16.82：开局信号 = 房间 playing + 自己那行 mp_members.joining=true。
@@ -10503,17 +10787,15 @@ function mpStartMatch(force) {
   /* W17.25：联机同样执行装备价值门槛 —— 谁的战备不够谁自己进不去，空装备混进超高风险图一律拦下 */
   var gearErrMp = gearGateFail(map);
   if (gearErrMp) {
-    showToast(gearErrMp + '（组队也要达标才能进这张图）');
-    /* 自动取消准备：免得房主马上再点开始又触发一轮失败 */
+    showToast(gearErrMp + '（组队也要达标才能进这张图，请换好装备再让房主开始）');
+    /* W17.29：只清掉开局信号 joining 残留，绝不动 ready ——
+       之前在这里自动取消准备，导致 2 号玩家点准备后每 2 秒轮询被反复取消，房主也开不了局 */
     try {
       var me = frMe();
-      var myRow = (MP.members || []).filter(function(x) { return x.user_id === me; })[0];
-      if (myRow) myRow.ready = false;
       if (MP.roomId && me) sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&user_id=eq.' + me, {
         method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
-        body: JSON.stringify({ ready: false })
+        body: JSON.stringify({ joining: false })
       }).catch(function() {});
-      if (typeof mpRenderLobby === 'function') mpRenderLobby();
     } catch (e2) {}
     return;
   }
@@ -10656,6 +10938,12 @@ function closeMpPanel() {
       var notReady = MP.members.filter(function(x) { return x.slot !== MP.slot && !x.ready; });
       if (notReady.length) {
         mpTip2('「' + (notReady[0].nick || '队友') + '」还没准备，等所有队友点「准备」后再开始', 'err');
+        return;
+      }
+      /* W17.29：房主端先自检自己的战备 —— 不够就别开局（避免了开了局又被门槛拦在半路） */
+      var hostGate = gearGateFail(MAPS[MP.mapIndex] || MAPS[0]);
+      if (hostGate) {
+        mpTip2('你的装备不达标：' + hostGate + '，换好装备再开始', 'err');
         return;
       }
       startBtn.disabled = true;
@@ -11949,6 +12237,13 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.29', t:'2026年12月1日 19:25', items:[
+    { k:'新增', d:'绝密图（港口仓储区）地图下方新增「BOSS休息室」：每局 40% 概率刷出 BOSS（房卡本局失效），60% 概率是可刷卡搜刮的普通房（4 保险箱 + 2 武器箱 + 2 医疗箱）' },
+    { k:'新增', d:'BOSS「牛魔王」：血量 250、移动稍慢、配改装突击步枪；两大技能——野牛冲撞（锁定方向画箭头，2 秒后猛冲高伤）、万箭齐射（锁定坐标画红圈，1.5 秒后箭雨高伤），方向/位置释放瞬间锁定不追随' },
+    { k:'新增', d:'BOSS 局开局带 4 名顶级护卫 + 10 名沉睡小兵；绝密图人机累计上限 25 个（不再无限刷新），清光后 BOSS 与护卫惊醒、房门自动打开冲出找玩家' },
+    { k:'新增', d:'绝密图单局限时延长到 20 分钟；开局顶部显示「BOSS 存在」，清图后显示「BOSS 清醒」' },
+    { k:'修复', d:'组队准备几秒后自动取消的 bug：门槛校验失败时不再自动取消准备，只清掉开局信号残留，队友准备状态稳定保持，房主可正常开局' }
+  ]},
   { v:'W17.28', t:'2026年12月1日 18:50', items:[
     { k:'修复', d:'房卡房间穿墙 bug 的真正根因：地图上方/左侧的加密房，侧墙起点坐标算错，房间有一大半没有墙，能直接走进去。现在四面墙完整覆盖房间，逐点碰撞实测 18 房全部封死' },
     { k:'修复', d:'房间墙体现在看得见：上一版把地板色画在墙之后把墙涂盖了，现在改成先铺地板再画墙，房间四周是实心墙体 + 品质色墙顶高光' }
