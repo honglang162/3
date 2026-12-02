@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.35 2026-12-02 01:22';   // 绝密图取消补刷:开局25个杀光即醒BOSS;删掉10休息小兵只留4护卫
+  var BUILD = 'W17.36 2026-12-02 13:10';   // 联机大修:房卡门/BOSS门同步队友(2号进不去);命中上报重做(小兵锁血);砍ai_json回读与无用广播(卡)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -4677,7 +4677,7 @@ function completeExtraction() {
   settlementOverlay.classList.add('open');
   document.getElementById('settlement-close').focus({preventScroll:true});
   /* W14.4：撤离成功同样清标记，避免结算后被拉回地图 */
-  if (mpInRoom()) { mpRunStarted = false; mpRunStartAt = Date.now(); }
+  if (mpInRoom()) { mpRunStarted = false; mpRunStartAt = Date.now(); mpResetRoomWaiting(); }
 }
 function renderSettlement(items, point, opts) {
   opts = opts || {};
@@ -4892,6 +4892,7 @@ function settlePlayerDeath() {
     mpRunStartAt = Date.now();
     MP.downed = false; MP.downT = 0; SPEC.on = false;
     mpSetSpectate(false);
+    mpResetRoomWaiting();
     var dov = document.getElementById('mp-down-overlay');
     if (dov) dov.classList.remove('show', 'soft');
   }
@@ -4941,6 +4942,7 @@ function handleRunTimeout() {
     mpRunStartAt = Date.now();
     MP.downed = false; MP.downT = 0; SPEC.on = false;
     mpSetSpectate(false);
+    mpResetRoomWaiting();
     var dov = document.getElementById('mp-down-overlay');
     if (dov) dov.classList.remove('show', 'soft');
   }
@@ -5920,13 +5922,18 @@ function bossRoomWake() {
   for (i = 0; i < BOSS.guards.length; i++) wakeSleeper(BOSS.guards[i]);
   for (i = 0; i < BOSS.minions.length; i++) wakeSleeper(BOSS.minions[i]);
   wakeSleeper(BOSS.boss);
-  /* 房门自动打开 */
+  /* 房门自动打开（W17.36：BOSS 门也要同步队友 —— 之前队友端门墙一直在） */
   if (BOSS.door) {
     walls = walls.filter(function(w) { return w !== BOSS.door.wall; });
     var k = keyRoomDoors.indexOf(BOSS.door);
     if (k >= 0) keyRoomDoors.splice(k, 1);
     BOSS.door.opened = true; BOSS.door.bossSealed = false;
     buildWallGrid();
+    if (mpInRoom()) {
+      MP.openedDoors = MP.openedDoors || [];
+      MP.openedDoors.push({ x: BOSS.door.x, y: BOSS.door.y, card: BOSS.door.card });
+      mpBroadcast('keyopen', { x: BOSS.door.x, y: BOSS.door.y, card: BOSS.door.card });
+    }
   }
   bossBanner('🔥 BOSS 清醒 · 房门已开 · 小心野牛冲撞与万箭齐射', 5);
   showToast('BOSS 清醒了！它带着 4 名顶级护卫冲出休息室');
@@ -6206,23 +6213,31 @@ var deathEl = document.getElementById('death');
 var last = performance.now();
 function loop(now) {
   var dt = Math.min((now - last) / 1000, 0.05); last = now;
-  if (inMenu()) {
-    if (slideT > 0) slideT = 0;
+  /* W17.36：主循环整体兜底 —— 之前只包 update/render，syncSlideBtn 等裸奔代码
+     一帧偶发异常就把 rAF 链杀断：requestAnimationFrame(loop) 不再执行，游戏永久
+     冻结（画面不动、联机心跳/快照全停），这正是联机「很卡很卡、各种不同步」的
+     总根源。现在任何一帧的异常都吞掉并强制续链。 */
+  try {
+    if (inMenu()) {
+      if (slideT > 0) slideT = 0;
+      syncSlideBtn();
+      requestAnimationFrame(loop); return;   // 主菜单：战局暂停
+    }
+    if (mapOpen()) { syncSlideBtn(); requestAnimationFrame(loop); return; }  // 全屏地图：战局暂停
+    /* W16.67：到点「迷失」 */
+    if (!player.dead && !runEnded && runStart && (now - runStart) >= RUN_LIMIT_MS) handleRunTimeout();
+    /* W16.89：主循环兜底 —— 任何一帧的异常（网络数据/同步边界情况）都不许杀掉
+       RAF 链。之前一个未捕获异常整个游戏就永久卡死/黑屏，玩家看到的「闪退」多半是这个 */
+    try { if (!player.dead && !runEnded) update(dt); else { updateFx(dt); } }
+    catch (e) { if (window.__mpDebug) console.warn('[loop] update 异常已忽略:', e && e.message); }
     syncSlideBtn();
-    requestAnimationFrame(loop); return;   // 主菜单：战局暂停
+    try { mpRenderRuntimeUi(); } catch (e4) {}
+    try { render(); }
+    catch (e2) { if (window.__mpDebug) console.warn('[loop] render 异常已忽略:', e2 && e2.message); }
+  } catch (e3) {
+    if (window.__mpDebug) console.warn('[loop] 帧异常已忽略:', e3 && e3.message);
   }
-  if (mapOpen()) { syncSlideBtn(); requestAnimationFrame(loop); return; }  // 全屏地图：战局暂停
-  /* W16.67：到点「迷失」 */
-  if (!player.dead && !runEnded && runStart && (now - runStart) >= RUN_LIMIT_MS) handleRunTimeout();
-  /* W16.89：主循环兜底 —— 任何一帧的异常（网络数据/同步边界情况）都不许杀掉
-     RAF 链。之前一个未捕获异常整个游戏就永久卡死/黑屏，玩家看到的「闪退」多半是这个 */
-  try { if (!player.dead && !runEnded) update(dt); else { updateFx(dt); } }
-  catch (e) { if (window.__mpDebug) console.warn('[loop] update 异常已忽略:', e && e.message); }
-  syncSlideBtn();
-  try { mpRenderRuntimeUi(); } catch (e4) {}
-  try { render(); }
-  catch (e2) { if (window.__mpDebug) console.warn('[loop] render 异常已忽略:', e2 && e2.message); }
-  requestAnimationFrame(loop);
+  requestAnimationFrame(loop);   /* 无论上一帧发生什么，链条都必须续上 */
 }
 /* ============ W8：粒子对象池（复用对象，避免每帧 new + splice 造成 GC 卡顿） ============ */
 var partPool = [];   // W16.46：上限改由 partMax() 按画质档位给出
@@ -7626,6 +7641,13 @@ function tryOpenKeyRoom(door) {
   if (k >= 0) keyRoomDoors.splice(k, 1);
   nearestKeyDoor = null;
   buildWallGrid();
+  /* W17.36：房卡开门必须同步队友 —— 之前只改本地 walls/碰撞格，队友端门墙还在，
+     表现就是「2 号玩家进不去房卡房」（门口被隐形墙挡住）。本局记录 + 广播双通道 */
+  if (mpInRoom()) {
+    MP.openedDoors = MP.openedDoors || [];
+    MP.openedDoors.push({ x: door.x, y: door.y, card: door.card });
+    mpBroadcast('keyopen', { x: door.x, y: door.y, card: door.card });
+  }
   if (left <= 0) {
     CARDPACK_SLOTS[ci] = null;                /* 点数耗尽 → 卡消失 */
     showToast('刷卡成功 · 「' + door.name + '」已开启（- ' + cost + ' 点 · ' + (cardIt ? cardIt.name : '房卡') + ' 点数耗尽已作废）');
@@ -9063,17 +9085,20 @@ function mpRoomCode() {
   for (var i = 0; i < 6; i++) o += String(u[i] % 10);   // 纯数字：输入框是数字键盘
   return o;
 }
-/* W17.19：建房前查重 —— 组队码和正式服共用 6 位空间，撞上正在等待的房间就换一个 */
+/* W17.36：建房查重重做 —— 旧版逐个查「这个码有没有 waiting 房间」，弱网下查询失败
+   直接放行（注释里写着"查重失败不卡建房"），撞上别人正在等待的房间，加入的人
+   会被 mpJoin 带进陌生人的房：看不到队友、AI 快照全是别人的、打谁都不掉血 ——
+   玩家报的「进不去 / 锁血 / 很卡」一大半是它。现在一次拉全部 waiting 房码本地排除 */
 function mpRoomCodeFresh(tries, cb) {
-  var code = mpRoomCode();
-  sbApi('/rest/v1/mp_rooms?code=eq.' + code + '&status=eq.waiting&select=rid&limit=1', {})
+  sbApi('/rest/v1/mp_rooms?status=eq.waiting&select=code', {})
     .then(function(rows) {
-      if (rows && rows.length) {
-        if (tries <= 1) { cb && cb(mpRoomCode()); return; }
-        mpRoomCodeFresh(tries - 1, cb);
-      } else cb && cb(code);
+      var used = {};
+      (rows || []).forEach(function(r) { if (r && r.code) used[String(r.code)] = true; });
+      var code;
+      do { code = mpRoomCode(); } while (used[code]);
+      cb && cb(code);
     })
-    .catch(function() { cb && cb(code); });   // 查重失败不卡建房，直接用
+    .catch(function() { cb && cb(mpRoomCode()); });   /* 拉取失败才退化成纯随机 */
 }
 function mpCreate(mapIndex, cb) {
   if (!sbSess) { cb && cb({ ok: false, reason: 'not_logged_in' }); return; }
@@ -9108,7 +9133,8 @@ function mpJoin(code, cb) {
   if (!/^\d{6}$/.test(c)) { cb && cb({ ok: false, reason: '请输入 6 位房间码' }); return; }   /* W17.19：与正式服一致的 6 位房间码 */
   MP.busy = true;
   var uid = frMe(), rid = null;
-  sbApi('/rest/v1/mp_rooms?code=eq.' + encodeURIComponent(c) + '&status=eq.waiting&select=rid,map_index&limit=1', {})
+  /* W17.36：同码多行时取最新建的 —— 撞码是历史遗留，最新建的房间才是玩家刚拿到的码 */
+  sbApi('/rest/v1/mp_rooms?code=eq.' + encodeURIComponent(c) + '&status=eq.waiting&select=rid,map_index&order=id.desc&limit=1', {})
     .then(function(rows) {
       if (!rows || !rows.length) { MP.busy = false; cb && cb({ ok: false, reason: 'room_not_found' }); return; }
       rid = rows[0].rid;
@@ -9141,8 +9167,17 @@ function mpJoin(code, cb) {
       cb && cb({ ok: false, reason: e.message || String(e) });
     });
 }
-function mpLeave(silent) {
-  var rid = MP.roomId, uid = frMe(), wasHost = mpIsHost();
+/* W17.36：结算后把房间恢复 waiting —— 之前开局 PATCH 成 playing 后全代码没人改回来，
+   而加入房间只查 status=waiting，第一局打完这个房号就「不存在」了
+   （组队房间打完一局后别人进不去的元凶） */
+function mpResetRoomWaiting() {
+  if (!mpInRoom() || !mpIsHost() || !sbSess) return;
+  sbApi('/rest/v1/mp_rooms?rid=eq.' + MP.roomId, {
+    method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
+    body: JSON.stringify({ status: 'waiting' })
+  }).catch(function() {});
+}
+function mpLeave(silent) {  var rid = MP.roomId, uid = frMe(), wasHost = mpIsHost();
   mpDisconnect();
   MP.roomId = null; MP.code = null; MP.members = []; MP.allies = {}; MP.slot = 1;
   if (rid && sbSess) {
@@ -9448,6 +9483,23 @@ function mpHandleDbChange(payload) {
     mpRefreshMembers();
   }
 }
+/* W17.36：队友端开门镜像 —— 按房卡键 + 门坐标匹配本地同位置的加密门，
+   移除门墙并重建碰撞格。幂等：已开过直接跳过。 */
+function mpMirrorKeyDoor(o) {
+  if (!o || mpIsHost()) return;
+  for (var i = 0; i < keyRoomDoors.length; i++) {
+    var d = keyRoomDoors[i];
+    if (d.card === o.card && d.x === o.x && d.y === o.y && !d.opened) {
+      walls = walls.filter(function(w) { return w !== d.wall; });
+      d.opened = true;
+      keyRoomDoors.splice(i, 1);
+      nearestKeyDoor = null;
+      buildWallGrid();
+      showToast('「' + d.name + '」被队友刷开了');
+      return;
+    }
+  }
+}
 /* 广播事件 */
 function mpHandleBroadcast(payload) {
   var ev = payload && payload.event, d = payload && payload.payload;
@@ -9480,6 +9532,9 @@ function mpHandleBroadcast(payload) {
   } else if (ev === 'srch_end') {
     if (!d || d.id === frMe()) return;
     if (MP.searchLockBy === d.id) { MP.searchLockBy = null; MP.searchLockNick = ''; }
+  } else if (ev === 'keyopen') {
+    /* W17.36：房主刷卡开了加密房门 → 队友本地同步移除门墙（否则被隐形墙挡住进不去） */
+    mpMirrorKeyDoor(d);
   } else if (ev === 'cont') {
     /* 容器状态同步：opened / 内容 / 是否正在被搜索 */
     mpApplyContainerState(d);
@@ -9510,11 +9565,6 @@ function mpHandleBroadcast(payload) {
     if (a3) { a3.dead = true; a3.downed = false; }
     if (typeof showToast === 'function') showToast(d.nick + ' 阵亡了');
     mpRenderTeammateHud();
-  } else if (ev === 'hit') {
-    if (mpIsHost()) mpApplyHits(d);
-  } else if (ev === 'playerhit') {
-    /* W14.6：队友说「我打中了本地这台机器上的敌人 X」—— 非房主端也允许，但只有房主能改血 */
-    if (mpIsHost()) mpApplyHits(d);
   } else if (ev === 'kill') {
     if (typeof showToast === 'function') showToast(d.nick + ' 击杀了敌人');
   } else if (ev === 'voice') {
@@ -9625,6 +9675,8 @@ function mpTickSend(dt) {
         last_seen: new Date().toISOString()
       };
       if (MP.downed !== MP.lastDownedSent) { b.downed = MP.downed; MP.lastDownedSent = MP.downed; }
+      /* W17.36：命中上报随心跳上行（写自己那行，无竞态；房主按序号消费） */
+      if (MP.myHitOut && MP.myHitOut.length) b.hit_queue = MP.myHitOut;
       return b;
     })())
   }).catch(function(e) {
@@ -9687,19 +9739,14 @@ function mpTickSend(dt) {
       sbApi('/rest/v1/mp_rooms?rid=eq.' + MP.roomId, {
         method: 'PATCH',
         headers: { 'Authorization': 'Bearer ' + sbSess.access_token, 'Prefer': 'return=minimal' },
-        body: JSON.stringify({ ai_json: { t: Date.now(), list: list, w: { c: wc, d: wd } } })
+        body: JSON.stringify({ ai_json: { t: Date.now(), list: list, w: { c: wc, d: wd, kd: (MP.openedDoors || []) } } })
       }).then(function() {
         MP.aiPushBusy = false;
-        return sbApi('/rest/v1/mp_rooms?rid=eq.' + MP.roomId + '&select=ai_json', {
-          headers: { 'Authorization': 'Bearer ' + sbSess.access_token }
-        });
-      }).then(function(rows) {
-        var aj = rows && rows[0] && rows[0].ai_json;
-        MP.aiColOk = !!(aj && aj.list && aj.list.length === list.length);
-        if (!MP.aiColOk && window.__mpDebug) console.warn('[MP] ai_json 写不进/读不出，检查 SQL 与 RLS');
+        /* W17.36：去掉写完再回读整份 ai_json 的验证 —— 纯浪费一次大请求，
+           高峰期加上广播直接把弱网卡爆（联机「很卡」的主凶之一） */
       }).catch(function() { MP.aiColOk = false; MP.aiPushBusy = false; });
-      /* 副通道：广播能通就更快一步 */
-      mpBroadcast('ai', { list: list });
+      /* W17.36：去掉 broadcast 'ai' 副通道 —— 本项目广播根本收不到（踩过多次），
+         白白发一份大 JSON 占 WS 带宽，只留数据库快照主通道 */
     }
   }
 }
@@ -9720,7 +9767,7 @@ function mpTickPull() {
   var me = frMe();
   if (!me) { mpPullBusy = false; return; }
   sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId +
-        '&user_id=neq.' + me + '&select=user_id,nick,x,y,angle,hp,max_hp,downed', {
+        '&user_id=neq.' + me + '&select=user_id,nick,x,y,angle,hp,max_hp,downed,hit_queue', {
     headers: { 'Authorization': 'Bearer ' + sbSess.access_token }
   }).then(function(rows) {
     mpPullBusy = false;
@@ -9732,6 +9779,17 @@ function mpTickPull() {
     if (MP.gearPullT >= 8) { MP.gearPullT = 0; mpPullGear(); }
     (rows || []).forEach(function(r) {
       if (r.user_id === me) return;
+      /* W17.36：房主按序号消费队友的命中上报（写自己行 + seq 幂等，丢不了也不重复） */
+      if (mpIsHost() && r.hit_queue && r.hit_queue.length) {
+        var seen = MP.hitSeqSeen[r.user_id] || 0;
+        for (var hq = 0; hq < r.hit_queue.length; hq++) {
+          var h = r.hit_queue[hq];
+          if (h && typeof h.s === 'number' && h.s > seen) {
+            MP.hitSeqSeen[r.user_id] = h.s;
+            mpApplyHits(h);
+          }
+        }
+      }
       if (r.x == null || r.y == null) return;   // W16.78：还没进图的队友没有坐标，别画到左上角
       var prev = MP.allies[r.user_id];
       var wasDown = prev && prev.downed;
@@ -9817,16 +9875,24 @@ function mpApplyAiSnapshot(d) {
       a.aimMe = aimNow;
     }
   }
-  /* 快照里没有的 → 已被击杀 */
+  /* W17.36：快照里没有的 = 已被击杀 —— 直接从数组删除。
+     旧版只标 alive=false 留在数组里：残留 AI 会 ① 逐局堆积（越打越卡）；
+     ② 还参与插值移动和子弹碰撞；③ 它的 aid 在房主端不存在，队友打它
+     上报后房主找不到目标 —— 表现就是「小兵锁血」。 */
   for (var k in mpAiByKey) {
     if (!seen[k]) {
-      mpAiByKey[k].alive = false;
-      mpAiByKey[k].remote = true;
+      var deadAi = mpAiByKey[k];
+      var di = ais.indexOf(deadAi);
+      if (di >= 0) ais.splice(di, 1);
+      delete mpAiByKey[k];
     }
   }
-  /* W16.4：快照附带的「已开容器 + 地面掉落」—— 广播（cont/drop 事件）收不到时的
+  /* W16.4：快照附带的「已开容器 + 地面掉落 + 已刷开的房卡门」—— 广播（cont/drop/keyopen 事件）收不到时的
      可靠同步，房主这边永远是权威版本 */
   if (d.w) {
+    if (d.w.kd && d.w.kd.length) {
+      for (var ki = 0; ki < d.w.kd.length; ki++) mpMirrorKeyDoor(d.w.kd[ki]);
+    }
     if (d.w.c) {
       for (var wi = 0; wi < d.w.c.length; wi++) {
         var we = d.w.c[wi];
@@ -9936,55 +10002,22 @@ function scheduleReviveWrite(targetId, hp) {
     })(times[i]);
   }
 }
-/* W14.6：队友端命中上报 —— 走 mp_dmg 的兄弟表不方便，直接用 broadcast + 表都发一次 */
+/* W17.36：队友端命中上报重做 —— 旧版「GET 房主 hit_queue → 追加 → PATCH 写回」是
+   读改写竞态：连射时两次上报互相覆盖，命中直接丢失，房主那边 AI 永远满血
+   （同学反馈的「小兵锁血」主凶）。现在改为：命中只写进自己那行的 hit_queue
+   （带自增序号，房主按序号消费、绝不重复），由 8Hz 心跳顺手带上去，无读改写、无竞态。 */
 function mpReportHit(e, dmg) {
-  if (!mpInRoom() || !e) return;
+  if (!mpInRoom() || mpIsHost() || !e) return;
   var aid = e.aid || e.__aid;
   if (!aid) { var k = Object.keys(mpAiByKey); for (var i2=0;i2<k.length;i2++) if (mpAiByKey[k[i2]] === e) aid = +k[i2].slice(1); }
   if (!aid) return;
-  var d = Math.max(1, Math.round(dmg || 10));
-  var hostId = MP.hostId || (MP.members && MP.members[0] && MP.members[0].user_id) || null;
-  /* 通道一：广播 */
-  mpBroadcast('hit', { aid: aid, dmg: d, from: frMe() });
-  /* 通道二（主）：RPC 把这条命中追加到房主那一行的 hit_queue 里
-     —— 广播在你这项目收不到，只能靠表 */
-  if (!hostId || MP.hitColOk === false) return;
-  /* W16.71：没有 RPC，改为读房主那一行的 hit_queue 再追加（两人房间，冲突概率极低） */
-  sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&user_id=eq.' + hostId + '&select=hit_queue', {})
-    .then(function(rows) {
-      var q = (rows && rows[0] && rows[0].hit_queue) || [];
-      if (!(q instanceof Array)) q = [];
-      q.push({ aid: aid, dmg: d, t: Date.now() });
-      if (q.length > 40) q = q.slice(-40);
-      return sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&user_id=eq.' + hostId, {
-        method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
-        body: JSON.stringify({ hit_queue: q })
-      });
-    }).catch(function() { MP.hitColOk = false; });
+  MP.myHitOut = MP.myHitOut || [];
+  MP.myHitOut.push({ s: ++MP.hitSeq, aid: aid, dmg: Math.max(1, Math.round(dmg || 10)), t: Date.now() });
+  if (MP.myHitOut.length > 60) MP.myHitOut = MP.myHitOut.slice(-60);   /* 房主 0.2s 拉一次，60 条≈12 秒缓冲，足够 */
 }
-/* 房主端：轮询自己的 hit_queue 并结算 */
-var mpHitBusy = false, mpHitT = 0;
-function mpPollHits(dt) {
-  if (!mpIsHost() || !sbSess) return;
-  mpHitT += dt;
-  if (mpHitT < 0.2 || mpHitBusy) return;
-  mpHitT = 0;
-  mpHitBusy = true;
-  var me = frMe();
-  sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&user_id=eq.' + me + '&select=hit_queue', {
-    headers: { 'Authorization': 'Bearer ' + sbSess.access_token }
-  }).then(function(rows) {
-    mpHitBusy = false;
-    var q = rows && rows[0] && rows[0].hit_queue;
-    if (!q || !q.length) return;
-    sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&user_id=eq.' + me, {
-      method: 'PATCH',
-      headers: { 'Authorization': 'Bearer ' + sbSess.access_token, 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ hit_queue: [] })
-    }).catch(function() {});
-    for (var i = 0; i < q.length; i++) mpApplyHits(q[i]);
-  }).catch(function() { mpHitBusy = false; });
-}
+/* W17.36：旧 mpPollHits（房主轮询自己行 hit_queue）已废弃 —— 队友命中改写各自行、
+   房主在 mpTickPull 里按序号消费。保留空函数防旧引用报错。 */
+function mpPollHits() {}
 /* 房主端：认领队友的命中上报 */
 function mpApplyHits(h) {
   if (!h || !h.aid) return;
@@ -10799,10 +10832,18 @@ function mpStartMatch(force) {
   MP.lastDownedSent = false;
   /* W15：新一局清空搜索锁状态 */
   MP.searchLockBy = null; MP.searchLockNick = ''; MP.searchLockT = 0; MP.searchLockOrder = 0;
+  MP.openedDoors = [];                  /* W17.36：本局已刷开的房卡门（快照同步用） */
+  MP.myHitOut = []; MP.hitSeq = 0;      /* W17.36：命中上报出站缓冲（写自己行，杜绝竞态丢命中） */
+  MP.hitSeqSeen = {};                   /* 房主已消费的各队友命中序号 */
   mpAiByKey = {};
   ais.forEach(function(a) { a.remote = false; a.aid = a.aid || (++AI_SEQ); });
   MP.hitColOk = true;
   MP.aiColOk = true;
+  /* W17.36：房主开局也要先清掉上一局的旧 AI（旧 aid）—— 不清的话开局头几秒
+     会把旧 aid 快照发给队友，队友建出一堆房主端不存在的「幽灵小兵」，
+     打它上报 aid 对不上号（锁血），还会逐局堆积（越打越卡）。
+     清完 startNewRun 里的 populateAIs 会重新铺本局的。 */
+  if (mpIsHost()) { ais.length = 0; mpAiByKey = {}; }
   loadMap(map);
   document.getElementById('mask').style.display = 'none';
   startNewRun();
