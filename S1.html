@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.36 2026-12-02 13:10';   // 联机大修:房卡门/BOSS门同步队友(2号进不去);命中上报重做(小兵锁血);砍ai_json回读与无用广播(卡)
+  var BUILD = 'W17.37 2026-12-02 19:40';   // 修复联机连续开局队友进不去(结算10秒冷却误拦);Windows改完整安装包zip(裸EXE缺依赖装不了)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -10771,11 +10771,14 @@ function mpRenderRuntimeUi() {
 /* ---------- 开始对局（房主发起 / 队友接收） ---------- */
 /* W14.4：本局已开始标记 + 冷却，防止「撤离失败刚结算又被拉回地图」 */
 var mpRunStarted = false, mpRunStartAt = 0;
-/* 队友端是否可以自动跟进开局：没在本局、没失败、还在等出发 */
-function mpCanAutoJoin() {
+/* 队友端是否可以自动跟进开局：没在本局、没失败、还在等出发
+   W17.37：force=true 表示「房主明确点了开始 + 自己 joining=true 开局信号」，
+   此时必须放行 —— 结算冷却只是防残留 playing 误拉回，不该挡真正的新一局。
+   否则连续开局（上一局结算 10 秒内又开）队友会被冷却拦在大厅，房主却进去了。 */
+function mpCanAutoJoin(force) {
   if (!MP.roomId) return false;
   if (mpRunStarted) return false;
-  if (Date.now() - mpRunStartAt < 10000) return false;  // 刚结算过，10 秒内不许重进
+  if (!force && Date.now() - mpRunStartAt < 10000) return false;  // 刚结算过 10 秒内不许自动重进（开局信号可绕过）
   /* W17.29：在大厅里「等待队友准备」阶段不许被残留的 playing 房间自动拉进局。
      只有房主真的点开始（写入 joining=true 开局信号）才跟进，mpCheckStartSignal 会查 joining；
      若上次开局自己没进成、joining 残留 true，由修复1/开局信号清理解决。 */
@@ -10788,7 +10791,15 @@ function mpCanAutoJoin() {
    runEnded/player.dead 永久拦死，表现为「队友那边一直没开始游戏」。 */
 var mpJoinFlagBusy = false;
 function mpCheckStartSignal(mapIndex) {
-  if (!mpInRoom() || !sbSess || !mpCanAutoJoin()) return;
+  /* W17.37：不在查 joining 之前用 mpCanAutoJoin() 的 10 秒结算冷却直接 return ——
+     那是「房主开始后队友进不去」的元凶：连续开局时队友被冷却挡在大厅，
+     房主却用 force 自己进局了。
+     真正的进局依据是「房间 playing + 自己 joining=true（房主明确点开始写入）」。
+     冷却只用来防残留 playing 误拉回，而 joining 在进局后已被自己置 false，
+     结算时房间也被 mpResetRoomWaiting 置回 waiting，无需时间冷却。
+     这里只保留 mpRunStarted 防重复进局，确认 joining=true 后 force 进局。 */
+  if (!mpInRoom() || !sbSess) return;
+  if (mpRunStarted) return;               // 已在本局，忽略重复的 playing 推送
   var me = frMe();
   if (!me || mpJoinFlagBusy) return;
   mpJoinFlagBusy = true;
@@ -10798,7 +10809,7 @@ function mpCheckStartSignal(mapIndex) {
     mpJoinFlagBusy = false;
     if (rows && rows[0] && rows[0].joining) {
       if (mapIndex != null) MP.mapIndex = mapIndex;
-      mpStartMatch();
+      mpStartMatch(true);                 // W17.37：开局信号是最新指令，force 绕过结算冷却
     }
   }).catch(function() { mpJoinFlagBusy = false; });
 }
@@ -12149,11 +12160,12 @@ addEventListener('keydown', function(e) {
     }catch(e){ try{ showToast('下载失败，请先用网页版游玩'); }catch(_e){} }
   }
 
-  /* W17.33：Windows 安装包 —— 解压后的 EXE 本体，网盘「下载链接」永久直链 */
-  var WIN_DL_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host/d/qJcGg330ABMqE8vV?sharecode=DRZDPQLGJC';
+  /* W17.37：Windows 完整安装包 —— 整个游戏文件夹的 zip（EXE + 全部依赖 dll/pak/app.asar），
+     裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行 */
+  var WIN_DL_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host/d/F2x_ziILlGUlbwv8?sharecode=DRZDPQLGJC';
   function downloadWinZip() {
     try {
-      try { showToast('Windows EXE 开始下载 · 约 169 MB · 下载完双击「三角形突围.exe」即可运行'); } catch (_e) {}
+      try { showToast('Windows 完整安装包下载中 · 约 103 MB · 下载后先解压，再进文件夹双击「三角形突围.exe」运行'); } catch (_e) {}
       var a = document.createElement('a');
       a.href = WIN_DL_URL;
       a.rel = 'noopener';
@@ -12283,6 +12295,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.37', t:'2026年12月2日 19:40', items:[
+    { k:'修复', d:'联机连续开局队友进不去：打完一局 10 秒内再开新局时，房主能进、队友被「结算 10 秒冷却」拦在大厅（表现：队友点了准备、房主开始后没进局、准备按钮状态错乱）。现在开局信号为最新指令，队友跟随开局不再受冷却拦截' },
+    { k:'修复', d:'Windows 安装包改为完整安装包 zip（103 MB）：之前只给裸 EXE，运行时缺 dll/pak/app.asar 依赖报「找不到文件」装不了。现在下载后先解压出「三角形突围」文件夹，再双击里面的 EXE 即可运行' }
+  ]},
   { v:'W17.29', t:'2026年12月1日 19:25', items:[
     { k:'新增', d:'绝密图（港口仓储区）地图下方新增「BOSS休息室」：每局 40% 概率刷出 BOSS（房卡本局失效），60% 概率是可刷卡搜刮的普通房（4 保险箱 + 2 武器箱 + 2 医疗箱）' },
     { k:'新增', d:'BOSS「牛魔王」：血量 250、移动稍慢、配改装突击步枪；两大技能——野牛冲撞（锁定方向画箭头，2 秒后猛冲高伤）、万箭齐射（锁定坐标画红圈，1.5 秒后箭雨高伤），方向/位置释放瞬间锁定不追随' },
@@ -12662,7 +12678,7 @@ var CHANGELOG = [
       <button id="dl-windows" class="dl-opt" type="button">
         <span class="dl-ico">💻</span>
         <b>Windows 电脑</b>
-        <small>下载 EXE 安装包 · 169 MB · 双击直接运行</small>
+        <small>下载完整安装包 · 103 MB · 解压后双击 EXE 运行</small>
       </button>
     </div>
     <div id="dl-ios-tip" class="dl-tip" hidden>
