@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.37 2026-12-02 19:40';   // 修复联机连续开局队友进不去(结算10秒冷却误拦);Windows改完整安装包zip(裸EXE缺依赖装不了)
+  var BUILD = 'W17.38 2026-12-02 20:35';   // 联机装备一票否决:全队任一人数不达标都不许开局并点名提示;含W17.37连续开局修复+Windows完整包
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2462,6 +2462,29 @@ function gearGateFail(map) {
   if (mx && v > mx) return '装备太贵 · ' + map.name + '要求 ≤ $' + gnum(mx) + '（当前 $' + gnum(v) + '），去仓库换便宜点';
   if (mn && v < mn) return '装备太便宜 · ' + map.name + '要求 ≥ $' + gnum(mn) + '（当前 $' + gnum(v) + '），先升级配装';
   return '';
+}
+/* W17.38：全队装备一票否决 —— 按每人 gear_json.gv 校验地图门槛，
+   返回不达标成员 [{nick,why}]。空数组=全员达标可开局。
+   gv 缺失（队友还没同步装备）按 0 处理，避免空装备混进高强度图。 */
+function mpTeamGearFails(map) {
+  var bad = [], mn = (map && map.gearMin) || 0, mx = (map && map.gearMax) || 0;
+  if (!mn && !mx) return bad;
+  var me = frMe();
+  (MP.members || []).forEach(function(m) {
+    var gj = m.gear_json;
+    /* 自己用本地实时 gearValue（换装后立刻生效，不用等同步） */
+    var v = (m.user_id === me) ? gearValue() : (gj && typeof gj.gv === 'number' ? gj.gv : 0);
+    var why = '';
+    if (mx && v > mx) why = '装备太贵 $' + gnum(v) + '（需 ≤ $' + gnum(mx) + '）';
+    else if (mn && v < mn) why = '战备不足 $' + gnum(v) + '（需 ≥ $' + gnum(mn) + '）';
+    if (why) bad.push({ nick: m.nick || '干员', why: why, slot: m.slot });
+  });
+  return bad;
+}
+/* 把不达标名单拼成一句提示："曼巴…战备不足 $8000（需 ≥ $25,000）；你自己装备太贵…" */
+function mpTeamGearTip(bad) {
+  if (!bad || !bad.length) return '';
+  return bad.map(function(x) { return '「' + x.nick + '」' + x.why; }).join('；');
 }
 /* 每局经验结算（倍率取当前地图风险） */
 function calcRunXp(ok, k, lootValue, ms) {
@@ -9396,6 +9419,7 @@ function mpMyGear() {
     wn: w ? w.name : '战术军刀',
     wr: w ? w.rarity : 'none',
     a: Math.round(armorValue() || 0),        // 护甲点数（决定血量上限加成）
+    gv: Math.round(gearValue() || 0),        // W17.38：装备总价值（房主据此做全队门槛校验，谁不够一目了然）
     m: equip && equip.med ? 1 : 0,           // 是否带医疗品
     p: equip && equip.pack ? (equip.pack.short || equip.pack.name) : '',
     h: Math.round(player.maxHp || 100),      // 血量上限（含护甲加成）
@@ -10593,7 +10617,7 @@ function mpDrawAllies(ctx) {
 /* ---------- 房间成员刷新 ---------- */
 function mpRefreshMembers() {
   if (!MP.roomId || !sbSess) return;
-  sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&select=user_id,nick,slot,ready,hp,max_hp,downed,joining&order=slot.asc', {
+  sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&select=user_id,nick,slot,ready,hp,max_hp,downed,joining,gear_json&order=slot.asc', {
     headers: { 'Authorization': 'Bearer ' + sbSess.access_token }
   }).then(function(rows) {
     MP.members = rows || [];
@@ -10619,6 +10643,18 @@ function mpRenderLobby() {
   var box = document.getElementById('mp-members');
   if (!box) return;
   var list = MP.members.slice();
+  /* W17.38：全队装备一票否决 —— 实时算出谁不达标（房主/队友都能看到） */
+  var roomMap = MAPS[MP.mapIndex] || MAPS[0];
+  var teamBad = mpTeamGearFails(roomMap);
+  var teamBadTip = mpTeamGearTip(teamBad);
+  function gearTagOf(m) {
+    if (m.user_id === me) return { v: gearValue(), ok: true };
+    var gv = (m.gear_json && typeof m.gear_json.gv === 'number') ? m.gear_json.gv : null;
+    if (gv == null) return { v: null, ok: false, txt: '装备同步中…' };
+    var mn = roomMap.gearMin || 0, mx = roomMap.gearMax || 0;
+    var ok = (!mn || gv >= mn) && (!mx || gv <= mx);
+    return { v: gv, ok: ok };
+  }
   /* W17.23：补齐空位到 4 人（2/3/4 人都可开局） */
   var html = '';
   for (var i = 0; i < 4; i++) {
@@ -10628,10 +10664,15 @@ function mpRenderLobby() {
       var avHtml = isOfficialAvatar(m.nick)
         ? '<div class="avatar-s" style="background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;font-size:11px;font-weight:700;letter-spacing:1px">' + officialBadge(m.nick) + '</div>'
         : '<div class="avatar-s">' + (m.nick || '干').slice(0, 1) + '</div>';
+      /* W17.38：每人战备价值 + 达标状态，谁不够一眼看清 */
+      var gt = gearTagOf(m);
+      var gearTxt = gt.txt || ('战备 $' + gnum(gt.v || 0) + (gt.ok ? ' ✓' : ' ✗不足'));
+      var gearColor = gt.ok ? '#4ade80' : '#f87171';
       html += '<div class="mp-member' + (isMe ? ' me' : '') + '">' +
         avHtml +
         '<div class="info"><div class="nm">' + escapeHtml(m.nick || '干员') + (isMe ? '（你）' : '') + '</div>' +
-        '<div class="rl">' + (i === 0 ? '房主 · 负责敌人 AI' : '队友') + '</div></div>' +
+        '<div class="rl">' + (i === 0 ? '房主 · 负责敌人 AI' : '队友') + '</div>' +
+        '<div class="rl" style="color:' + gearColor + ';font-size:11px">' + gearTxt + '</div></div>' +
         '<div class="st ' + (m.ready ? 'on' : 'wait') + '">' + (m.ready ? '已就绪' : '等待中') + '</div></div>';
     } else {
       html += '<div class="mp-member">' +
@@ -10653,9 +10694,9 @@ function mpRenderLobby() {
   if (startBtn) {
     var isHost = MP.slot === 0;
     startBtn.style.display = isHost ? '' : 'none';
-    startBtn.disabled = isHost ? (others.length ? !allReady : false) : true;
+    startBtn.disabled = isHost ? (!!teamBad.length || (others.length ? !allReady : false)) : true;
     startBtn.textContent = !others.length ? '开始游戏（当前 1 人）'
-      : (allReady ? '开始游戏（' + (others.length + 1) + ' 人）' : '等待队友准备…');
+      : (teamBad.length ? '有队友装备不达标' : (allReady ? '开始游戏（' + (others.length + 1) + ' 人）' : '等待队友准备…'));
     /* 准备按钮：所有非房主成员都可点 */
     if (readyBtn) {
       readyBtn.style.display = !isHost ? '' : 'none';
@@ -10671,9 +10712,16 @@ function mpRenderLobby() {
     mapLine.textContent = '🗺 ' + _m.name + ' · ' + _m.risk + ' · ' + _m.lootLabel +
       (MP.slot === 0 ? '（大厅换图后重新建房生效）' : '');
   }
-  if (tip2 && MP.slot !== 0) tip2.textContent = myReady ? '已准备，等房主出发' : '点「准备」后房主才能出发';
-  else if (tip2 && MP.slot === 0) tip2.textContent = !others.length ? '没有队友也能直接出发，有人加入再一起准备'
-    : (allReady ? '全员已就绪，可以出发了' : '等所有队友点「准备」后才能出发');
+  /* W17.38：装备不达标优先提示（点名是谁、差多少），全队都不许进 */
+  if (tip2 && teamBad.length) {
+    tip2.textContent = '无法出发 · ' + teamBadTip + '（全员达标才能一起进）';
+    tip2.style.color = '#f87171';
+  } else {
+    if (tip2) tip2.style.color = '';
+    if (tip2 && MP.slot !== 0) tip2.textContent = myReady ? '已准备，等房主出发' : '点「准备」后房主才能出发';
+    else if (tip2 && MP.slot === 0) tip2.textContent = !others.length ? '没有队友也能直接出发，有人加入再一起准备'
+      : (allReady ? '全员已就绪，可以出发了' : '等所有队友点「准备」后才能出发');
+  }
 }
 
 function escapeHtml(s) {
@@ -10982,16 +11030,17 @@ function closeMpPanel() {
         mpTip2('「' + (notReady[0].nick || '队友') + '」还没准备，等所有队友点「准备」后再开始', 'err');
         return;
       }
-      /* W17.29：房主端先自检自己的战备 —— 不够就别开局（避免了开了局又被门槛拦在半路） */
-      var hostGate = gearGateFail(MAPS[MP.mapIndex] || MAPS[0]);
-      if (hostGate) {
-        mpTip2('你的装备不达标：' + hostGate + '，换好装备再开始', 'err');
-        return;
-      }
-      startBtn.disabled = true;
       /* W15.2：开局以房主主界面「当前选中」的地图为准，2号玩家选的图一律不算 */
       var _cur = MAPS.indexOf(selectedMap);
       if (_cur >= 0) MP.mapIndex = _cur;
+      /* W17.38：全队装备一票否决 —— 任何一人不达标，整队都不许进，并点名显示是谁。
+         旧版只查房主自己，队友战备不够就被单独拦在大厅（房主进去了、队友没进，看似 bug）。 */
+      var teamBad = mpTeamGearFails(MAPS[MP.mapIndex] || MAPS[0]);
+      if (teamBad.length) {
+        mpTip2('无法出发 · ' + mpTeamGearTip(teamBad) + '。请全员达标后再开始', 'err');
+        return;
+      }
+      startBtn.disabled = true;
       sbApi('/rest/v1/mp_rooms?rid=eq.' + MP.roomId, {
         method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
         body: JSON.stringify({ status: 'playing', map_index: MP.mapIndex })
@@ -11019,6 +11068,8 @@ function closeMpPanel() {
       var myRow = MP.members.filter(function(x) { return x.user_id === me; })[0];
       var toReady = !(myRow && myRow.ready);
       readyBtn.disabled = true;
+      /* W17.38：点准备时先把自己的装备价值同步上去，房主才能据此做全队校验 */
+      try { mpPushGear(); } catch (e) {}
       sbApi('/rest/v1/mp_members?room_id=eq.' + MP.roomId + '&user_id=eq.' + me, {
         method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
         body: JSON.stringify({ ready: toReady })
@@ -12295,6 +12346,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.38', t:'2026年12月2日 20:35', items:[
+    { k:'修复', d:'联机队友进不了对局的真正原因：绝密图要求战备 ≥ $25,000，队友装备不够会被单独拦在大厅、房主却自己进去了。现在改为「全队一票否决」——任何一人装备不达标，全队都不许出发' },
+    { k:'新增', d:'组队房间每人显示战备价值（达标绿✓/不足红✗），下方点名提示是谁不够、差多少（例：「XXX」战备不足 $9,100，需 ≥ $25,000），全员达标才能开始' }
+  ]},
   { v:'W17.37', t:'2026年12月2日 19:40', items:[
     { k:'修复', d:'联机连续开局队友进不去：打完一局 10 秒内再开新局时，房主能进、队友被「结算 10 秒冷却」拦在大厅（表现：队友点了准备、房主开始后没进局、准备按钮状态错乱）。现在开局信号为最新指令，队友跟随开局不再受冷却拦截' },
     { k:'修复', d:'Windows 安装包改为完整安装包 zip（103 MB）：之前只给裸 EXE，运行时缺 dll/pak/app.asar 依赖报「找不到文件」装不了。现在下载后先解压出「三角形突围」文件夹，再双击里面的 EXE 即可运行' }
