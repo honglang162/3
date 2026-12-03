@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.39 2026-12-03 18:35';   // 联机小兵锁血大修:沉睡BOSS/护卫不再误同步成队友小兵(幽灵AI/误打死);击杀+伤害即时推快照;快照0.3s拉取0.25s;BOSS标记同步
+  var BUILD = 'W17.40 2026-12-03 19:30';   // 第二模式(废弃工业区)新增BOSS:机制同绝密图但数值全减半(BOSS125/2护卫77/冲撞23/万箭20-23箭);清光18人机唤醒;人机不补刷;联机同步
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -5458,6 +5458,20 @@ var BOSS = {
   skillCd:0
 };
 function isTopMap() { return !!(selectedMap && selectedMap.id === 'port'); }
+/* W17.40：BOSS 地图配置 —— 绝密图(port)原数值；第二模式(industrial 废弃工业区)同样有 BOSS，
+   但所有数值都除以二（BOSS 血 125 / 护卫 2 个 77 血 / 冲撞 23 / 万箭 20）。 */
+function bossMapCfg() {
+  var id = selectedMap && selectedMap.id;
+  if (id === 'port') return { bossHp:250, guards:4, guardHp:154, dmgCharge:46, dmgArrow:40, arrowParts:46 };
+  if (id === 'industrial') return { bossHp:125, guards:2, guardHp:77, dmgCharge:23, dmgArrow:20, arrowParts:23 };
+  return null;
+}
+/* 本图普通 AI 总数（按 aiDist 求和）—— BOSS 唤醒条件「清光全部人机」用 */
+function mapAiTotal(map) {
+  var t = 0, d = (map && map.aiDist) || {};
+  for (var z in d) for (var k in d[z]) t += d[z][k];
+  return t;
+}
 function bossFxReset() {
   BOSS.arrow = null; BOSS.arrows = null; BOSS.charge = null;
   BOSS.banner = ''; BOSS.bannerT = 0; BOSS.skillCd = 0;
@@ -5475,9 +5489,10 @@ function bossFxUpdate(dt) {
       var nx = b.x + Math.cos(c.ang) * sp, ny = b.y + Math.sin(c.ang) * sp;
       if (!hitWallFast(nx, b.y, b.r)) b.x = nx;
       if (!hitWallFast(b.x, ny, b.r)) b.y = ny;
-      /* 冲撞路径命中玩家 */
+      /* 冲撞路径命中玩家（W17.40：伤害按图配置 —— 绝密 46 / 第二模式 23） */
       if (!player.dead && !MP.downed && Math.hypot(player.x - b.x, player.y - b.y) < b.r + player.r + 6) {
-        damagePlayer(46); floaters.push({ x:player.x, y:player.y - 28, txt:'野牛冲撞 -46', t:1.1, color:'#f87171' });
+        var _dc = (bossMapCfg() || {}).dmgCharge || 46;
+        damagePlayer(_dc); floaters.push({ x:player.x, y:player.y - 28, txt:'野牛冲撞 -' + _dc, t:1.1, color:'#f87171' });
         shake = Math.min(shake + 8, 12); c.t = 0;
       }
     }
@@ -5855,7 +5870,7 @@ function spawnAI(type, zone) {
      不满足，重试 160 次后返回最后一个完全随机的点，运气差就刷在玩家出生点旁边
      （同学反馈的「一开局全部围到出生点」）。改成和重生一样至少离玩家 560px。 */
   var p = zoneSpawnPos(zone, 560);
-  if (isTopMap()) BOSS.aiSpawned++;      /* W17.29：绝密图累计生成计数（含补刷） */
+  if (bossMapCfg()) BOSS.aiSpawned++;      /* W17.40：BOSS 图（绝密+第二模式）累计生成计数 */
   ais.push({
     aid: ++AI_SEQ,          // W14.5：稳定编号，同步快照按它对号入座
     type: type, home: zone.id,
@@ -5909,31 +5924,33 @@ function setupBossRoom() {
   BOSS.door = null; BOSS.room = null; BOSS.boss = null;
   BOSS.guards = []; BOSS.minions = [];
 
+  var cfg = bossMapCfg();
   var door = null;
   for (var i = 0; i < keyRoomDoors.length; i++) if (keyRoomDoors[i].card === 'bossroom') { door = keyRoomDoors[i]; break; }
-  if (!isTopMap() || !door) return;   /* 非绝密图 / 本图没建 BOSS 房 → 不触发 */
+  if (!cfg || !door) return;   /* 非 BOSS 图 / 本图没建 BOSS 房 → 不触发 */
   BOSS.door = door; BOSS.room = door.room;
   door.bossRoom = true;
 
-  /* W17.31：BOSS 局改为 100% 刷新 —— 每局绝密图 BOSS 休息室都是 BOSS 局 */
+  /* BOSS 局 100% 刷新 —— 绝密图与第二模式每局都有 BOSS 休息室 */
   BOSS.enabled = true; BOSS.phase = 'sleep';
+  BOSS.aiCap = mapAiTotal(selectedMap);   /* W17.40：唤醒条件=清光本图全部普通 AI（绝密 25 / 第二模式 18） */
   door.name = 'BOSS休息室·封印';
   door.bossSealed = true;              /* 房卡本局失效 */
   var r = door.room;
   var cx = r.x + r.w / 2, cy = r.y + r.h / 2;
 
-  /* 4 个最高等级小兵（pmc）守在 BOSS 周围 —— 沉睡 */
+  /* 顶级小兵（pmc）守在 BOSS 周围 —— 沉睡。W17.40：数量/血量按图配置（绝密 4×154，第二模式 2×77） */
   var guardPos = [[cx-120,cy-70],[cx+120,cy-70],[cx-120,cy+70],[cx+120,cy+70]];
-  for (var g = 0; g < 4; g++) {
+  for (var g = 0; g < cfg.guards; g++) {
     var gd = spawnAiAt('pmc', guardPos[g][0], guardPos[g][1], { home:'bossroom', bossGuard:true, sleeping:true,
-      state:'sleep', tx:guardPos[g][0], ty:guardPos[g][1], vision:0, alertT:0 });
+      state:'sleep', tx:guardPos[g][0], ty:guardPos[g][1], vision:0, alertT:0, hp:cfg.guardHp, maxHp:cfg.guardHp });
     BOSS.guards.push(gd);
   }
-  /* BOSS 本体 —— 沉睡，血量 250 不受地图倍率加成 */
+  /* BOSS 本体 —— 沉睡，血量按图配置（绝密 250 / 第二模式 125），不受地图倍率加成 */
   BOSS.boss = spawnAiAt('boss', cx, cy, { home:'bossroom', isBoss:true, sleeping:true, state:'sleep',
-    tx:cx, ty:cy, hp:250, maxHp:250, vision:0, alertT:0 });
-  /* W17.35：删掉原来 10 个休息小兵 —— BOSS 周围只留 4 个最强护卫(pmc) */
-  bossBanner('⚠ BOSS 存在 · 清光 25 个人机唤醒它', 4.5);
+    tx:cx, ty:cy, hp:cfg.bossHp, maxHp:cfg.bossHp, vision:0, alertT:0 });
+  /* W17.35：删掉原来 10 个休息小兵 —— BOSS 周围只留最强护卫(pmc) */
+  bossBanner('⚠ BOSS 存在 · 清光 ' + BOSS.aiCap + ' 个人机唤醒它', 4.5);
 }
 
 /* 清光 25 人机后：BOSS 与 4 顶级护卫惊醒、房门自动打开（W17.35：已删掉 10 休息小兵） */
@@ -5959,7 +5976,7 @@ function bossRoomWake() {
     }
   }
   bossBanner('🔥 BOSS 清醒 · 房门已开 · 小心野牛冲撞与万箭齐射', 5);
-  showToast('BOSS 清醒了！它带着 4 名顶级护卫冲出休息室');
+  showToast('BOSS 清醒了！它带着 ' + BOSS.guards.length + ' 名顶级护卫冲出休息室');
   sfx('kill'); shake = 6;
 }
 function wakeSleeper(a) {
@@ -5970,9 +5987,9 @@ function wakeSleeper(a) {
 }
 /* 绝密图：击杀累计是否已达上限（用于判定「清光 25 人机」） */
 function bossAllCleared() {
-  if (!isTopMap()) return false;
+  if (!bossMapCfg()) return false;   /* W17.40：绝密图与第二模式都判清光 */
   if (BOSS.phase !== 'sleep') return false;
-  if (BOSS.aiSpawned < BOSS.aiCap) return false;   /* 还没刷满 25 个不算清光 */
+  if (BOSS.aiSpawned < BOSS.aiCap) return false;   /* 还没刷满本图 AI 总数不算清光 */
   for (var i = 0; i < ais.length; i++) {
     var a = ais[i];
     if (a.alive && !a.isBoss && !a.bossGuard && !a.bossMinion) return false;  /* 还有普通人机活着 */
@@ -6072,13 +6089,16 @@ function bossUpdate(a, dt) {
       /* 万箭齐射：锁定当前玩家坐标 */
       var tx = tg.x, ty = tg.y;
       BOSS.arrows = { x:tx, y:ty, r:150, t:1.5, total:1.5, act:function() {
-        for (var q = 0; q < 46; q++) {
+        /* W17.40：箭数/伤害按图配置 —— 绝密 46 支 -40 / 第二模式 23 支 -20 */
+        var _cfg = bossMapCfg() || {};
+        var _parts = _cfg.arrowParts || 46, _da = _cfg.dmgArrow || 40;
+        for (var q = 0; q < _parts; q++) {
           var aa = Math.random() * 6.283, rr = Math.sqrt(Math.random()) * 150;
           emitPart(tx + Math.cos(aa) * rr, ty + Math.sin(aa) * rr, 0, -520, 0.5, '#fbbf24', 0.9);
         }
         if (!player.dead && !MP.downed && Math.hypot(player.x - tx, player.y - ty) <= 150) {
-          damagePlayer(40);
-          floaters.push({ x:player.x, y:player.y - 28, txt:'万箭齐射 -40', t:1.1, color:'#fbbf24' });
+          damagePlayer(_da);
+          floaters.push({ x:player.x, y:player.y - 28, txt:'万箭齐射 -' + _da, t:1.1, color:'#fbbf24' });
           shake = Math.min(shake + 6, 12);
         }
       }};
@@ -6223,8 +6243,9 @@ function killAI(a) {
 }
 /* W6：重生回到自己的区域，并且不会贴脸刷在玩家旁边 */
 function respawnAI(a) {
-  /* W17.35：绝密图取消补刷 —— 开局铺满 25 个，杀一个少一个，死透不再重生（BOSS 势力本来就不参与常规重生） */
-  if (isTopMap() && !a.isBoss && !a.bossGuard && !a.bossMinion) return;
+  /* W17.35：绝密图取消补刷 —— W17.40：第二模式（也有 BOSS）同样开局铺满、杀一个少一个，
+     否则人机 5 秒重生永远清不光，BOSS 唤醒不了 */
+  if (bossMapCfg() && !a.isBoss && !a.bossGuard && !a.bossMinion) return;
   var home = ZONES.filter(function(z) { return z.id === a.home; })[0] || zoneAt(a.x, a.y);
   var p = zoneSpawnPos(home, 560);
   a.x = p.x; a.y = p.y; a.hp = a.maxHp; a.alive = true;
@@ -7473,7 +7494,8 @@ var KEY_ROOM_PLANS = {
     { card:'weapon',  cx:2680, edge:'top'    },
     { card:'intel',   cx:820,  edge:'top'    },
     { card:'studio',  cy:1500, edge:'left'   },
-    { card:'origin',  cy:700,  edge:'right'  }
+    { card:'origin',  cy:700,  edge:'right'  },
+    { card:'bossroom',cx:2700, edge:'bottom', boss:true }   /* W17.40：第二模式 BOSS 休息室（地图下方，与绝密图同布局） */
   ],
   port: [
     { card:'supply',  cx:560,  edge:'bottom' },
@@ -12362,6 +12384,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.40', t:'2026年12月3日 19:30', items:[
+    { k:'新增', d:'第二个模式「废弃工业区」新增 BOSS 休息室——机制和绝密图一样（每局 100% 刷新、清光全部人机后 BOSS 带护卫醒来开门、双技能），但所有数值减半：BOSS 血 250→125、护卫 4→2 个且血 154→77、野牛冲撞 46→23、万箭齐射 40→20（箭数 46→23）' },
+    { k:'新增', d:'第二模式唤醒条件改为清光 18 个人机（绝密图仍是 25）；两张 BOSS 图的人机都杀一个少一个不补刷。BOSS 与护卫在联机下正确同步给队友，沉睡时不显示、醒来才出现' }
+  ]},
   { v:'W17.39', t:'2026年12月3日 18:35', items:[
     { k:'修复', d:'联机「小兵锁血」根因：绝密图沉睡的 BOSS 和 4 护卫被错误同步成队友端的普通小兵（队友端比房主多一个 hp250 的幽灵 BOSS，甚至能把沉睡 BOSS 直接打死）。现在沉睡单位不再进同步快照，清光 25 人机唤醒后才同步给队友，且 BOSS/护卫标记一并带上' },
     { k:'优化', d:'小兵死亡/掉血同步更快：击杀和队友命中后立即推送 AI 快照，不再等满周期；快照周期 0.6s→0.3s、队友拉取 0.5s→0.25s。实测房主打死小兵的同步延迟从 0.3~1.2s 降到 0.17~0.42s，队友看到「打死了还满血站着」的锁血体感大幅减少' }
