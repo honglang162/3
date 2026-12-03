@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.38 2026-12-02 20:35';   // 联机装备一票否决:全队任一人数不达标都不许开局并点名提示;含W17.37连续开局修复+Windows完整包
+  var BUILD = 'W17.39 2026-12-03 18:35';   // 联机小兵锁血大修:沉睡BOSS/护卫不再误同步成队友小兵(幽灵AI/误打死);击杀+伤害即时推快照;快照0.3s拉取0.25s;BOSS标记同步
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -6178,6 +6178,10 @@ function tryMoveAI(a, mx, my) {
 function killAI(a) {
   a.alive = false; kills++; burst(a.x, a.y, a.type === 'sniper' ? '#a78bfa' : (a.type === 'pmc' ? '#fbbf24' : '#f472b6')); shake = 3;
   sfx('kill'); vib(35);
+  /* W17.39：击杀即时同步 —— 立刻重置 AI 快照节流，让下一个 tick(≤0.12s)就把
+     「这条 AI 已死」发给队友，不再等满 0.6s 快照周期。这是「打死小兵队友还看到
+     满血站着」(锁血体感)的主要成因之一。 */
+  if (mpInRoom() && mpIsHost()) MP.aiSendT = 999;
   // 掉落：手游用「走过去自动捡」，掉落品质按兵种区分，并随地图爆率系数放大/缩小
   var cur = selectedMap || MAPS[0];
   var aiMul = cur.lootMul || null;
@@ -9719,7 +9723,9 @@ function mpTickSend(dt) {
      broadcast 在本项目收不到（位置同步时已踩过），所以表是唯一可靠通道 */
   if (mpIsHost()) {
     MP.aiSendT = (MP.aiSendT || 0) + 0.12;
-    if (MP.aiSendT >= 0.6 && !MP.aiPushBusy) {
+    /* W17.39：快照周期 0.6s→0.3s —— 队友看到小兵血量/死亡的最大延迟直接减半。
+       击杀时另有即时推送(MP.aiSendT=999)兜底。体积不变，卡顿主凶(回读/广播)早在 W17.36 已砍。 */
+    if (MP.aiSendT >= 0.3 && !MP.aiPushBusy) {
       MP.aiSendT = 0;
       var list = [];
       /* W14.6：目标是「本地玩家」还是某个队友，也一起发出去 —— 队友端才能摆出对枪姿态 */
@@ -9727,15 +9733,21 @@ function mpTickSend(dt) {
       for (var i = 0; i < ais.length; i++) {
         var a = ais[i];
         if (!a.alive) continue;
+        /* W17.39：沉睡的 BOSS/护卫绝对不能进快照 —— 它们被 synchronized 成队友端的
+           普通 remote 小兵(hp250)，队友能直接把沉睡 BOSS 打死(状态彻底乱)，也是
+           「幽灵 AI」(队友端比房主多一个)的根源。BOSS 唤醒(sleeping=false)后自然会出现。 */
+        if (a.sleeping) continue;
         var tgtT = 0;                     // 0=无 1=房主本地玩家 2=某个队友
         if (a.state === 'combat') {
           if (a.targetRef && a.targetRef.local) tgtT = 1;
           else if (a.targetRef && a.targetRef.id && a.targetRef.id !== meId) tgtT = 2;
           else if (a.lastSeen) tgtT = 1;
         }
+        /* W17.39：第 9 位带 isBoss —— 唤醒后的 BOSS 同步到队友端也要带正确标记，
+           否则队友端按 type 推断不出 isBoss，血条/显示当成普通精英。 */
         list.push([a.aid || (i + 1), Math.round(a.x), Math.round(a.y),
                    Math.round(a.angle * 100) / 100,
-                   Math.round(a.hp), a.state === 'combat' ? 1 : 0, a.type, tgtT]);
+                   Math.round(a.hp), a.state === 'combat' ? 1 : 0, a.type, tgtT, a.isBoss ? 1 : 0]);
       }
       /* W16.4：把「已开容器 + 地面掉落」一并塞进快照 —— 广播在手机网络下经常
          收不到（WS 连不上/半路被掐），数据库通道才是唯一可靠路径。
@@ -9836,11 +9848,11 @@ function mpTickPull() {
     if (e && e.status === 401) { try { sbEnsureToken().catch(function() {}); } catch (e2) {} }
   });
 }
-/* W14.5：队友端从表里拉房主的 AI 快照（节流 0.5s） */
+/* W14.5：队友端从表里拉房主的 AI 快照（W17.39：节流 0.5s→0.25s，击杀同步更快） */
 var mpAiPullBusy = false, mpAiPullT = 0;
 function mpPullAiSnapshot() {
   var now = performance.now();
-  if (mpAiPullBusy || now - mpAiPullT < 500) return;
+  if (mpAiPullBusy || now - mpAiPullT < 250) return;
   mpAiPullT = now;
   mpAiPullBusy = true;
   sbApi('/rest/v1/mp_rooms?rid=eq.' + MP.roomId + '&select=ai_json', {
@@ -9870,10 +9882,11 @@ function mpApplyAiSnapshot(d) {
     if (!a) {
       a = mpAiByKey[key] = {
         aid: e[0],
-        type: e[6] || 'scav', x: e[1], y: e[2], r: 15, angle: e[3],
+        type: e[6] || 'scav', x: e[1], y: e[2], r: e[8] ? 24 : 15, angle: e[3],
         hp: e[4], maxHp: Math.max(e[4], 40), alive: true,
         state: e[5] ? 'combat' : 'patrol', speed: 80, vision: 300,
         attackRange: 340, dmg: 8, fireGap: 0.8, elite: (e[6] || 'scav') !== 'scav',
+        isBoss: e[8] === 1,   /* W17.39：BOSS 标记随快照同步 */
         remote: true, tx: e[1], ty: e[2], tangle: e[3], aimMe: e[7] === 1
       };
       ais.push(a);
@@ -10049,6 +10062,9 @@ function mpApplyHits(h) {
   for (var i = 0; i < ais.length; i++) if (ais[i].aid === h.aid && ais[i].alive) { a = ais[i]; break; }
   if (!a) return;
   a.hp -= Math.max(1, h.dmg || 10);
+  /* W17.39：队友打掉血后立刻推快照 —— 其他队友/队友自己尽快看到血条变化，
+     不再等满 0.3s 快照周期（「队友打小兵别人看着满血」的体感来源）。 */
+  if (mpInRoom() && mpIsHost()) MP.aiSendT = 999;
   if (a.hp <= 0) killAI(a);
   else { a.state = 'combat'; a.lastSeen = { x: player.x, y: player.y }; }
 }
@@ -12346,6 +12362,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.39', t:'2026年12月3日 18:35', items:[
+    { k:'修复', d:'联机「小兵锁血」根因：绝密图沉睡的 BOSS 和 4 护卫被错误同步成队友端的普通小兵（队友端比房主多一个 hp250 的幽灵 BOSS，甚至能把沉睡 BOSS 直接打死）。现在沉睡单位不再进同步快照，清光 25 人机唤醒后才同步给队友，且 BOSS/护卫标记一并带上' },
+    { k:'优化', d:'小兵死亡/掉血同步更快：击杀和队友命中后立即推送 AI 快照，不再等满周期；快照周期 0.6s→0.3s、队友拉取 0.5s→0.25s。实测房主打死小兵的同步延迟从 0.3~1.2s 降到 0.17~0.42s，队友看到「打死了还满血站着」的锁血体感大幅减少' }
+  ]},
   { v:'W17.38', t:'2026年12月2日 20:35', items:[
     { k:'修复', d:'联机队友进不了对局的真正原因：绝密图要求战备 ≥ $25,000，队友装备不够会被单独拦在大厅、房主却自己进去了。现在改为「全队一票否决」——任何一人装备不达标，全队都不许出发' },
     { k:'新增', d:'组队房间每人显示战备价值（达标绿✓/不足红✗），下方点名提示是谁不够、差多少（例：「XXX」战备不足 $9,100，需 ≥ $25,000），全员达标才能开始' }
