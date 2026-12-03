@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.40 2026-12-03 19:30';   // 第二模式(废弃工业区)新增BOSS:机制同绝密图但数值全减半(BOSS125/2护卫77/冲撞23/万箭20-23箭);清光18人机唤醒;人机不补刷;联机同步
+  var BUILD = 'W17.41 2026-12-03 20:50';   // BOSS血量上调(绝密300/机密250);BOSS死后变「牛魔王的盒子」(机密5件紫金红/绝密10件金红,联机同步解封);双子星副策划
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2410,7 +2410,9 @@ var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数�
   supply: { name:'补给箱', size:12, min:6, max:9, weights:{common:52,uncommon:30,rare:14,epic:3,legendary:1,mythic:0.2} },
   medical: { name:'医疗柜', size:8, min:4, max:6, weights:{common:40,uncommon:35,rare:18,epic:6,legendary:1,mythic:0.25} },
   weapon: { name:'军用武器箱', size:12, min:6, max:9, weights:{common:32,uncommon:35,rare:23,epic:8,legendary:2,mythic:0.4} },
-  safe: { name:'加密保险箱', size:8, min:4, max:6, weights:{common:12,uncommon:27,rare:35,epic:20,legendary:6,mythic:1.5} }
+  safe: { name:'加密保险箱', size:8, min:4, max:6, weights:{common:12,uncommon:27,rare:35,epic:20,legendary:6,mythic:1.5} },
+  /* W17.41：BOSS 死亡后原地落下的战利品盒 —— 名字在 setupBossRoom 里按 BOSS 名覆盖 */
+  bossbox: { name:'牛魔王的盒子', size:16, min:5, max:10, weights:{common:0,uncommon:0,rare:0,epic:0,legendary:0,mythic:0} }
 };
 /* 东洲之星：对标“非洲之星”，只在加密保险箱里以极低概率出货 */
 var STAR_ITEM = ITEM_DEFS.filter(function(d) { return d.name === '东洲之星'; })[0];
@@ -2575,6 +2577,13 @@ function generateLoot(c) {
   var prevRng = LOOT_RNG;
   if (mpInRoom()) LOOT_RNG = mulberry32(lootSeedFor(c));   // W16.82：联机同种子 → 两端物资一致
   try {
+    /* W17.41：BOSS 盒子特判 —— 只出高品质：机密 5 件紫/金/红，绝密 10 件金/红。
+       联机用 lootSeedFor(c) 同种子，两端开出来的东西一致；不走普通房卡/东洲之星逻辑。 */
+    if (c.bossBox) {
+      var n = c.boxCount || 10, wts = c.boxWeights || { legendary:78, mythic:22 };
+      for (var bn = 0; bn < n && bn < c.slots.length; bn++) c.slots[bn] = randomItem('bossbox', wts);
+      return;
+    }
     var cfg = CONTAINER_TYPES[c.type];
     var cur = selectedMap || MAPS[0];
     var lm = cur.lootMul;
@@ -4287,6 +4296,7 @@ function closeLoot() {
 }
 function startSearch(c) {
   if (!c || player.dead || runEnded || extraction) return;
+  if (c.bossBox && c.sealed) { showToast('「牛魔王的盒子」被封印 —— 击败 BOSS 后才能打开'); return; }
   if (c.opened) { openLoot(c); return; }
   if (search) return;
   /* W15：联机搜索互斥 —— 别人正在搜就别想搜 */
@@ -5451,7 +5461,7 @@ function burst(x, y, color) {
 var BOSS = {
   enabled:false,            // 本局是否为 BOSS 局（仅绝密图会 roll）
   phase:'none',             // none / sleep / awake / dead
-  door:null, room:null, boss:null, guards:[], minions:[],
+  door:null, room:null, boss:null, guards:[], minions:[], box:null,
   aiSpawned:0, aiCap:25,    // 绝密图人机开局铺满 25 / 上限（W17.35：取消补刷，开局25个杀光即醒BOSS）
   banner:'', bannerT:0,     // 顶部横幅提示
   arrow:null, arrows:null, charge:null,   // 技能视觉状态
@@ -5462,8 +5472,11 @@ function isTopMap() { return !!(selectedMap && selectedMap.id === 'port'); }
    但所有数值都除以二（BOSS 血 125 / 护卫 2 个 77 血 / 冲撞 23 / 万箭 20）。 */
 function bossMapCfg() {
   var id = selectedMap && selectedMap.id;
-  if (id === 'port') return { bossHp:250, guards:4, guardHp:154, dmgCharge:46, dmgArrow:40, arrowParts:46 };
-  if (id === 'industrial') return { bossHp:125, guards:2, guardHp:77, dmgCharge:23, dmgArrow:20, arrowParts:23 };
+  /* W17.41：BOSS 血量上调 —— 绝密 300 / 机密 250。其它数值沿用（护卫/技能不变） */
+  if (id === 'port') return { bossHp:300, guards:4, guardHp:154, dmgCharge:46, dmgArrow:40, arrowParts:46,
+    boxCount:10, boxWeights:{ legendary:78, mythic:22 } };          /* 绝密：10 件，只出金/红 */
+  if (id === 'industrial') return { bossHp:250, guards:2, guardHp:77, dmgCharge:23, dmgArrow:20, arrowParts:23,
+    boxCount:5, boxWeights:{ epic:62, legendary:30, mythic:8 } };    /* 机密：5 件，只出紫/金/红 */
   return null;
 }
 /* 本图普通 AI 总数（按 aiDist 求和）—— BOSS 唤醒条件「清光全部人机」用 */
@@ -5946,10 +5959,20 @@ function setupBossRoom() {
       state:'sleep', tx:guardPos[g][0], ty:guardPos[g][1], vision:0, alertT:0, hp:cfg.guardHp, maxHp:cfg.guardHp });
     BOSS.guards.push(gd);
   }
-  /* BOSS 本体 —— 沉睡，血量按图配置（绝密 250 / 第二模式 125），不受地图倍率加成 */
+  /* BOSS 本体 —— 沉睡，血量按图配置（绝密 300 / 机密 250），不受地图倍率加成 */
   BOSS.boss = spawnAiAt('boss', cx, cy, { home:'bossroom', isBoss:true, sleeping:true, state:'sleep',
     tx:cx, ty:cy, hp:cfg.bossHp, maxHp:cfg.bossHp, vision:0, alertT:0 });
   /* W17.35：删掉原来 10 个休息小兵 —— BOSS 周围只留最强护卫(pmc) */
+  /* W17.41：BOSS 战利品盒 —— 放在 BOSS 房中心，开局封印（sealed），打死 BOSS 才解封可搜。
+     两端都在 setupBossRoom 里按同样顺序 push 到 containers 末尾 → 索引一致，联机 w.c 快照可直接同步。 */
+  var box = makeContainer(cx, cy + 4, 'bossbox');
+  box.name = '牛魔王的盒子';
+  box.bossBox = true;
+  box.sealed = true;
+  box.boxCount = cfg.boxCount;          /* 机密 5 / 绝密 10 */
+  box.boxWeights = cfg.boxWeights;      /* 机密 紫金红 / 绝密 金红 */
+  BOSS.box = box;
+  containers.push(box);
   bossBanner('⚠ BOSS 存在 · 清光 ' + BOSS.aiCap + ' 个人机唤醒它', 4.5);
 }
 
@@ -6198,6 +6221,14 @@ function tryMoveAI(a, mx, my) {
 function killAI(a) {
   a.alive = false; kills++; burst(a.x, a.y, a.type === 'sniper' ? '#a78bfa' : (a.type === 'pmc' ? '#fbbf24' : '#f472b6')); shake = 3;
   sfx('kill'); vib(35);
+  /* W17.41：击败 BOSS → 解封「牛魔王的盒子」、全屏提示。房主是唯一跑 AI 的一方，
+     这里解封后通过 ai_json 快照的 w.bs 同步给队友（见快照生成/消费处）。 */
+  if (a.isBoss && BOSS.box && BOSS.box.sealed) {
+    BOSS.box.sealed = false;
+    bossBanner('🏆 ' + BOSS.box.name + ' 已解封 · 去 BOSS 房开启战利品', 6);
+    showToast('BOSS 倒下了！「牛魔王的盒子」可以打开了');
+    if (mpInRoom() && mpIsHost()) MP.aiSendT = 999;
+  }
   /* W17.39：击杀即时同步 —— 立刻重置 AI 快照节流，让下一个 tick(≤0.12s)就把
      「这条 AI 已死」发给队友，不再等满 0.6s 快照周期。这是「打死小兵队友还看到
      满血站着」(锁血体感)的主要成因之一。 */
@@ -6698,10 +6729,12 @@ function render() {
   for (var c = 0; c < containers.length; c++) {
     var box = containers[c], near = box === nearestContainer;
     ctx.save(); ctx.translate(box.x, box.y);
-    ctx.fillStyle = box.opened ? '#26303d' : containerColors[box.type];
+    /* W17.41：BOSS 盒子 —— 封印时金色发光、解封后紫红渐变，和普通箱子明显区分 */
+    if (box.bossBox) ctx.fillStyle = box.sealed ? '#7c5a12' : '#5b2450';
+    else ctx.fillStyle = box.opened ? '#26303d' : containerColors[box.type];
     ctx.fillRect(-box.w / 2, -box.h / 2, box.w, box.h);
-    ctx.strokeStyle = near ? '#fde047' : (box.opened ? '#526174' : '#7c8b77');
-    ctx.lineWidth = near ? 3 : 1.5; ctx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
+    ctx.strokeStyle = box.bossBox ? (box.sealed ? '#fbbf24' : '#e879f9') : (near ? '#fde047' : (box.opened ? '#526174' : '#7c8b77'));
+    ctx.lineWidth = box.bossBox ? 2.5 : (near ? 3 : 1.5); ctx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
     ctx.fillStyle = '#111827'; ctx.fillRect(-box.w / 2, -4, box.w, 7);
     ctx.fillStyle = box.opened ? '#64748b' : '#e2e8f0';
     ctx.fillRect(-4, -7, 8, 12);
@@ -6712,7 +6745,7 @@ function render() {
     var lockHint = (mpInRoom() && !mpSearchLockFree() && MP.searchLockBy !== frMe() && box === nearestContainer)
       ? ' · 队友搜刮中' : '';
     if (SET.labels || near) {       // 细节关掉后只留最近那个箱子的名字，功能不丢
-      ctx.fillText(box.name + (box.opened ? ' · 已搜刮' : '') + lockHint, box.x, box.y + 35);
+      ctx.fillText(box.name + (box.bossBox && box.sealed ? ' · 封印' : (box.opened ? ' · 已搜刮' : '')) + lockHint, box.x, box.y + 35);
     }
   }
   /* 掉落物 */
@@ -8081,7 +8114,7 @@ function nickAvatar(nick) {
 }
 /* W16.86：官方头像名单 —— 名单里的玩家头像显示指定徽标字（而不是昵称首字） */
 /* W16.92：改成「昵称 → 徽标字」映射，云自从容显示「副」（副策划） */
-var SPECIAL_AVATAR_NICKS = { '曼巴红狼': '策划', '云自从容': '副', '彦祖是我': '副' };   /* W17.6：彦祖是我 → 副策划 */
+var SPECIAL_AVATAR_NICKS = { '曼巴红狼': '策划', '云自从容': '副', '彦祖是我': '副', '双子星': '副' };   /* W17.41：双子星 → 副策划 */
 function officialBadge(nick) { return SPECIAL_AVATAR_NICKS[s1BaseNick(String(nick || ''))] || ''; }   /* S1：带·测试号后缀的昵称也认得出官方 */
 function isOfficialAvatar(nick) { return !!officialBadge(nick); }
 function setAvatarEl(el, nick) {
@@ -9797,7 +9830,7 @@ function mpTickSend(dt) {
       sbApi('/rest/v1/mp_rooms?rid=eq.' + MP.roomId, {
         method: 'PATCH',
         headers: { 'Authorization': 'Bearer ' + sbSess.access_token, 'Prefer': 'return=minimal' },
-        body: JSON.stringify({ ai_json: { t: Date.now(), list: list, w: { c: wc, d: wd, kd: (MP.openedDoors || []) } } })
+        body: JSON.stringify({ ai_json: { t: Date.now(), list: list, w: { c: wc, d: wd, kd: (MP.openedDoors || []), bs: BOSS.box ? (BOSS.box.sealed ? 1 : 0) : -1 } } })
       }).then(function() {
         MP.aiPushBusy = false;
         /* W17.36：去掉写完再回读整份 ai_json 的验证 —— 纯浪费一次大请求，
@@ -9949,6 +9982,15 @@ function mpApplyAiSnapshot(d) {
   /* W16.4：快照附带的「已开容器 + 地面掉落 + 已刷开的房卡门」—— 广播（cont/drop/keyopen 事件）收不到时的
      可靠同步，房主这边永远是权威版本 */
   if (d.w) {
+    /* W17.41：BOSS 战利品盒解封状态同步。bs: -1=房主还没盒子(别动) 1=仍封印 0=已解封。
+       双向对齐：避免早期快照(bs=0)把队友刚建的封印盒子误解封。 */
+    if ((d.w.bs === 0 || d.w.bs === 1) && BOSS.box) {
+      var wantSealed = (d.w.bs === 1);
+      if (BOSS.box.sealed !== wantSealed) {
+        BOSS.box.sealed = wantSealed;
+        if (!wantSealed) bossBanner('🏆 ' + BOSS.box.name + ' 已解封 · 去 BOSS 房开启战利品', 6);
+      }
+    }
     if (d.w.kd && d.w.kd.length) {
       for (var ki = 0; ki < d.w.kd.length; ki++) mpMirrorKeyDoor(d.w.kd[ki]);
     }
@@ -12092,7 +12134,7 @@ addEventListener('keydown', function(e) {
   (function() {
     var devBtn = document.getElementById('dev-entry');
     if (!devBtn) return;
-    var DEV_NICKS = ['曼巴红狼', '云自从容', '彦祖是我'];   /* W17.6：彦祖是我 → 开发者免口令 */
+    var DEV_NICKS = ['曼巴红狼', '云自从容', '彦祖是我', '双子星'];   /* W17.41：双子星 → 开发者免口令 */
     devBtn.addEventListener('click', function() {
       var nick = (sbSess && sbSess.user) ? s1BaseNick(nickOf(sbSess.user)) : '';   /* S1：去掉·测试号后缀再比对 */
       if (DEV_NICKS.indexOf(nick) >= 0) {
@@ -12384,6 +12426,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.41', t:'2026年12月3日 20:50', items:[
+    { k:'调整', d:'BOSS 血量上调：绝密图（港口仓储区）300、机密图（废弃工业区）250，打起来更耐打。护卫/技能数值不变' },
+    { k:'新增', d:'BOSS 被击败后原地落下「牛魔王的盒子」——封印期间不能搜，击败 BOSS 才解封（全屏提示）。机密开盒掉 5 件、只出紫色/金色/红色；绝密开盒掉 10 件、只出金色/红色。联机下盒子解封状态同步给队友，两端开出的物品一致' },
+    { k:'新增', d:'玩家「双子星」升为副策划：专属徽标 + 开发者入口免口令' }
+  ]},
   { v:'W17.40', t:'2026年12月3日 19:30', items:[
     { k:'新增', d:'第二个模式「废弃工业区」新增 BOSS 休息室——机制和绝密图一样（每局 100% 刷新、清光全部人机后 BOSS 带护卫醒来开门、双技能），但所有数值减半：BOSS 血 250→125、护卫 4→2 个且血 154→77、野牛冲撞 46→23、万箭齐射 40→20（箭数 46→23）' },
     { k:'新增', d:'第二模式唤醒条件改为清光 18 个人机（绝密图仍是 25）；两张 BOSS 图的人机都杀一个少一个不补刷。BOSS 与护卫在联机下正确同步给队友，沉睡时不显示、醒来才出现' }
