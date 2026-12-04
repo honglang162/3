@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.44-FPS · 摇杆相对视角+加载页+第一人称3D测试服';   // BOSS血量上调(绝密300/机密250);BOSS死后变「牛魔王的盒子」(机密5件紫金红/绝密10件金红,联机同步解封);双子星副策划
+  var BUILD = 'W17.45-FPS · 修复BOSS复活 · 第一人称3D测试服';   // 修复机密/绝密图BOSS死后5秒复活(摸完盒子回头又冒王冠BOSS无限循环)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -6339,8 +6339,10 @@ function killAI(a) {
 /* W6：重生回到自己的区域，并且不会贴脸刷在玩家旁边 */
 function respawnAI(a) {
   /* W17.35：绝密图取消补刷 —— W17.40：第二模式（也有 BOSS）同样开局铺满、杀一个少一个，
-     否则人机 5 秒重生永远清不光，BOSS 唤醒不了 */
-  if (bossMapCfg() && !a.isBoss && !a.bossGuard && !a.bossMinion) return;
+     否则人机 5 秒重生永远清不光，BOSS 唤醒不了。
+     W17.45修复：原判断 !a.isBoss 导致「BOSS 本体」死后 5 秒被 respawnAI 满血复活，
+     摸完牛魔王的盒子回头又冒出王冠 BOSS、无限循环。BOSS 图里任何 AI（含 BOSS/护卫）都不补刷。 */
+  if (bossMapCfg()) return;
   var home = ZONES.filter(function(z) { return z.id === a.home; })[0] || zoneAt(a.x, a.y);
   var p = zoneSpawnPos(home, 560);
   a.x = p.x; a.y = p.y; a.hp = a.maxHp; a.alive = true;
