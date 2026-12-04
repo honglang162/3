@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = '3D-TEST W17.41 · 3D测试服';   // BOSS血量上调(绝密300/机密250);BOSS死后变「牛魔王的盒子」(机密5件紫金红/绝密10件金红,联机同步解封);双子星副策划
+  var BUILD = 'W17.42-FPS · 第一人称3D测试服';   // BOSS血量上调(绝密300/机密250);BOSS死后变「牛魔王的盒子」(机密5件紫金红/绝密10件金红,联机同步解封);双子星副策划
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -5219,6 +5219,10 @@ canvas.addEventListener('touchmove', function(e) {
       }
       joy.dx = dx; joy.dy = dy;
     } else if (t.identifier === aimTouch) {
+      if (window.THREE3D && THREE3D.active && THREE3D.fps) {
+        THREE3D.addLook((p.x - aimLast.x) * 0.005, (p.y - aimLast.y) * 0.005);
+        aimLast.x = p.x; aimLast.y = p.y;
+      } else {
       /* W16.46：灵敏度 —— 100% 时与原行为完全一致（准星＝手指位置），
          调低后按手指位移等比缩放，准星更稳；调高更甩得开。 */
       var kk = SET.sens;
@@ -5228,6 +5232,7 @@ canvas.addEventListener('touchmove', function(e) {
         aimPos.y = Math.max(0, Math.min(viewH, aimPos.y + (p.y - aimLast.y) * kk));
       }
       aimLast.x = p.x; aimLast.y = p.y;
+      }
     }
   }
 }, { passive: false });
@@ -6375,7 +6380,9 @@ function update(dt) {
 
   /* 瞄准：完全跟准星走，不做任何吸附（旧版有一段 23° 内的自动瞄准，已移除） */
   var rawAng;
-  if (window.THREE3D && THREE3D.active) {
+  if (window.THREE3D && THREE3D.active && THREE3D.fps) {
+    rawAng = THREE3D.getFpsYaw();
+  } else if (window.THREE3D && THREE3D.active) {
     var _aw = THREE3D.unproject(aimPos.x, aimPos.y);
     rawAng = Math.atan2(_aw.y - player.y, _aw.x - player.x);
   } else {
@@ -13366,7 +13373,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 </script>
 <script id="three-engine">
 /* ============================================================
-   S1 3D 测试服引擎 —— Three.js 斜俯视真 3D 世界渲染
+   S1 第一人称 3D 测试服引擎 —— Three.js 第一人称真 3D 世界渲染（V 键切回斜俯视）
    游戏逻辑(x/y 平面)完全不动，只把"画面"换成立体场景。
    暴露 window.THREE3D
    ============================================================ */
@@ -13376,7 +13383,16 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
   var T = window.THREE;
   if (!T) { console.error('[3D] THREE 未加载'); return; }
 
-  var renderer, scene, camera, raycaster, groundPlane, playerLight;
+  var renderer, scene, camera, raycaster, groundPlane, playerLight, viewGun;
+  // 第一人称状态：默认第一人称，V 键可切回第三人称
+  var fpsMode = true, fpsYaw = 0, fpsPitch = -0.04, fpsInit = false;
+  // 视角增量（鼠标/触屏共用）
+  function addLook(dyaw, dpitch) {
+    fpsYaw += dyaw;
+    fpsPitch -= dpitch;
+    if (fpsPitch > 1.0) fpsPitch = 1.0;
+    if (fpsPitch < -1.0) fpsPitch = -1.0;
+  }
   var c3d, W = 0, H = 0;
   var active = false;
   var WALL_H = 82;
@@ -13421,6 +13437,19 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     playerLight = new T.PointLight(0x38bdf8, 1.1, 560);
     scene.add(playerLight);
 
+    // 第一人称手持武器（挂在相机上，随视线移动）
+    viewGun = new T.Group();
+    var gunMat = new T.MeshStandardMaterial({ color: 0x39424f, metalness: 0.65, roughness: 0.42 });
+    var gunDark = new T.MeshStandardMaterial({ color: 0x20262f, metalness: 0.5, roughness: 0.6 });
+    var vb = new T.Mesh(new T.BoxGeometry(0.15, 0.17, 0.7), gunMat); vb.position.set(0, 0, -0.32); viewGun.add(vb);
+    var vt = new T.Mesh(new T.CylinderGeometry(0.032, 0.032, 0.5, 10), gunDark); vt.rotation.x = Math.PI / 2; vt.position.set(0, 0.01, -0.88); viewGun.add(vt);
+    var vg = new T.Mesh(new T.BoxGeometry(0.09, 0.26, 0.12), gunDark); vg.position.set(0, -0.19, -0.16); vg.rotation.x = -0.28; viewGun.add(vg);
+    var vs2 = new T.Mesh(new T.BoxGeometry(0.05, 0.06, 0.12), gunMat); vs2.position.set(0, 0.13, -0.5); viewGun.add(vs2);
+    viewGun.position.set(0.30, -0.26, -0.24); viewGun.rotation.y = -0.05;
+    viewGun.visible = fpsMode;
+    camera.add(viewGun);
+    scene.add(camera);
+
     staticGroup = new T.Group(); scene.add(staticGroup);
     dynGroup = new T.Group(); scene.add(dynGroup);
     fxGroup = new T.Group(); scene.add(fxGroup);
@@ -13435,12 +13464,29 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 
     active = true;
     resize();
-    // 兜底：整窗监听鼠标移动更新 aimPos（避免任何覆盖层吃掉 canvas 的 pointermove）
+    // 第一人称：鼠标相对位移驱动视角；非第一人称维持原 aimPos 逻辑
     window.addEventListener('pointermove', function (e) {
-      if (e.pointerType === 'mouse' && typeof toCanvas === 'function') {
+      if (e.pointerType !== 'mouse') return;
+      var uiOpen = false;
+      try {
+        uiOpen = !!((typeof lootOpen !== 'undefined' && lootOpen) || (typeof search !== 'undefined' && search) ||
+          (typeof extraction !== 'undefined' && extraction) || (typeof stashOpen !== 'undefined' && stashOpen));
+      } catch (_) {}
+      if (fpsMode && typeof document !== 'undefined' && !document.body.classList.contains('in-menu') && !uiOpen) {
+        addLook((e.movementX || 0) * 0.0028, (e.movementY || 0) * 0.0028);
+      } else if (typeof toCanvas === 'function') {
         try { aimPos = toCanvas(e.clientX, e.clientY); } catch (_) {}
       }
     }, true);
+    // V 键切换第一/第三人称
+    window.addEventListener('keydown', function (e) {
+      if (e.key === 'v' || e.key === 'V') {
+        if (document.body && document.body.classList.contains('in-menu')) return;
+        fpsMode = !fpsMode; fpsInit = false;
+        if (viewGun) viewGun.visible = fpsMode;
+        if (typeof showToast === 'function') showToast(fpsMode ? '已切换：第一人称视角' : '已切换：第三人称视角');
+      }
+    });
     console.log('[3D] 引擎初始化完成 THREE r' + T.REVISION);
   }
 
@@ -13471,6 +13517,24 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
   function updateCamera(dt) {
     var p = (typeof player !== 'undefined') ? player : { x: 1000, y: 1000 };
     if (typeof SPEC !== 'undefined' && SPEC.on && typeof MP !== 'undefined' && MP.allies[SPEC.id]) p = MP.allies[SPEC.id];
+    if (fpsMode) {
+      if (!fpsInit) {
+        fpsYaw = (typeof player !== 'undefined' && typeof player.angle === 'number') ? player.angle : 0;
+        fpsPitch = -0.04; fpsInit = true;
+      }
+      var eyeH = 52, cp = Math.cos(fpsPitch);
+      var fx = Math.cos(fpsYaw) * cp, fy = Math.sin(fpsPitch), fz = Math.sin(fpsYaw) * cp;
+      camera.position.set(p.x, eyeH, p.y);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(p.x + fx * 200, eyeH + fy * 200, p.y + fz * 200);
+      playerLight.position.set(p.x, eyeH + 40, p.y);
+      if (viewGun) {
+        var rec = (typeof muzzle !== 'undefined' && muzzle > 0) ? Math.min(1, muzzle / 0.12) : 0;
+        viewGun.position.set(0.30, -0.26 + rec * 0.03, -0.24 + rec * 0.10);
+        viewGun.rotation.x = -rec * 0.16 + Math.sin(performance.now() / 220) * 0.004;
+      }
+      return;
+    }
     var vs = (typeof viewScale === 'function') ? viewScale() : 1;
     var dist = 540 / vs;
     var tx = p.x, tz = p.y;
@@ -13711,15 +13775,19 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     var seen = {};
     // 玩家
     if (typeof player !== 'undefined') {
-      seen['player'] = true;
-      var g = getEntity('player', function () { return makeTrooper(TROOP_PAL.player, false, false); });
-      setTrooper(g, player.x, player.y, player.angle, player.walk || 0, !!player.moving, false);
+      var specOn = (typeof SPEC !== 'undefined' && SPEC.on && typeof MP !== 'undefined' && !!MP.allies[SPEC.id]);
+      if (!(fpsMode && !specOn)) {
+        seen['player'] = true;
+        var g = getEntity('player', function () { return makeTrooper(TROOP_PAL.player, false, false); });
+        setTrooper(g, player.x, player.y, player.angle, player.walk || 0, !!player.moving, false);
+      }
     }
     // 队友
     if (typeof MP !== 'undefined' && MP.allies) {
       for (var id in MP.allies) {
         var a = MP.allies[id];
         if (a.dead) continue;
+        if (fpsMode && SPEC.on && SPEC.id == id) continue;
         var key = 'ally_' + id;
         seen[key] = true;
         var ag = getEntity(key, function () { return makeTrooper(TROOP_PAL.ally, false, true); });
@@ -13910,20 +13978,22 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
       ctx.beginPath(); ctx.arc(joy.sx + joy.dx, joy.sy + joy.dy, 22, 0, 6.283); ctx.fill();
       ctx.restore();
     }
-    // 准星 + 3D 角标
+    // 准星 + 3D 角标（第一人称准星固定屏幕中心）
     ctx.save();
-    if (typeof aimPos !== 'undefined' && !document.body.classList.contains('in-menu')) {
-      ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.6;
+    if (!document.body.classList.contains('in-menu')) {
+      var cx = W / 2, cy = H / 2;
+      ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(aimPos.x - 10, aimPos.y); ctx.lineTo(aimPos.x - 3, aimPos.y);
-      ctx.moveTo(aimPos.x + 3, aimPos.y); ctx.lineTo(aimPos.x + 10, aimPos.y);
-      ctx.moveTo(aimPos.x, aimPos.y - 10); ctx.lineTo(aimPos.x, aimPos.y - 3);
-      ctx.moveTo(aimPos.x, aimPos.y + 3); ctx.lineTo(aimPos.x, aimPos.y + 10);
+      ctx.moveTo(cx - 10, cy); ctx.lineTo(cx - 3, cy);
+      ctx.moveTo(cx + 3, cy); ctx.lineTo(cx + 10, cy);
+      ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy - 3);
+      ctx.moveTo(cx, cy + 3); ctx.lineTo(cx, cy + 10);
       ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(cx - 1, cy - 1, 2, 2);
     }
     ctx.font = 'bold 12px ui-monospace, monospace'; ctx.textAlign = 'left';
     ctx.fillStyle = 'rgba(56,189,248,.9)';
-    ctx.fillText('◈ 3D 测试服', 10, H - 14);
+    ctx.fillText('◈ 第一人称3D测试服 · V切换视角', 10, H - 14);
     ctx.restore();
   }
 
@@ -13960,7 +14030,12 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
   window.THREE3D = {
     init: init, resize: resize, render: render,
     project: project, unproject: unproject,
-    get active() { return active; }
+    get active() { return active; },
+    get fps() { return fpsMode; },
+    getFpsYaw: function () { return fpsYaw; },
+    getFpsPitch: function () { return fpsPitch; },
+    addLook: function (dyaw, dpitch) { addLook(dyaw, dpitch); },
+    setFps: function (v) { fpsMode = !!v; fpsInit = false; if (viewGun) viewGun.visible = fpsMode; }
   };
 })();
 
