@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.42-FPS · 第一人称3D测试服';   // BOSS血量上调(绝密300/机密250);BOSS死后变「牛魔王的盒子」(机密5件紫金红/绝密10件金红,联机同步解封);双子星副策划
+  var BUILD = 'W17.44-FPS · 摇杆相对视角+加载页+第一人称3D测试服';   // BOSS血量上调(绝密300/机密250);BOSS死后变「牛魔王的盒子」(机密5件紫金红/绝密10件金红,联机同步解封);双子星副策划
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -587,6 +587,32 @@
   #intro-overlay.playing #intro-skip { display:block; }
   #intro-overlay.playing #intro-launch { display:none; }
   @keyframes introPulse { 50% { opacity:.45; } }
+  /* ===== 横屏加载页（开场播完后显示，进度条+百分比） ===== */
+  #loading-overlay { position:fixed; inset:0; z-index:1600; display:none;
+    background:radial-gradient(1000px 620px at 50% 42%, rgba(34,211,238,.10), transparent 62%),
+      linear-gradient(160deg,#070b12 0%,#0b1424 55%,#070a10 100%);
+    align-items:center; justify-content:center; flex-direction:column; overflow:hidden; }
+  #loading-overlay.show { display:flex; }
+  html.pl-rotated #loading-overlay,
+  html.pl-rotated.intro-landscape #loading-overlay { position:absolute; inset:0; transform:none; width:100%; height:100%; }
+  html.intro-landscape:not(.pl-rotated) #loading-overlay {
+    left:50%; top:50%; width:100dvh; height:100vw; inset:auto;
+    transform:translate(-50%,-50%) rotate(90deg); transform-origin:center center; }
+  #loading-overlay.hide { opacity:0; pointer-events:none; transition:opacity .5s ease; }
+  .ld-logo { font-size:clamp(22px,5.2vw,38px); font-weight:700; letter-spacing:.18em; color:#e8f2ff;
+    text-shadow:0 0 24px rgba(56,189,248,.5); }
+  .ld-sub { font-size:11px; letter-spacing:.4em; color:#5f7391; margin-top:8px; }
+  .ld-bar-wrap { width:min(72%, 620px); margin-top:38px; }
+  .ld-bar-track { height:14px; border-radius:8px; background:rgba(148,163,184,.14);
+    border:1px solid rgba(148,163,184,.25); overflow:hidden; position:relative; }
+  .ld-bar-fill { height:100%; width:0%; border-radius:8px;
+    background:linear-gradient(90deg,#0ea5e9,#38bdf8,#67e8f9);
+    box-shadow:0 0 18px rgba(56,189,248,.6); transition:width .25s ease; }
+  .ld-meta { display:flex; justify-content:space-between; align-items:baseline; margin-top:12px; }
+  .ld-item { font-size:13px; color:#9fb3cc; letter-spacing:.04em; }
+  .ld-pct { font-size:clamp(20px,4.4vw,30px); font-weight:700; color:#67e8f9;
+    font-variant-numeric:tabular-nums; text-shadow:0 0 14px rgba(103,232,249,.45); }
+  .ld-tip { margin-top:30px; font-size:12px; color:#5f7391; letter-spacing:.1em; }
   #start-screen { position:fixed; inset:0; z-index:200; display:none; overflow:auto;
     background:
       radial-gradient(1200px 620px at 18% -12%, rgba(34,211,238,.16), transparent 62%),
@@ -1698,6 +1724,20 @@
     </div>
     <button id="intro-skip" type="button">跳过 ›</button>
   </div>
+</div>
+
+<!-- ===== 横屏加载页 ===== -->
+<div id="loading-overlay" aria-live="polite">
+  <div class="ld-logo">三 角 形 突 围</div>
+  <div class="ld-sub">EXTRACTION PROTOCOL · 3D</div>
+  <div class="ld-bar-wrap">
+    <div class="ld-bar-track"><div class="ld-bar-fill" id="ld-fill"></div></div>
+    <div class="ld-meta">
+      <span class="ld-item" id="ld-item">正在准备引擎…</span>
+      <span class="ld-pct" id="ld-pct">0%</span>
+    </div>
+  </div>
+  <div class="ld-tip">正在加载 3D 战场，请稍候…</div>
 </div>
 
 <div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="brand-name">
@@ -5274,6 +5314,18 @@ function canSlide() {
   return !player.dead && slideT <= 0 && slideCd <= 0 &&
          !lootOpen && !search && !extraction && !stashOpen;
 }
+/* W17.44：第一人称下把「前/右」输入按视线 yaw 旋转到世界坐标。
+   第三人称（斜俯视）保持原样：屏幕上方=世界 -y、右=世界 +x。
+   第一人称：前=视线方向(cos yaw,sin yaw)，右=视线右侧(-sin yaw,cos yaw)。 */
+function aimMove(mx, my) {
+  if (window.THREE3D && THREE3D.active && THREE3D.fps) {
+    var yaw = THREE3D.getFpsYaw();
+    var f = -my, r = mx;                       // f:前为正, r:右为正
+    return { x: r * (-Math.sin(yaw)) + f * Math.cos(yaw),
+             y: r * Math.cos(yaw) + f * Math.sin(yaw) };
+  }
+  return { x: mx, y: my };
+}
 /* 读取当前行走方向（键盘 WASD/方向键 + 手游摇杆），没有行走输入返回 null */
 function walkDir() {
   var mx = 0, my = 0;
@@ -5284,7 +5336,8 @@ function walkDir() {
   if (joy && Math.hypot(joy.dx, joy.dy) > 6) { var jr2 = joyR(); mx = joy.dx / jr2; my = joy.dy / jr2; }
   var len = Math.hypot(mx, my);
   if (len < 0.15) return null;            // 站着不动 → 不能滑铲
-  return { x: mx / len, y: my / len };
+  var w = aimMove(mx / len, my / len);
+  return w;
 }
 function isWalking() { return walkDir() !== null; }
 /* 触发滑铲：必须正在行走，方向就是行走方向 */
@@ -6365,6 +6418,8 @@ function update(dt) {
   }
   if (lootOpen || search || extraction || stashOpen || MP.downed) { mx = 0; my = 0; }
   var ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
+  /* W17.44：第一人称下按视线方向移动（修复摇杆前后左右错乱） */
+  var _mv = aimMove(mx, my); mx = _mv.x; my = _mv.y;
   /* W12：滑铲期间由滑行接管位移，忽略常规移动（但保留墙壁碰撞） */
   if (!MP.downed) updateSlide(dt);
   if (slideT <= 0 && !MP.downed) {
@@ -11471,7 +11526,9 @@ function endIntro() {
   introOv.classList.add('hide');
   setTimeout(function() {
     introOv.style.display = 'none';
-    bootGame();                                  // 开场结束才启动主菜单
+    // 开场播完 → 显示横屏加载页 → 加载 3D → 进主菜单
+    if (typeof runLoading === 'function') runLoading();
+    else bootGame();
   }, 650);
 }
 /* 开始播放：withGesture=true 表示来自真实点击（必定有声）；false 表示尝试自动播放 */
@@ -11509,6 +11566,55 @@ addEventListener('keydown', function(e) {
   if (!introStarted && (e.key === 'Enter' || e.key === ' ')) { startIntro(true); return; }
   if (introStarted && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) endIntro();
 });
+
+/* ============ W17.43：横屏加载页（开场播完后显示，分阶段加载 3D） ============ */
+var loadingDone = false;
+function runLoading() {
+  if (loadingDone) return;
+  loadingDone = true;
+  var ov = document.getElementById('loading-overlay');
+  var fill = document.getElementById('ld-fill');
+  var pctEl = document.getElementById('ld-pct');
+  var itemEl = document.getElementById('ld-item');
+  if (!ov) { bootGame(); return; }
+  // 横屏：沿用开场的横屏判定（此时 intro 类已移除，按当前朝向重新强制）
+  function forceLandscape() {
+    if (document.documentElement.classList.contains('pl-rotated')) return;
+    if (innerHeight > innerWidth) document.documentElement.classList.add('intro-landscape');
+    else document.documentElement.classList.remove('intro-landscape');
+  }
+  forceLandscape();
+  addEventListener('resize', forceLandscape);
+  ov.classList.add('show');
+
+  // 阶段：文字 + 目标进度 + 到达该阶段时执行的真实动作
+  var stages = [
+    { p: 8,  t: '正在准备引擎…',        fn: null },
+    { p: 22, t: '正在初始化 3D 渲染器…', fn: function(){ if (window.__boot3D) window.__boot3D(); } },
+    { p: 45, t: '正在构建战场场景…',     fn: null },
+    { p: 66, t: '正在加载武器与材质…',   fn: null },
+    { p: 84, t: '正在预热 3D 画面…',     fn: function(){ try { THREE3D.render(document.getElementById('c').getContext('2d'), 0.016); } catch(e){} } },
+    { p: 100,t: '加载完成，进入战场…',   fn: null }
+  ];
+  var idx = 0;
+  function step() {
+    if (idx >= stages.length) {
+      setTimeout(function(){
+        ov.classList.add('hide');
+        document.documentElement.classList.remove('intro-landscape');
+        setTimeout(function(){ ov.classList.remove('show'); bootGame(); }, 480);
+      }, 260);
+      return;
+    }
+    var st = stages[idx++];
+    try { if (st.fn) st.fn(); } catch(e){ console.error('[加载] 阶段失败', st.t, e); }
+    fill.style.width = st.p + '%';
+    pctEl.textContent = st.p + '%';
+    itemEl.textContent = st.t;
+    setTimeout(step, st.p === 100 ? 420 : 180 + Math.random() * 160);
+  }
+  step();
+}
 
 </script>
 </div>
@@ -14043,11 +14149,13 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 <script id="three-init">
 (function(){
   function boot(){
-    try { THREE3D.init(); console.log('[3D测试服] 已启动'); }
-    catch(e){ console.error('[3D测试服] 启动失败', e); }
+    if (window.__boot3Done) return window.__boot3Done;
+    try { THREE3D.init(); console.log('[3D测试服] 已启动'); window.__boot3Done = true; }
+    catch(e){ console.error('[3D测试服] 启动失败', e); window.__boot3Done = 'error:' + e.message; }
+    return window.__boot3Done;
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
-  else boot();
+  // 开场动画播完后由加载页驱动，不再在 DOMContentLoaded 抢占主线程
+  window.__boot3D = boot;
 })();
 </script>
 </body>
