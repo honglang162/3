@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.45 2026-12-04 18:59';   // 修复机密/绝密图BOSS死后5秒复活(摸完盒子回头又冒王冠BOSS无限循环);BOSS图任何AI死亡都不再补刷
+  var BUILD = 'W17.46 2026-12-05 11:05';   // 每个物资图标独一无二(补10件变卖物专属图标);7种房卡图标各不相同、一眼分清能刷哪种门
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -3841,7 +3841,65 @@ var ITEM_ART = {
     '<path d="M13 23h38M13 31h38M13 39h38M21 16v32M32 16v32M43 16v32" stroke="#3b82f6" stroke-width=".8" opacity=".55"/>' +
     '<path d="M26 28h12v11H26z" fill="none" stroke="#dbeafe" stroke-width="1.6"/>' +
     '<path d="M32 21v7M32 39v5M26 33h-5M38 33h5" stroke="#dbeafe" stroke-width="1.4"/>' +
-    '<circle cx="32" cy="25" r="2.4" fill="#93c5fd"/>'
+    '<circle cx="32" cy="25" r="2.4" fill="#93c5fd"/>',
+  '军用凝固血清':
+    '<rect x="22" y="13" width="20" height="8" rx="2" fill="#64748b"/>' +
+    '<path d="M20 21h24v25a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z" fill="#7f1d1d" stroke="#f87171" stroke-width="1.6"/>' +
+    '<path d="M20 34h24v12a6 6 0 0 1-6 6H26a6 6 0 0 1-6-6z" fill="#dc2626"/>' +
+    '<path d="M27 29h10" stroke="#fecaca" stroke-width="1.6"/>' +
+    '<circle cx="28" cy="44" r="1.8" fill="#fca5a5"/><circle cx="36" cy="47" r="1.3" fill="#fca5a5"/>',
+  '纳米修复剂':
+    '<rect x="26" y="10" width="12" height="9" rx="2" fill="#94a3b8"/>' +
+    '<path d="M24 19h16l3 10v19a4 4 0 0 1-4 4H25a4 4 0 0 1-4-4V29z" fill="#0c4a6e" stroke="#38bdf8" stroke-width="1.6"/>' +
+    '<path d="M21 34h22v14a4 4 0 0 1-4 4H25a4 4 0 0 1-4-4z" fill="#22d3ee" opacity=".8"/>' +
+    '<circle cx="27" cy="40" r="1.8" fill="#a5f3fc"/><circle cx="35" cy="44" r="1.4" fill="#a5f3fc"/>' +
+    '<path d="M28 26h8" stroke="#7dd3fc" stroke-width="1.4"/>',
+  '战地怀表':
+    '<path d="M32 20c-6-5-13-3-13 2" stroke="#b45309" stroke-width="2" fill="none"/>' +
+    '<rect x="29" y="18" width="6" height="6" rx="2" fill="#fbbf24"/>' +
+    '<circle cx="32" cy="37" r="16" fill="#fbbf24" stroke="#b45309" stroke-width="2"/>' +
+    '<circle cx="32" cy="37" r="12" fill="#fef3c7" stroke="#92400e" stroke-width="1"/>' +
+    '<path d="M32 37V28M32 37l6 4" stroke="#78350f" stroke-width="2" stroke-linecap="round"/>' +
+    '<circle cx="32" cy="37" r="1.6" fill="#78350f"/>',
+  '青花瓷瓶':
+    '<path d="M27 13h10v5l3 5c5 6 6 12 6 20 0 6-4 9-14 9s-14-3-14-9c0-8 1-14 6-20l3-5z" fill="#f1f5f9" stroke="#2563eb" stroke-width="1.6"/>' +
+    '<path d="M24 30c5 4 11 4 16 0M22 40c6 4 14 4 20 0" stroke="#2563eb" stroke-width="1.6" fill="none"/>' +
+    '<path d="M28 20h8" stroke="#2563eb" stroke-width="1.6"/>' +
+    '<ellipse cx="32" cy="13" rx="5" ry="2" fill="#cbd5e1" stroke="#2563eb" stroke-width="1"/>',
+  '古籍善本':
+    '<path d="M14 18h16c2 0 3 1 3 3v28c0-2-1-3-3-3H14z" fill="#d6c3a0" stroke="#92400e" stroke-width="1.4"/>' +
+    '<path d="M50 18H34c-2 0-3 1-3 3v28c0-2 1-3 3-3h16z" fill="#e2d0a8" stroke="#92400e" stroke-width="1.4"/>' +
+    '<path d="M32 21v28" stroke="#78350f" stroke-width="2"/>' +
+    '<path d="M18 27h10M18 33h10M18 39h8M36 27h10M36 33h10M38 39h8" stroke="#a16207" stroke-width="1.2" opacity=".7"/>',
+  '加密硬盘':
+    '<rect x="12" y="20" width="40" height="26" rx="4" fill="#1e293b" stroke="#a78bfa" stroke-width="1.6"/>' +
+    '<rect x="16" y="24" width="32" height="12" rx="2" fill="#334155"/>' +
+    '<circle cx="24" cy="30" r="3.5" fill="#0f172a" stroke="#c084fc" stroke-width="1.2"/>' +
+    '<path d="M36 26h8M36 30h8M36 34h6" stroke="#94a3b8" stroke-width="1.4"/>' +
+    '<rect x="30" y="39" width="8" height="7" rx="1.5" fill="#a78bfa"/>' +
+    '<path d="M32 39v-2a2 2 0 0 1 4 0v2" stroke="#a78bfa" stroke-width="1.4" fill="none"/>',
+  '大师油画':
+    '<rect x="12" y="14" width="40" height="36" rx="2" fill="#78350f" stroke="#d4a017" stroke-width="3"/>' +
+    '<rect x="17" y="19" width="30" height="26" fill="#1e3a5f"/>' +
+    '<circle cx="39" cy="27" r="4" fill="#fde68a"/>' +
+    '<path d="M17 45l10-12 7 8 6-7 7 11z" fill="#15803d"/>' +
+    '<path d="M17 39l8-8 6 6z" fill="#166534"/>',
+  '钻石项链':
+    '<path d="M16 19c2 18 9 24 16 24s14-6 16-24" fill="none" stroke="#e2e8f0" stroke-width="2"/>' +
+    '<circle cx="20" cy="22" r="1.6" fill="#cbd5e1"/><circle cx="44" cy="22" r="1.6" fill="#cbd5e1"/>' +
+    '<path d="M32 41l6-8-6-8-6 8z" fill="#67e8f9" stroke="#a5f3fc" stroke-width="1.4"/>' +
+    '<path d="M26 33h12M32 25v16" stroke="#e0f2fe" stroke-width="1" opacity=".8"/>',
+  '失落的王冠':
+    '<path d="M12 22l6 7 6-13 8 13 6-13 6 13 6-7-4 24H16z" fill="#fbbf24" stroke="#b45309" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<rect x="16" y="44" width="32" height="5" rx="2" fill="#d4a017"/>' +
+    '<circle cx="20" cy="30" r="2" fill="#dc2626"/><circle cx="32" cy="24" r="2.4" fill="#67e8f9"/><circle cx="44" cy="30" r="2" fill="#dc2626"/>' +
+    '<circle cx="32" cy="40" r="2.6" fill="#fde68a"/>',
+  '神秘陨石核心':
+    '<path d="M32 10l14 9 4 17-10 15H24L14 36l4-17z" fill="#312e51" stroke="#a78bfa" stroke-width="1.6"/>' +
+    '<path d="M32 10l-6 16 6 25 6-25z" fill="#7c3aed" opacity=".6"/>' +
+    '<path d="M14 36l12-10 6 25M50 36L38 26l-6 25" stroke="#a78bfa" stroke-width="1.2" opacity=".6" fill="none"/>' +
+    '<circle cx="32" cy="30" r="5" fill="#d8b4fe" opacity=".85"/>' +
+    '<circle cx="30" cy="28" r="2" fill="#fff" opacity=".9"/>'
 };
 
 /* 安全箱：箱子 + 锁 + 等级铆钉（secure 数） */
@@ -3857,12 +3915,20 @@ function safeBoxArt(sec) {
 }
 
 /* S1 W17.8：房卡 / 卡包图标 */
-function keyCardArt() {
-  return '<rect x="11" y="19" width="42" height="27" rx="4" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>' +
-    '<rect x="16" y="24" width="15" height="11" rx="2" fill="#cbd5e1" fill-opacity=".6"/>' +
-    '<path d="M17 40h18" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round"/>' +
-    '<circle cx="43" cy="35" r="4.2" fill="none" stroke="#fbbf24" stroke-width="1.6"/>' +
-    '<path d="M43 35v4" stroke="#fbbf24" stroke-width="1.6"/>';
+function keyCardArt(key) {
+  var k = key || '';
+  var s = '<rect x="10" y="17" width="44" height="30" rx="4" fill="#1e293b" stroke="#94a3b8" stroke-width="1.5"/>' +
+    '<rect x="14" y="21" width="13" height="10" rx="2" fill="#cbd5e1" fill-opacity=".6"/>' +
+    '<path d="M15 39h14" stroke="#94a3b8" stroke-width="1.8" stroke-linecap="round"/>';
+  /* 每张房卡右侧徽记不同，一眼分清能不能刷、刷哪种门 */
+  if (k === 'medical') s += '<rect x="36" y="26" width="10" height="3" rx="1" fill="#4ade80"/><rect x="39.5" y="22.5" width="3" height="10" rx="1" fill="#4ade80"/>';
+  else if (k === 'weapon') s += '<rect x="35" y="26" width="12" height="3" rx="1" fill="#60a5fa"/><path d="M39 29v5h4v-5z" fill="#60a5fa"/>';
+  else if (k === 'intel') s += '<path d="M34 30c4-4 10-4 14 0-4 4-10 4-14 0z" fill="none" stroke="#c084fc" stroke-width="1.6"/><circle cx="41" cy="30" r="2" fill="#c084fc"/>';
+  else if (k === 'studio') s += '<path d="M35 26l10 3-10 3z" fill="#fbbf24"/><rect x="35" y="33" width="10" height="2" fill="#fbbf24"/>';
+  else if (k === 'origin') s += '<path d="M35 33l2-7 4 4 4-4 2 7z" fill="#f87171"/><rect x="35" y="35" width="10" height="2" fill="#f87171"/>';
+  else if (k === 'bossroom') s += '<path d="M36 35c0-6 2-10 5-10s5 4 5 10z" fill="#f43f5e"/><circle cx="38" cy="30" r="1" fill="#fecdd3"/><circle cx="44" cy="30" r="1" fill="#fecdd3"/>';
+  else s += '<rect x="35" y="25" width="11" height="10" rx="1.5" fill="none" stroke="#38bdf8" stroke-width="1.6"/><path d="M37 29h7M37 32h5" stroke="#38bdf8" stroke-width="1.2"/>';
+  return s;
 }
 function cardPackArt() {
   return '<rect x="13" y="25" width="38" height="24" rx="3" fill="#334155" stroke="#a8b4c4" stroke-width="1.5"/>' +
@@ -4025,7 +4091,20 @@ function itemIcon(it) {
   var col = (RARITIES[it.rarity] || RARITIES[it.r] || {}).color || '#94a3b8';
   var art = ITEM_ART[name];
   if (!art) {
-    if (name.indexOf('安全箱') >= 0 || kind === '安全箱' || eq === 'safebox') art = safeBoxArt(it.secure || it.s || 1);
+    if (kind === '房卡' || it.card) {
+      var ck = it.card || '';
+      if (!ck) {
+        if (name.indexOf('补给') >= 0) ck = 'supply';
+        else if (name.indexOf('医疗') >= 0) ck = 'medical';
+        else if (name.indexOf('军械') >= 0) ck = 'weapon';
+        else if (name.indexOf('情报') >= 0) ck = 'intel';
+        else if (name.indexOf('工作室') >= 0) ck = 'studio';
+        else if (name.indexOf('起源') >= 0) ck = 'origin';
+        else if (name.indexOf('BOSS') >= 0) ck = 'bossroom';
+      }
+      art = keyCardArt(ck);
+    }
+    else if (name.indexOf('安全箱') >= 0 || kind === '安全箱' || eq === 'safebox') art = safeBoxArt(it.secure || it.s || 1);
     else if (kind === '武器' || eq === 'weapon') art = gunArt(name);
     else if (kind === '护甲' || eq === 'armor') art = armorArt(name);
     else if (kind === '头盔' || eq === 'helmet') art = helmetArt(name);
@@ -12428,6 +12507,13 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.46', t:'2026年12月5日 11:05', items:[
+    { k:'新增', d:'每个物资图标独一无二：给加密硬盘、神秘陨石核心、战地怀表、青花瓷瓶、古籍善本、大师油画、钻石项链、失落的王冠、军用凝固血清、纳米修复剂共 10 件物资补上专属图标，不再出现多件物品共用一个绿色方块/金色圆的情况' },
+    { k:'新增', d:'7 种房卡图标各不相同：卡面右侧徽记区分补给箱/医疗十字/军械枪/情报眼/工作室播放键/起源皇冠/BOSS 标志，一眼就能分清哪张能刷、刷哪种门' }
+  ]},
+  { v:'W17.45', t:'2026年12月4日 18:59', items:[
+    { k:'修复', d:'机密图/绝密图打死 BOSS 后 5 秒满血复活——摸完牛魔王的盒子回头又冒出一个王冠 BOSS、反复刷新的问题。根因是死亡 5 秒补刷逻辑漏判了 BOSS 本体，现在 BOSS 图任何 AI 死亡都不再补刷' }
+  ]},
   { v:'W17.41', t:'2026年12月3日 20:50', items:[
     { k:'调整', d:'BOSS 血量上调：绝密图（港口仓储区）300、机密图（废弃工业区）250，打起来更耐打。护卫/技能数值不变' },
     { k:'新增', d:'BOSS 被击败后原地落下「牛魔王的盒子」——封印期间不能搜，击败 BOSS 才解封（全屏提示）。机密开盒掉 5 件、只出紫色/金色/红色；绝密开盒掉 10 件、只出金色/红色。联机下盒子解封状态同步给队友，两端开出的物品一致' },
