@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.53 2026-12-06 14:00';   // Windows版EXE改为标准窗口(带最小化/最大化/关闭按钮,可自由拖动缩放);游戏内下载更新为新包
+  var BUILD = 'W17.54 2026-12-06 15:35';   // 门做成真正2.5D门(门框/双开缝/把手/读卡器/绿光)+刷卡全套演出(收武器/掏卡/对准滴/收卡/换武器);视野按逻辑宽度统一全设备+相机跟随含房卡房
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2624,6 +2624,10 @@ var BASE_BAG_SIZE = 24, BAG_SIZE = BASE_BAG_SIZE;
 var bag = new Array(BAG_SIZE).fill(null);
 var activeContainer = null, nearestContainer = null, nearestKeyDoor = null, lootOpen = false, selectedItem = null;
 var search = null, containersOpened = 0, itemsLooted = 0, toastT = null;
+/* W17.54：刷卡动作 —— { t, dur, door, cardKey, opened }，玩家靠近房卡门刷卡时的整套演出：
+   收武器 → 掏卡 → 对准门滴卡(此瞬间真正开门) → 收卡 → 换回武器。动画期间锁移动/禁开火。 */
+var swipeAnim = null;
+var SWIPE_DUR = 2.4;
 var overlay = document.getElementById('loot-overlay'), containerPanel = document.getElementById('container-panel');
 var containerGrid = document.getElementById('container-grid'), bagGrid = document.getElementById('bag-grid');
 var dropBtn = document.getElementById('drop-btn'), interactBtn = document.getElementById('interact-btn');
@@ -5868,6 +5872,118 @@ function drawTrooperSlide(c, r, k, P, look) {
   c.restore();
 }
 
+/* ===== W17.54：刷卡动作阶段与读卡器绿光 =====
+   t 归一化进度 p=t/SWIPE_DUR：
+     0.00~0.18 收武器 | 0.18~0.38 掏卡 | 0.38~0.66 对准滴卡(0.55 开门) | 0.66~0.84 收卡 | 0.84~1 换回武器 */
+function swipePhase(p) {
+  if (p < 0.18) return 'holster';
+  if (p < 0.38) return 'draw';
+  if (p < 0.66) return 'tap';
+  if (p < 0.84) return 'put';
+  return 'equip';
+}
+/* 读卡器绿光：滴卡瞬间(0.50~0.66)由弱到强再淡出 */
+function swipeGlow(sa) {
+  if (!sa) return 0;
+  var p = sa.t / SWIPE_DUR;
+  if (p < 0.50 || p >= 0.70) return 0;
+  if (p < 0.56) return (p - 0.50) / 0.06;
+  return (0.70 - p) / 0.14;
+}
+
+/* ===== W17.54：房卡门做成「门」的样子（俯视 2.5D，与立体墙同风格） =====
+   d: {x,y,w,h,card,name}，横门 w>h（上下边）/ 竖门 h>w（左右边）。
+   glow: 刷卡「滴」瞬间的绿色闪光 0~1；swiping: 是否正在刷卡（画读卡器高亮）。 */
+function drawKeyDoorArt(c, d, col, glow, swiping, now) {
+  var x = d.x, y = d.y, w = d.w, h = d.h;
+  var horiz = w >= h;                       // 横门 / 竖门
+  var H = 14;                               // 立面高度，与 WALL_3D_H 接近
+  c.save();
+  /* 门洞暗底：比门略大一圈，先垫深，开门时会移除整块所以这里只在关闭时画 */
+  c.fillStyle = '#0b1120';
+  c.fillRect(x - 2, y - 2, w + 4, h + 4);
+
+  /* 南立面（朝观察者）：横门在下方补一条，竖门同样在下方 */
+  var fg = c.createLinearGradient(0, y + h - H, 0, y + h);
+  fg.addColorStop(0, '#2a3a4f'); fg.addColorStop(1, '#161f2d');
+  c.fillStyle = fg; c.fillRect(x, y + h - H, w, H);
+
+  /* 门板顶面：金属拉丝渐变 + 品质色微染 */
+  var tg = c.createLinearGradient(x, y, horiz ? x : x + w, horiz ? y + h : y);
+  tg.addColorStop(0, '#3a4b60'); tg.addColorStop(.5, '#4b5e76'); tg.addColorStop(1, '#2c3a4c');
+  c.fillStyle = tg; c.fillRect(x, y - H, w, h);
+  c.globalAlpha = .16; c.fillStyle = col; c.fillRect(x, y - H, w, h); c.globalAlpha = 1;
+
+  /* 门框（品质色描边） */
+  c.strokeStyle = col; c.lineWidth = 3;
+  c.strokeRect(x + 1.5, y - H + 1.5, w - 3, h - 3);
+  /* 门中缝：横门画竖线，竖门画横线 —— 一眼看出是双开门 */
+  c.strokeStyle = 'rgba(8,12,20,.75)'; c.lineWidth = 2.5;
+  c.beginPath();
+  if (horiz) { c.moveTo(x + w / 2, y - H + 3); c.lineTo(x + w / 2, y + h - 3); }
+  else       { c.moveTo(x + 3, y - H + h / 2); c.lineTo(x + w - 3, y - H + h / 2); }
+  c.stroke();
+
+  /* 门把手：两扇各一个，品质色小竖条 */
+  c.fillStyle = col;
+  var hw = horiz ? 3 : 6, hh = horiz ? 10 : 3;
+  if (horiz) {
+    c.fillRect(x + w * .40, y - H + h / 2 - hh / 2, hw, hh);
+    c.fillRect(x + w * .60 - hw, y - H + h / 2 - hh / 2, hw, hh);
+  } else {
+    c.fillRect(x + w / 2 - hh / 2, y - H + h * .40, hh, hw);
+    c.fillRect(x + w / 2 - hh / 2, y - H + h * .60 - hw, hh, hw);
+  }
+
+  /* 读卡器：横门画在门下沿正中（玩家从下方刷卡），竖门画在门右侧正中 */
+  var rx = horiz ? x + w / 2 - 7 : x + w + 2;
+  var ry = horiz ? y + h - 2 : y - H + h / 2 - 6;
+  var rw = horiz ? 14 : 9, rh = horiz ? 9 : 13;
+  c.fillStyle = '#0f172a'; c.fillRect(rx - 1, ry - 1, rw + 2, rh + 2);
+  var blink = glow > 0 ? ('rgba(74,222,128,' + (0.55 + glow * .45).toFixed(2) + ')')
+             : (swiping ? col : 'rgba(148,163,184,.9)');
+  c.fillStyle = blink; c.fillRect(rx, ry, rw, rh);
+  if (glow > 0) {
+    c.save(); c.globalAlpha = glow;
+    c.shadowColor = '#4ade80'; c.shadowBlur = 18 * glow;
+    c.fillStyle = '#86efac'; c.fillRect(rx, ry, rw, rh);
+    c.restore();
+  }
+  /* 刷卡「滴」：读卡器向外扩散的绿色涟漪 */
+  if (glow > 0) {
+    c.save(); c.globalAlpha = glow * .8;
+    c.strokeStyle = '#4ade80'; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(rx + rw / 2, ry + rh / 2, 6 + (1 - glow) * 22, 0, 6.283); c.stroke();
+    c.restore();
+  }
+
+  /* 锁标：门中央的小锁，未开启时常亮 */
+  c.fillStyle = 'rgba(250,204,21,' + (0.75 + Math.sin(now / 400) * .2).toFixed(2) + ')';
+  c.font = 'bold 13px ui-monospace, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('▣', x + w / 2, y - H + h / 2);
+  c.restore();
+}
+
+/* ===== W17.54：手里那张房卡（刷卡通行动画用），按房卡键上色 ===== */
+function drawSwipeCard(c, cx, cy, cardKey, scale, alpha) {
+  var def = CARD_BY_KEY[cardKey] || {};
+  var col = (RARITIES[def.rarity] || RARITIES.common).color;
+  c.save(); c.globalAlpha = alpha; c.translate(cx, cy); c.scale(scale, scale);
+  c.rotate(-0.18);
+  /* 卡身 */
+  rrPath(c, -11, -15, 22, 30, 3);
+  c.fillStyle = '#1e293b'; c.fill();
+  c.strokeStyle = col; c.lineWidth = 2; c.stroke();
+  /* 芯片 */
+  c.fillStyle = '#cbd5e1'; c.fillRect(-7, -10, 8, 6);
+  /* 磁条 */
+  c.fillStyle = '#64748b'; c.fillRect(-7, 5, 14, 3);
+  /* 品质色徽记 */
+  c.fillStyle = col; c.font = 'bold 11px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('◆', 3, -1);
+  c.restore();
+}
+
 /* ---- 枪 + 双白圆手：按实际武器换造型，独立转向瞄准角（无手臂） ---- */
 function drawTrooperGun(c, r, angle, P, kind, walk, moving, wk) {
   var lw = Math.max(0.9, r * 0.11);
@@ -6469,7 +6585,7 @@ function update(dt) {
   }
   /* W17.49：撤离期间不锁移动 —— 玩家能走出圈让倒计时重置。
      旧版把 extraction 当成锁移动条件，进圈即被定住，永远走不出圈，出圈重置形同虚设 */
-  if (lootOpen || search || stashOpen || MP.downed) { mx = 0; my = 0; }
+  if (lootOpen || search || stashOpen || MP.downed || swipeAnim) { mx = 0; my = 0; }
   var ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
   /* W12：滑铲期间由滑行接管位移，忽略常规移动（但保留墙壁碰撞） */
   if (!MP.downed) updateSlide(dt);
@@ -6484,17 +6600,29 @@ function update(dt) {
   player.moving = (slideT <= 0) && Math.hypot(mx, my) > 0.1;
   if (player.moving) player.walk = (player.walk || 0) + dt * 9.5;
 
-  /* 瞄准：完全跟准星走，不做任何吸附（旧版有一段 23° 内的自动瞄准，已移除） */
+  /* 瞄准：完全跟准星走，不做任何吸附（旧版有一段 23° 内的自动瞄准，已移除）
+     W17.54：刷卡演出期间朝向门，让「对准读卡器」的动作看着合理 */
   var ps = worldToScreen(player.x, player.y);        // W16.76：带视野缩放的换算
-  var rawAng = Math.atan2(aimPos.y - ps.y, aimPos.x - ps.x);
-  player.angle = rawAng;
+  if (swipeAnim) {
+    player.angle = Math.atan2(swipeAnim.door.y + swipeAnim.door.h / 2 - player.y,
+                              swipeAnim.door.x + swipeAnim.door.w / 2 - player.x);
+  } else {
+    player.angle = Math.atan2(aimPos.y - ps.y, aimPos.x - ps.x);
+  }
 
   fireCd -= dt; muzzle -= dt;
   if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) mag = MAG_SIZE; }
   if (melee.cd > 0) melee.cd -= dt;                     // W16.53：军刀冷却
   if (melee.swing > 0) melee.swing -= dt;               // W16.53：挥砍动画
-  /* W17.50：撤离区允许开火 —— 站进圈也能正常打出子弹、攻击敌人 */
-  if (!lootOpen && !search && !stashOpen && !MP.downed && (mouseDown || firing) && fireCd <= 0 && reloadT <= 0) shoot();
+  /* W17.54：推进刷卡动作；到「滴」瞬间(p=0.55)真正开门；结束清理 */
+  if (swipeAnim) {
+    swipeAnim.t += dt;
+    var sp = swipeAnim.t / swipeAnim.dur;
+    if (!swipeAnim.opened && sp >= 0.55) { swipeAnim.opened = true; commitKeyOpen(swipeAnim.door); }
+    if (swipeAnim.t >= swipeAnim.dur || player.dead || runEnded) swipeAnim = null;
+  }
+  /* W17.50：撤离区允许开火 —— 站进圈也能正常打出子弹、攻击敌人；W17.54：刷卡期间禁开火 */
+  if (!lootOpen && !search && !stashOpen && !MP.downed && !swipeAnim && (mouseDown || firing) && fireCd <= 0 && reloadT <= 0) shoot();
 
   /* 脱战回血（手游标配）；护甲同步 */
   var armorNow = armorValue() * ARMOR_PER_POINT;
@@ -6727,13 +6855,18 @@ function drawWorldGem(x, y, t) {
   ctx.restore();
 }
 
-/* ============ W16.76：视野倍率 ============
-   100 为基准；数字越大看得越远（世界整体缩小），越小越贴近（目标更大）。
-   缩放只作用于世界层，HUD/准星仍在屏幕坐标系里。 */
+/* ============ W17.54：视野倍率 —— 全设备统一可视范围 ============
+   旧版缩放恒为 100/v，导致"视野宽度=屏幕像素宽"：手机(844px)只看一小块、
+   电脑(1920px)却看到大半个地图、相机贴边界几乎不动。
+   现在引入逻辑基准宽 BASE_VW(≈原手机横屏宽度)，屏幕越宽就按 viewW/BASE_VW
+   等比放大世界，使所有设备看到的世界范围一致、相机始终跟随玩家。
+   100 为基准视野倍率；数字越大看得越远，越小越贴近。HUD/准星不受影响。 */
+var BASE_VW = 844;
 function viewScale() {
   var v = (typeof SET.view === 'number' && isFinite(SET.view)) ? SET.view : 100;
   v = Math.max(60, Math.min(160, v));
-  return 100 / v;
+  var fit = (viewW > 0 && viewH > 0) ? (viewW / BASE_VW) : 1;
+  return fit * (100 / v);
 }
 /* 世界坐标 → 屏幕（canvas）像素，和 render 里的变换必须完全一致 */
 function worldToScreen(wx, wy) {
@@ -6935,14 +7068,14 @@ function render() {
     ctx.strokeStyle = kcol; ctx.globalAlpha = .55; ctx.lineWidth = 3;
     ctx.strokeRect(krm.x + 3, krm.y + 3, krm.w - 6, krm.h - 6);
     ctx.globalAlpha = 1; ctx.restore();
-    ctx.fillStyle = '#a16207';
-    ctx.fillRect(kdm.x, kdm.y, kdm.w, kdm.h);
-    ctx.strokeStyle = kcol; ctx.lineWidth = 2;
-    ctx.strokeRect(kdm.x - 1, kdm.y - 1, kdm.w + 2, kdm.h + 2);
+    /* W17.54：门做成真正的俯视 2.5D 门（门框/双开缝/把手/读卡器/锁标） */
+    var kdSwiping = !!(swipeAnim && swipeAnim.door === kdm);
+    var kdGlow = kdSwiping ? swipeGlow(swipeAnim) : 0;
+    drawKeyDoorArt(ctx, kdm, kcol, kdGlow, kdSwiping, performance.now());
     ctx.textAlign = 'center'; ctx.font = 'bold 12px ui-monospace, "Noto Sans Mono CJK SC", monospace';
     ctx.fillStyle = kcol;
     var kdLow = kdm.y > krm.y + krm.h / 2;
-    ctx.fillText('🔒 ' + kdm.name, kdm.x + kdm.w / 2, kdLow ? kdm.y + kdm.h + 18 : kdm.y - 12);
+    ctx.fillText('🔒 ' + kdm.name, kdm.x + kdm.w / 2, kdLow ? kdm.y + kdm.h + 22 : kdm.y - 18);
   }
 
   /* 撤离区 */
@@ -7144,6 +7277,44 @@ function render() {
         ctx.fillStyle = 'rgba(253,224,71,.45)';
         ctx.beginPath(); ctx.arc(mzb - player.r * 0.05, 0, player.r * 0.44, 0, 6.283); ctx.fill();
         ctx.restore();
+      }
+    } else if (swipeAnim) {
+      /* ===== W17.54：刷卡动作演出（收武器→掏卡→对准滴→收卡→换武器） ===== */
+      var sa = swipeAnim, sp = sa.t / sa.dur, ph = swipePhase(sp);
+      drawTrooperBody(ctx, player.r, player.walk || 0, false, TROOP_PAL.player, 'player', playerLook());
+      /* 武器：holster~put 阶段收起（不画），equip 阶段重新出现 */
+      var weaponBack = (ph === 'equip');
+      if (weaponBack) drawTrooperGun(ctx, player.r, player.angle, TROOP_PAL.player, 'player', 0, false, playerLook().weapon);
+      /* 卡相对玩家中心的位置（局部坐标，已 translate 到玩家） */
+      var ddx = sa.door.x + sa.door.w / 2 - player.x, ddy = sa.door.y + sa.door.h / 2 - player.y;
+      var dd = Math.hypot(ddx, ddy) || 1, ux = ddx / dd, uy = ddy / dd;
+      var handR = player.r * 0.62;                 // 手边基准距离
+      var reach = handR, cardA = 0, cardScale = 0.78;
+      if (ph === 'draw') { cardA = Math.min(1, (sp - 0.18) / 0.10); reach = handR; }
+      else if (ph === 'tap') {
+        cardA = 1;
+        var tp = Math.min(1, (sp - 0.38) / 0.18);  // 0→1 伸向门
+        reach = handR + tp * Math.max(0, dd - player.r - 14);
+      } else if (ph === 'put') { cardA = Math.max(0, 1 - (sp - 0.66) / 0.16); reach = handR; }
+      if (cardA > 0) {
+        var cardX = ux * reach, cardY = uy * reach - player.r * 0.1;
+        /* 伸手的胳膊：从身侧到卡 */
+        ctx.save();
+        ctx.strokeStyle = 'rgba(226,232,240,' + (cardA * .85).toFixed(2) + ')';
+        ctx.lineWidth = player.r * 0.20; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(ux * handR * .3, uy * handR * .3);
+        ctx.lineTo(cardX, cardY); ctx.stroke();
+        ctx.restore();
+        drawSwipeCard(ctx, cardX, cardY, sa.cardKey, cardScale, cardA);
+        /* 滴卡白光：p≈0.55 时在卡上闪一下 */
+        if (sp >= 0.52 && sp < 0.62) {
+          var tapG = 1 - Math.abs(sp - 0.55) / 0.07;
+          ctx.save(); ctx.globalAlpha = Math.max(0, tapG) * .9;
+          ctx.shadowColor = '#4ade80'; ctx.shadowBlur = 20;
+          ctx.fillStyle = '#dcfce7';
+          ctx.beginPath(); ctx.arc(cardX, cardY, player.r * 0.5, 0, 6.283); ctx.fill();
+          ctx.restore();
+        }
       }
     } else {
       /* W16.27：3/4 视角小人 */
@@ -7952,9 +8123,21 @@ function tryOpenKeyRoom(door) {
       (def ? Math.round(def.value * BUY_RATE) : '?') + ' 有售');
     return;
   }
-  /* W17.14：点数制刷卡 —— 图1 扣 1 点 / 图2 扣 2 点 / 图3 扣 3 点，扣完卡当场作废 */
-  var cardIt = CARDPACK_SLOTS[ci];
+  /* W17.54：不瞬间开门 —— 启动整套刷卡演出（收武器→掏卡→滴→收卡→换武器），
+     门在动画「滴」的那一刻由 commitKeyOpen 真正打开 */
+  if (swipeAnim) return;                        /* 正在刷卡，忽略重复触发 */
+  swipeAnim = { t: 0, dur: SWIPE_DUR, door: door, cardKey: door.card, opened: false };
+  player.angle = Math.atan2(door.y + door.h / 2 - player.y, door.x + door.w / 2 - player.x);
+  sfx('click');
+}
+/* W17.54：刷卡「滴」瞬间真正执行的开门逻辑（原来 tryOpenKeyRoom 的后半段） */
+function commitKeyOpen(door) {
+  if (!door || door.opened) return;
+  var ci = cardForDoor(door);                   /* 再取一次，防止动画期间卡包变动 */
+  if (ci < 0) return;                           /* 卡没了 → 演出照走但门不开 */
+  var def = CARD_BY_KEY[door.card];
   var cost = CARD_SWIPE_COST[(selectedMap && selectedMap.id) || 'radar'] || 1;
+  var cardIt = CARDPACK_SLOTS[ci];
   var left = cardPts(cardIt) - cost;
   walls = walls.filter(function (w) { return w !== door.wall; });
   door.opened = true;
@@ -7962,6 +8145,7 @@ function tryOpenKeyRoom(door) {
   if (k >= 0) keyRoomDoors.splice(k, 1);
   nearestKeyDoor = null;
   buildWallGrid();
+  sfx('open');
   /* W17.36：房卡开门必须同步队友 —— 之前只改本地 walls/碰撞格，队友端门墙还在，
      表现就是「2 号玩家进不去房卡房」（门口被隐形墙挡住）。本局记录 + 广播双通道 */
   if (mpInRoom()) {
@@ -10555,8 +10739,9 @@ function mpDownTick(dt) {
   }
   var src = (SPEC.on && MP.allies[SPEC.id]) ? MP.allies[SPEC.id] : player;
   var vs2 = viewScale(), vw2 = viewW / vs2, vh2 = viewH / vs2;
-  var cx1 = Math.max(0, Math.min(Math.max(0, WORLD.w - vw2), src.x - vw2 / 2));
-  var cy1 = Math.max(0, Math.min(Math.max(0, WORLD.h - vh2), src.y - vh2 / 2));
+  /* W17.54：与主循环用同一套 PAD 边界 —— 玩家进入地图外房卡房时相机照样跟随，不再跟丢 */
+  var cx1 = Math.max(-PAD_X, Math.min(WORLD.w + PAD_X - vw2, src.x - vw2 / 2));
+  var cy1 = Math.max(-PAD_Y, Math.min(WORLD.h + PAD_Y - vh2, src.y - vh2 / 2));
   cam.x += (cx1 - cam.x) * Math.min(1, dt * 8);
   cam.y += (cy1 - cam.y) * Math.min(1, dt * 8);
   shake = Math.max(0, shake - dt * 10);
@@ -12674,6 +12859,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.54', t:'2026年12月6日 15:35', items:[
+    { k:'优化', d:'房卡门不再是墙上一块橙色方块 —— 现在是真正的俯视立体门：彩色门框 + 双开门中缝 + 两个门把手 + 读卡器 + 锁标，刷卡时读卡器闪绿光、扩散绿色光圈' },
+    { k:'新增', d:'刷卡动作演出：靠近房卡门刷卡时，先收起武器 → 掏出要刷的房卡 → 对准门「滴」一下（门的瞬间才真正开门、扣点数）→ 收起卡 → 换回武器，全程不能再移动/开火' },
+    { k:'优化', d:'视野适配所有设备：不再按屏幕像素看地图（电脑屏大→看到大半张图、人物小、镜头像不动），现在所有设备看到的世界范围一致，镜头始终跟着玩家走；走进地图外的房卡房也不会跟丢' }
+  ]},
   { v:'W17.53', t:'2026年12月6日 14:00', items:[
     { k:'优化', d:'Windows 版改成标准窗口：有最小化 / 最大化 / 关闭按钮，可自由拖动、拉伸大小，和普通软件窗口一样' },
     { k:'更新', d:'游戏内「下载完整安装包」已指向带窗口按钮的新版本，重新下载安装即可' }
