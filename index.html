@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.51 2026-12-06 12:35';   // 墙体改2.5D俯视立体(顶面+立面+遮挡);容器按类型画不同造型(补给箱/医疗柜/武器箱/保险箱/BOSS盒)
+  var BUILD = 'W17.52 2026-12-06 13:30';   // 修复Windows版EXE启动报错(main.js引号冲突);游戏内下载按钮更新为修复版安装包链接
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -12541,7 +12541,7 @@ addEventListener('keydown', function(e) {
 
   /* W17.37：Windows 完整安装包 —— 整个游戏文件夹的 zip（EXE + 全部依赖 dll/pak/app.asar），
      裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行 */
-  var WIN_DL_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host/d/F2x_ziILlGUlbwv8?sharecode=DRZDPQLGJC';
+  var WIN_DL_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host/d/5wD-J4vm7Q5_-_n9?sharecode=DRZDPQLGJC';
   function downloadWinZip() {
     try {
       try { showToast('Windows 完整安装包下载中 · 约 103 MB · 下载后先解压，再进文件夹双击「三角形突围.exe」运行'); } catch (_e) {}
@@ -12674,6 +12674,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.52', t:'2026年12月6日 13:30', items:[
+    { k:'修复', d:'Windows 版 EXE 启动报错：打包壳 main.js 里 CSS 字符串引号冲突导致 JavaScript 语法错误，已修复并重新打包完整安装包' },
+    { k:'更新', d:'游戏内「下载完整安装包」按钮已指向修复版新链接，之前下载过旧版报错的重新下载安装即可' }
+  ]},
   { v:'W17.51', t:'2026年12月6日 12:35', items:[
     { k:'优化', d:'墙体改成 2.5D 俯视立体样式：有顶面高光 + 朝向镜头的立面 + 落地投影，不再是纯平面矩形，和人物视角一致' },
     { k:'优化', d:'墙会遮挡人了：站在墙后面的角色会被墙顶挡住下半身，墙体有前后层次，更像立体俯视游戏' },
