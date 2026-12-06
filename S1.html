@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.47 2026-12-05 17:25';   // 每个物资图标独一无二(补10件变卖物专属图标);7种房卡图标各不相同、一眼分清能刷哪种门
+  var BUILD = 'W17.48 2026-12-06 09:45';   // 每个物资图标独一无二(补10件变卖物专属图标);7种房卡图标各不相同、一眼分清能刷哪种门
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2846,8 +2846,8 @@ function unlockAudio() { ac(); }
    只在玩家从未动过音乐设置时播（点过歌/选过关闭就永远尊重玩家选择）；
    主菜单循环播放，进入战局自动暂停，回到大厅自动恢复。 */
 /* ===== W17.47：统一 BGM 调度器 =====
-   phase: intro=开场动画禁播 / wait-menu=主界面未点开始禁播 / countdown=点开始后5.6s倒计时 / on=可播 */
-var BGM_SCHED = { phase:'intro', timer:null };
+   phase: intro=开场未点开始禁播 / pending=点了开始等(动画结束且5.6s到) / on=可播 */
+var BGM_SCHED = { phase:'intro', timer:null, introEnded:false, elapsed:false };
 function bgmHasTrack() {
   if (window.__bgm && typeof window.__bgm.current==='function') return window.__bgm.current()!=='off';
   var t=null; try { t=localStorage.getItem('bgm.track'); }catch(e){}
@@ -2864,11 +2864,18 @@ function bgmStop() {
   if (typeof annivMusicPause==='function') annivMusicPause();
   if (window.__bgm && window.__bgm.audio) { try{ window.__bgm.audio.pause(); }catch(e){} }
 }
-function bgmCountdown(ms) {
-  if (BGM_SCHED.phase==='on') return;          // 已在播（如按过跳过），不重复计时
+/* W17.48：点开场「开始游戏」启动 5.6s 倒计时；音乐需「动画已结束」且「倒计时到」才播，避免与视频音轨混音 */
+function bgmStartCountdown(ms) {
+  if (BGM_SCHED.phase==='on') return;
   clearTimeout(BGM_SCHED.timer);
-  BGM_SCHED.phase='countdown';
-  BGM_SCHED.timer=setTimeout(function(){ BGM_SCHED.phase='on'; bgmPlay(); }, ms);
+  BGM_SCHED.phase='pending'; BGM_SCHED.elapsed=false;
+  BGM_SCHED.timer=setTimeout(function(){ BGM_SCHED.elapsed=true; bgmTryPlay(); }, ms);
+}
+/* W17.48：动画播完 + 5.6s 到 → 才播音乐（修复「动画播完没音乐」的 bug） */
+function bgmTryPlay() {
+  if (BGM_SCHED.phase!=='pending') return;
+  if (!BGM_SCHED.introEnded || !BGM_SCHED.elapsed) return;
+  BGM_SCHED.phase='on'; bgmPlay();
 }
 var ANNIV_MUSIC = { audio:null, want:false };
 function annivMusicAllowed() {
@@ -4529,12 +4536,11 @@ function refreshReloadButton() {
 document.getElementById('loot-close').addEventListener('click', closeLoot);
 document.getElementById('take-all-btn').addEventListener('click', takeAll);
 bindTap(interactBtn, function() {
-  /* W16.10：撤离读条中点按钮 → 取消撤离 */
-  if (extraction) { cancelExtraction('已取消撤离'); return; }
+  /* W17.48：撤离改为进圈自动触发，按钮不再开始/取消撤离 */
+  if (extraction) return;
   /* 联机：靠近倒地队友时，交互键变成「救援」 */
   if (mpReviveTarget && !MP.downed) { return; }   // 按住时由 mpUpdateDown 推进进度
-  if (nearestExtractionPoint) startExtraction(nearestExtractionPoint);
-  else if (nearestKeyDoor) tryOpenKeyRoom(nearestKeyDoor);
+  if (nearestKeyDoor) tryOpenKeyRoom(nearestKeyDoor);
   else startSearch(nearestContainer);
 });
 /* 交互键按住状态（救人需要按住），触屏与鼠标都支持 */
@@ -4714,10 +4720,9 @@ addEventListener('keydown', function(e) {
   else if (matchKey(e, 'sfx') && !e.repeat) { e.preventDefault(); toggleSfx(); }
   else if (matchKey(e, 'interact') && !e.repeat && !lootOpen) {
     e.preventDefault();
-    /* W16.10：撤离读条中再按 F → 取消撤离 */
-    if (extraction) { cancelExtraction('已取消撤离'); return; }
-    if (nearestExtractionPoint) startExtraction(nearestExtractionPoint);
-    else if (nearestKeyDoor) tryOpenKeyRoom(nearestKeyDoor);
+    /* W17.48：撤离改为进圈自动触发，F 不再开始/取消撤离 */
+    if (extraction) return;
+    if (nearestKeyDoor) tryOpenKeyRoom(nearestKeyDoor);
     else startSearch(nearestContainer);
   }
 });
@@ -4737,9 +4742,9 @@ var player = { x: 700, y: 560, r: 16, speed: 240, angle: 0, hp: 100, maxHp: 100,
 
 /* ============ W4：撤离点、死亡掉落与结算（W5：接入仓库/配装/存档；W6：三区域各一撤离点） ============ */
 var EXTRACTION_POINTS = [
-  { x:430,  y:1050, r:105, name:'西侧铁路涵洞',   duration:6, zone:'厂区' },
-  { x:3060, y:1020, r:105, name:'货运调度楼',     duration:7, zone:'仓库区' },
-  { x:2240, y:1420, r:110, name:'机场跑道',       duration:8, zone:'机场' }
+  { x:430,  y:1050, r:105, name:'西侧铁路涵洞',   duration:3, zone:'厂区' },
+  { x:3060, y:1020, r:105, name:'货运调度楼',     duration:3, zone:'仓库区' },
+  { x:2240, y:1420, r:110, name:'机场跑道',       duration:3, zone:'机场' }
 ];
 var nearestExtractionPoint = null, extraction = null, runEnded = false;
 var lastXpResult = null;      // W16.21：本局经验结算结果（供结算面板展示）
@@ -4755,11 +4760,12 @@ function formatRunTime(ms) {
   return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
 }
 function setExtractStatus(visible) { extractStatus.hidden = !visible; }
-function startExtraction(point) {
+function startExtraction(point, auto) {
   if (!point || player.dead || runEnded || extraction || lootOpen) return;
   cancelSearch(); closeLoot();
   extraction = { point:point, t:0, duration:point.duration };
-  keys = {}; joy = null; mouseDown = false; firing = false;
+  /* W17.48：自动撤离不锁输入，玩家能走出圈让倒计时重置；手动触发仍锁输入 */
+  if (!auto) { keys = {}; joy = null; mouseDown = false; firing = false; }
   document.getElementById('extract-name').textContent = point.name;
   document.getElementById('extract-fill').style.width = '0%';
   setExtractStatus(true);
@@ -4774,8 +4780,9 @@ function updateExtraction(dt) {
   if (!extraction) return;
   var point = extraction.point;
   if (player.dead || runEnded) { cancelExtraction(); return; }
-  if (Math.hypot(player.x - point.x, player.y - point.y) > point.r + 20) {
-    cancelExtraction('离开撤离区，撤离中断'); return;
+  /* W17.48：出圈即重置倒计时（阈值与进圈一致） */
+  if (Math.hypot(player.x - point.x, player.y - point.y) > point.r + 18) {
+    cancelExtraction('离开撤离区，倒计时重置'); return;
   }
   extraction.t += dt;
   document.getElementById('extract-fill').style.width = Math.min(100, extraction.t / extraction.duration * 100) + '%';
@@ -6573,7 +6580,7 @@ function update(dt) {
       } else if ((b.x - player.x) * (b.x - player.x) + (b.y - player.y) * (b.y - player.y) < player.r * player.r) {
         var absorbed = damagePlayer(b.dmg); dead = true; shake = Math.min(shake + 2, 6);
         if (absorbed > 0) floaters.push({ x:player.x, y:player.y - 30, txt:'护甲 -' + Math.round(absorbed), t:0.6, color:'#93c5fd' });
-        cancelExtraction('受击打断撤离');
+        /* W17.48：受击不再打断撤离 */
       }
     }
     if (dead) bullets.splice(bi, 1);
@@ -6638,6 +6645,10 @@ function update(dt) {
     var point = EXTRACTION_POINTS[ep], pd = Math.hypot(player.x - point.x, player.y - point.y);
     if (pd < point.r + 18 && pd < bestPointD) { bestPointD = pd; nearestExtractionPoint = point; }
   }
+  /* W17.48：站进绿圈自动开始撤离倒计时（无需按 F/按钮），出圈由 updateExtraction 重置 */
+  if (nearestExtractionPoint && !extraction && !runEnded && !player.dead && !lootOpen && !search) {
+    startExtraction(nearestExtractionPoint, true);
+  }
   nearestContainer = null;
   var nearD = 88;
   for (var ci = 0; ci < containers.length; ci++) {
@@ -6655,11 +6666,12 @@ function update(dt) {
   updateSearch(dt); updateExtraction(dt);
   shield = Math.min(shield, armorValue() * ARMOR_PER_POINT);
   /* W16.10：撤离读条时交互键变为「取消撤离」按钮（手机端可点取消），不再隐藏 */
-  interactBtn.hidden = lootOpen || stashOpen || !!search || runEnded || player.dead ||
-    (!nearestExtractionPoint && !nearestContainer && !nearestKeyDoor && !extraction);  refreshHealButton(); refreshReloadButton();
+  /* W17.48：撤离中隐藏交互键，进度由顶部 extract-status 显示 */
+  interactBtn.hidden = lootOpen || stashOpen || !!search || runEnded || player.dead || !!extraction ||
+    (!nearestExtractionPoint && !nearestContainer && !nearestKeyDoor);  refreshHealButton(); refreshReloadButton();
   healBtn.hidden = lootOpen || stashOpen || mapOpen() || runEnded || player.dead || inMenu();
-  if (extraction) { interactBtn.textContent = '取消撤离 F'; interactBtn.disabled = false; }
-  else if (nearestExtractionPoint) interactBtn.textContent = '撤离 ' + nearestExtractionPoint.name + ' F';
+  if (extraction) { /* 撤离中按钮已隐藏 */ }
+  else if (nearestExtractionPoint) interactBtn.textContent = '撤离区 · 站入自动撤离';
   else if (nearestKeyDoor) {
     var kdHas = cardForDoor(nearestKeyDoor) >= 0;
     interactBtn.textContent = kdHas
@@ -6843,7 +6855,7 @@ function render() {
     ctx.restore();
     ctx.textAlign = 'center'; ctx.font = 'bold 13px ui-monospace, "Noto Sans Mono CJK SC", monospace';
     ctx.fillStyle = active ? '#bbf7d0' : '#86efac';
-    ctx.fillText(zone.name + ' · ' + zone.duration + 's', zone.x, zone.y - zone.r - 14);
+    ctx.fillText(zone.name + ' · 站入自动撤离 ' + zone.duration + 's', zone.x, zone.y - zone.r - 14);
   }
 
   /* 可搜刮容器 */
@@ -7586,21 +7598,22 @@ var MAP_ZONE_SETS = {
     { id:'airport', name:'通讯机房', x:1500, y:1000, w:1660, h:960,  tint:'rgba(70,90,110,.10)' }
   ]
 };
+/* W17.48：撤离倒计时统一 3 秒（进圈自动撤离） */
 var MAP_EXTRACT_SETS = {
   industrial: [
-    { x:430,  y:1050, r:105, name:'西侧铁路涵洞', duration:6, zone:'厂区' },
-    { x:3060, y:1020, r:105, name:'货运调度楼',   duration:7, zone:'仓库区' },
-    { x:2240, y:1420, r:110, name:'机场跑道',     duration:8, zone:'机场' }
+    { x:430,  y:1050, r:105, name:'西侧铁路涵洞', duration:3, zone:'厂区' },
+    { x:3060, y:1020, r:105, name:'货运调度楼',   duration:3, zone:'仓库区' },
+    { x:2240, y:1420, r:110, name:'机场跑道',     duration:3, zone:'机场' }
   ],
   port: [
-    { x:430,  y:1050, r:105, name:'三号泊位栈桥', duration:6, zone:'码头作业区' },
-    { x:3060, y:1020, r:105, name:'港区调度楼',   duration:7, zone:'集装箱堆场' },
-    { x:2240, y:1420, r:110, name:'集装箱码头',   duration:8, zone:'仓储中心' }
+    { x:430,  y:1050, r:105, name:'三号泊位栈桥', duration:3, zone:'码头作业区' },
+    { x:3060, y:1020, r:105, name:'港区调度楼',   duration:3, zone:'集装箱堆场' },
+    { x:2240, y:1420, r:110, name:'集装箱码头',   duration:3, zone:'仓储中心' }
   ],
   radar: [
-    { x:430,  y:1050, r:105, name:'山脊索道',     duration:6, zone:'山脚营地' },
-    { x:3060, y:1020, r:105, name:'雷达站机堡',   duration:7, zone:'雷达阵地' },
-    { x:2240, y:1420, r:110, name:'北谷公路',     duration:8, zone:'通讯机房' }
+    { x:430,  y:1050, r:105, name:'山脊索道',     duration:3, zone:'山脚营地' },
+    { x:3060, y:1020, r:105, name:'雷达站机堡',   duration:3, zone:'雷达阵地' },
+    { x:2240, y:1420, r:110, name:'北谷公路',     duration:3, zone:'通讯机房' }
   ]
 };
 var MAP_CONTAINER_SETS = {
@@ -7998,8 +8011,9 @@ function deployToMap(map, firstRun) {
   showToast('已降落：' + map.name + '（' + map.risk + ' · ' + map.lootLabel + '）');
 }
 
-document.getElementById('map-deploy').addEventListener('click', function() { bgmCountdown(5600); deployToMap(selectedMap); });
-document.getElementById('quick-start').addEventListener('click', function() { bgmCountdown(5600); deployToMap(selectedMap); });
+/* W17.48：5.6s 倒计时已绑在开场「开始游戏」按钮，主界面不再重复计时 */
+document.getElementById('map-deploy').addEventListener('click', function() { deployToMap(selectedMap); });
+document.getElementById('quick-start').addEventListener('click', function() { deployToMap(selectedMap); });
 /* 首次进入操作检测：有触摸且无鼠标 → 选山地雷达站（低风险）；桌面设备保持默认 */
 function detectPlatform() {
   if (playerPlatform()) return playerPlatform();
@@ -10400,7 +10414,7 @@ function mpTakeRemoteDamage(v) {
   damagePlayer(v);
   shake = Math.min(shake + 3, 7);
   floaters.push({ x: player.x, y: player.y - 30, txt: '-' + v, t: 0.6, color: '#f87171' });
-  cancelExtraction('受击打断撤离');
+  /* W17.48：受击不再打断撤离 */
   if (player.hp <= 0) mpHandleDown();
 }
 /* 房主端：记录一发打中队友的伤害 */
@@ -11565,8 +11579,14 @@ function endIntro(skipped) {
   if (introDone) return;
   introDone = true;
   bgmStop();                                              // 先停掉开场期间可能残留的所有音乐
-  if (skipped === true) { BGM_SCHED.phase='on'; bgmPlay(); }  // 按了跳过→立即播（若有音乐）
-  else BGM_SCHED.phase='wait-menu';                       // 自然播完→等玩家点开始游戏再计时
+  BGM_SCHED.introEnded = true;
+  if (skipped === true) {
+    /* 按了跳过 → 立即播音乐（若有），不受 5.6s 限制 */
+    clearTimeout(BGM_SCHED.timer); BGM_SCHED.phase='on'; bgmPlay();
+  } else {
+    /* 动画自然播完 → 5.6s 已到就播，没到就等倒计时到（修复播完没音乐） */
+    bgmTryPlay();
+  }
   try { introVid.pause(); } catch (e) {}
   document.documentElement.classList.remove('intro-landscape');
   introOv.classList.add('hide');
@@ -11580,7 +11600,8 @@ function startIntro(withGesture) {
   if (introDone || introStarted) return;
   introStarted = true;
   if (withGesture) ac();                        // 手势内创建/恢复 AudioContext（游戏音效同样生效）
-  /* W17.47：开场期间一律不播背景音乐，结束后按跳过/点开始规则决定 */
+  /* W17.48：点开场「开始游戏」→ 启动 5.6s 倒计时；动画期间不播音乐，避免与视频音轨混音 */
+  if (withGesture) bgmStartCountdown(5600);
   forceIntroLandscape();
   introOv.classList.add('playing');             // 隐藏启动层，显示跳过按钮
   introVid.muted = false;                       // 自动尝试和点击都要有声（被拦时在 catch 里退回静音）
@@ -11593,8 +11614,7 @@ function startIntro(withGesture) {
     introOv.classList.remove('playing');
   });
 }
-/* 页面加载即尝试自动有声播放（桌面浏览器多数放行；手机被拦则静音播） */
-setTimeout(function() { if (!introStarted) startIntro(false); }, 600);
+/* W17.48：不再自动播放——打开停在开场界面，必须玩家点「开始游戏」才播放启动动画 */
 /* 启动按钮 / 键盘：真实手势，保证有声 */
 document.getElementById('intro-start').addEventListener('click', function(e) {
   e.stopPropagation(); startIntro(true);
@@ -11608,7 +11628,7 @@ introVid.addEventListener('error', function(){ endIntro(false); });   // 视频�
 addEventListener('keydown', function(e) {
   if (introDone) return;
   if (!introStarted && (e.key === 'Enter' || e.key === ' ')) { startIntro(true); return; }
-  if (introStarted && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) endIntro();
+  if (introStarted && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape')) endIntro(true);
 });
 
 </script>
@@ -12550,6 +12570,12 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.48', t:'2026年12月6日 09:45', items:[
+    { k:'优化', d:'撤离改为进圈自动触发：站进绿色撤离圈就开始 3 秒倒计时（三张图所有撤离点统一 3 秒），不用再按 F 或点撤离按钮；走出圈倒计时立即重置、不会撤离' },
+    { k:'优化', d:'撤离不再被受击打断：撤离倒计时过程中受到攻击也能继续撤离，不会再被打断' },
+    { k:'修复', d:'开场界面改为手动点击：打开游戏先停在「三角形突围 · 开始游戏」界面，必须点「开始游戏」才播放启动动画，不再自动播放' },
+    { k:'修复', d:'音乐调度修正：5.6 秒倒计时绑在开场「开始游戏」按钮上（不再绑主界面）；修复「点开始游戏、动画播完却没音乐」的 bug——动画播完且倒计时到就播音乐，跳过则立即播' }
+  ]},
   { v:'W17.47', t:'2026年12月5日 17:25', items:[
     { k:'修复', d:'开场动画音乐混音：背景音乐现在严格分阶段播放——开场动画期间一律不播；按「跳过」则立即播放；没跳过则进主界面后等玩家点「开始游戏」计时 5.6 秒再播，不再和开场视频音轨混在一起' },
     { k:'修复', d:'关闭自动进游戏：首次注册/选完平台后不再自动进图，必须玩家手动点「开始游戏」才进入战局' },
