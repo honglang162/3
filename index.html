@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.49 2026-12-06 10:40';   // 修复撤离被定住出不了圈;撤离点禁用开火/换弹/治疗/滑铲等一切战斗操作
+  var BUILD = 'W17.50 2026-12-06 10:55';   // 撤离区恢复开火/换弹/治疗/滑铲——站圈里能正常打子弹战斗;同时保留走出圈重置
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -4490,7 +4490,7 @@ function bindTap(el, fn) {
 }
 /* W6.2：手游治疗按钮 —— 与 H 键完全等价 */
 bindTap(healBtn, function() {
-  if (inMenu() || runEnded || player.dead || extraction) return;
+  if (inMenu() || runEnded || player.dead) return;
   if (lootOpen || stashOpen || mapOpen()) { showToast('战斗中才能使用医疗品'); return; }
   useMedkit();
   refreshHealButton();
@@ -4502,13 +4502,13 @@ function refreshHealButton() {
   else n = stash.filter(function(x) { return x && x.equip === 'med'; }).length;
   healNum.textContent = it ? n : 0;
   healBtn.classList.toggle('empty', !it);
-  healBtn.disabled = !it || !!extraction;
-  healBtn.title = extraction ? '撤离中无法使用医疗品' : (it ? ('使用 ' + it.name + '（回复 ' + (it.heal || 35) + ' 生命）') : '没有携带医疗品，去仓库补货');
+  healBtn.disabled = !it;
+  healBtn.title = it ? ('使用 ' + it.name + '（回复 ' + (it.heal || 35) + ' 生命）') : '没有携带医疗品，去仓库补货';
   healBtn.setAttribute('aria-label', (it ? '使用 ' + it.name + ' 治疗' : '无医疗品') + '，快捷键 H');
 }
 /* W16.79：手机端换弹按钮 —— 和 R 键完全等价，弹匣不满时按钮会亮起来提醒补弹 */
 bindTap(reloadBtn, function() {
-  if (inMenu() || runEnded || player.dead || extraction) return;
+  if (inMenu() || runEnded || player.dead) return;
   if (lootOpen || stashOpen || mapOpen()) return;
   startReload();
   refreshReloadButton();
@@ -4516,7 +4516,7 @@ bindTap(reloadBtn, function() {
 var reloadCache = null;
 function refreshReloadButton() {
   if (!reloadBtn) return;
-  var busy = lootOpen || stashOpen || mapOpen() || inMenu() || runEnded || player.dead || extraction;
+  var busy = lootOpen || stashOpen || mapOpen() || inMenu() || runEnded || player.dead;
   var show = !busy && !!equip.weapon;          // 拿军刀时没有弹匣，按钮不出现
   var cooling = reloadT > 0, need = mag < MAG_SIZE;
   var state = (show ? 1 : 0) + (cooling ? 2 : 0) + (need ? 4 : 0);
@@ -4732,7 +4732,7 @@ addEventListener('keydown', function(e) {
   if (key === 'escape') { if (stashOpen) closeStash(); return; }
   if (!matchKey(e, 'med')) return;
   if (e.repeat) return;
-  if (inMenu() || runEnded || player.dead || extraction) return;   // 医疗只能在局内用；撤离中禁用
+  if (inMenu() || runEnded || player.dead) return;   // 医疗只能在局内用
   e.preventDefault();
   useMedkit();
 });
@@ -5372,8 +5372,9 @@ var slideTrail = [];        // 滑铲留下的真实轨迹点 {x,y,life,age}
 var slideBtnEl = null, slideCdEl = null;
 
 function canSlide() {
+  /* W17.50：撤离区放开滑铲 —— 站圈里也能正常滑铲战斗 */
   return !player.dead && slideT <= 0 && slideCd <= 0 &&
-         !lootOpen && !search && !extraction && !stashOpen;
+         !lootOpen && !search && !stashOpen;
 }
 /* 读取当前行走方向（键盘 WASD/方向键 + 手游摇杆），没有行走输入返回 null */
 function walkDir() {
@@ -5461,7 +5462,7 @@ function syncSlideBtn() {
   /* 每 6 帧刷一次就够，避免每帧碰 DOM 引起掉帧 */
   slideBtnTick++;
   if (slideBtnTick % 6 !== 0) return;
-  var live = !player.dead && !runEnded && !lootOpen && !search && !extraction && !stashOpen;
+  var live = !player.dead && !runEnded && !lootOpen && !search && !stashOpen;
   /* 触屏设备：按钮常显（手指在摇杆上时也能直接点）；键鼠：只在行走时浮现 */
   var show = live && (isTouch || isWalking());
   slideBtnEl.classList.toggle('on', show);
@@ -5476,7 +5477,7 @@ addEventListener('keydown', function(e) {
   if (matchKey(e, 'slide') && !e.repeat) startSlide();
 });
 addEventListener('keydown', function(e) { if (matchKey(e, 'reload')) startReload(); });
-function startReload() { if (reloadT <= 0 && mag < MAG_SIZE && !player.dead && !extraction) { reloadT = RELOAD_TIME; sfx('reload'); } }
+function startReload() { if (reloadT <= 0 && mag < MAG_SIZE && !player.dead) { reloadT = RELOAD_TIME; sfx('reload'); } }
 /* W5：护甲优先承伤，护甲值不掉（简化处理，避免额外资源循环） */
 function damagePlayer(amount) {
   var absorb = Math.min(shield, amount);
@@ -6492,7 +6493,8 @@ function update(dt) {
   if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) mag = MAG_SIZE; }
   if (melee.cd > 0) melee.cd -= dt;                     // W16.53：军刀冷却
   if (melee.swing > 0) melee.swing -= dt;               // W16.53：挥砍动画
-  if (!lootOpen && !search && !extraction && !stashOpen && !MP.downed && (mouseDown || firing) && fireCd <= 0 && reloadT <= 0) shoot();
+  /* W17.50：撤离区允许开火 —— 站进圈也能正常打出子弹、攻击敌人 */
+  if (!lootOpen && !search && !stashOpen && !MP.downed && (mouseDown || firing) && fireCd <= 0 && reloadT <= 0) shoot();
 
   /* 脱战回血（手游标配）；护甲同步 */
   var armorNow = armorValue() * ARMOR_PER_POINT;
@@ -6671,7 +6673,7 @@ function update(dt) {
   /* W17.48：撤离中隐藏交互键，进度由顶部 extract-status 显示 */
   interactBtn.hidden = lootOpen || stashOpen || !!search || runEnded || player.dead || !!extraction ||
     (!nearestExtractionPoint && !nearestContainer && !nearestKeyDoor);  refreshHealButton(); refreshReloadButton();
-  healBtn.hidden = lootOpen || stashOpen || mapOpen() || runEnded || player.dead || inMenu() || !!extraction;
+  healBtn.hidden = lootOpen || stashOpen || mapOpen() || runEnded || player.dead || inMenu();
   if (extraction) { /* 撤离中按钮已隐藏 */ }
   else if (nearestExtractionPoint) interactBtn.textContent = '撤离区 · 站入自动撤离';
   else if (nearestKeyDoor) {
@@ -12572,9 +12574,12 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.50', t:'2026年12月6日 10:55', items:[
+    { k:'修复', d:'撤离区恢复战斗能力：站在撤离圈/撤离车里可以正常开火、打出子弹、换弹、治疗、滑铲，和平时战斗完全一样，不再被锁住武器' },
+    { k:'保留', d:'进圈自动 3 秒撤离倒计时、走出圈立即重置、受击不打断均照常生效，能自由进出撤离圈' }
+  ]},
   { v:'W17.49', t:'2026年12月6日 10:40', items:[
-    { k:'修复', d:'撤离被「定住」：旧版一进圈就把移动锁死，导致走出不圈、出圈重置形同虚设。现在撤离期间可以自由移动，走出圈倒计时立即重置、放弃撤离' },
-    { k:'修复', d:'撤离点无法再用武器：撤离倒计时期间禁止开火、换弹、治疗、滑铲等全部战斗操作，相关按钮同步隐藏/禁用，站圈里只能专心撤离或走出去取消' }
+    { k:'修复', d:'撤离被「定住」：旧版一进圈就把移动锁死，导致走出不圈、出圈重置形同虚设。现在撤离期间可以自由移动，走出圈倒计时立即重置、放弃撤离' }
   ]},
   { v:'W17.48', t:'2026年12月6日 09:45', items:[
     { k:'优化', d:'撤离改为进圈自动触发：站进绿色撤离圈就开始 3 秒倒计时（三张图所有撤离点统一 3 秒），不用再按 F 或点撤离按钮；走出圈倒计时立即重置、不会撤离' },
