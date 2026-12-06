@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.54 2026-12-06 15:35';   // 门做成真正2.5D门(门框/双开缝/把手/读卡器/绿光)+刷卡全套演出(收武器/掏卡/对准滴/收卡/换武器);视野按逻辑宽度统一全设备+相机跟随含房卡房
+  var BUILD = 'W17.55 2026-12-06 16:05';   // 修复竖屏/窄屏人物被缩小看不见(缩放倍率加下限1);修复房卡门被墙遮挡层盖住
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -6865,7 +6865,10 @@ var BASE_VW = 844;
 function viewScale() {
   var v = (typeof SET.view === 'number' && isFinite(SET.view)) ? SET.view : 100;
   v = Math.max(60, Math.min(160, v));
-  var fit = (viewW > 0 && viewH > 0) ? (viewW / BASE_VW) : 1;
+  /* W17.55：fit 加下限 1 —— 竖屏/窄屏时 viewW 是短边，若按 viewW/BASE_VW 会算出 <1 的倍率，
+     把世界缩小、人物变得极小（憋屈）、视野反而撑到整张地图。下限 1 保证窄屏不再缩小世界，
+     人物恢复原大小；宽屏(电脑)仍按 viewW/BASE_VW 放大聚焦，实现"所有设备视野/相机一致"。 */
+  var fit = (viewW > 0 && viewH > 0) ? Math.max(1, viewW / BASE_VW) : 1;
   return fit * (100 / v);
 }
 /* 世界坐标 → 屏幕（canvas）像素，和 render 里的变换必须完全一致 */
@@ -7376,7 +7379,15 @@ function render() {
 
   /* W17.51：墙遮挡层 —— 角色画完后，用墙顶面盖住站在墙后(北侧)的角色下半身。
      墙前(南侧)角色离墙≥碰撞半径，身体位于顶面下缘之下，不会被误盖。 */
-  for (var ow = 0; ow < walls.length; ow++) drawWallBlock(ctx, walls[ow], 1);
+  /* W17.55：房卡门所在的墙段不参与遮挡层重绘 —— 门画在底层，若遮挡层把它前面的墙顶再画一遍，
+     站在门后的角色/门本身会被盖住。门段墙在底层已画过，这里跳过，保证门始终可见。 */
+  for (var ow = 0; ow < walls.length; ow++) {
+    var isDoorWall = false;
+    for (var kdw = 0; kdw < keyRoomDoors.length; kdw++) {
+      if (keyRoomDoors[kdw].wall === walls[ow]) { isDoorWall = true; break; }
+    }
+    if (!isDoorWall) drawWallBlock(ctx, walls[ow], 1);
+  }
 
   ctx.font = '14px ui-monospace, monospace'; ctx.textAlign = 'center';
   for (var f = 0; f < floaters.length; f++) {
@@ -12859,6 +12870,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.55', t:'2026年12月6日 16:05', items:[
+    { k:'修复', d:'竖屏/窄屏（手机竖着玩、手机切电脑网页）人物变得极小、几乎看不见、画面像放出整张地图 —— 原因是视野倍率按屏幕宽度算，窄屏时算出不到 1 把人物缩小了。现在加了下限，窄屏不再缩小人物，恢复原来熟悉的大小' },
+    { k:'修复', d:'房卡门被墙挡住看不清 —— 墙的遮挡层会把门那一段墙顶重画一遍盖住门，现在门所在墙段不参与遮挡层，门始终清晰可见' }
+  ]},
   { v:'W17.54', t:'2026年12月6日 15:35', items:[
     { k:'优化', d:'房卡门不再是墙上一块橙色方块 —— 现在是真正的俯视立体门：彩色门框 + 双开门中缝 + 两个门把手 + 读卡器 + 锁标，刷卡时读卡器闪绿光、扩散绿色光圈' },
     { k:'新增', d:'刷卡动作演出：靠近房卡门刷卡时，先收起武器 → 掏出要刷的房卡 → 对准门「滴」一下（门的瞬间才真正开门、扣点数）→ 收起卡 → 换回武器，全程不能再移动/开火' },
