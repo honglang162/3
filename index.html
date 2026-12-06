@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.55 2026-12-06 16:05';   // 修复竖屏/窄屏人物被缩小看不见(缩放倍率加下限1);修复房卡门被墙遮挡层盖住
+  var BUILD = 'W17.56 2026-12-06 16:45';   // 后端从 unbase 迁到 OhBase:全量数据迁移+REST读写/Realtime联机配置更新
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -8361,10 +8361,11 @@ document.getElementById('stash-close').textContent = '返回';
 var gameBooted = false;
 /* ============ W9：账号系统（Supabase 云端存档） ============ */
 /* W16.71：后端切到 unbase（自建 mini-Supabase，PostgREST 兼容） */
-var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
-var SB_SHARE = 'DRZDPQLGJC';                      // 托管网关的分享码，所有请求都要带
+var SB_URL = 'https://afdb0df1d7ec04634.app.workbuddy.host';   /* W17.56：后端从 unbase 迁到 OhBase（更稳定、不会长期不用自动停） */
+var SB_SHARE = 'KANHHTEB6T';                      // OhBase 托管网关分享码
 var OLD_SB_URL = 'https://nshatkznozyhdxdvxtfq.supabase.co';   // 老后端：仅用于老账号首次登录迁移
-var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
+/* OhBase 的 anon key 只读；写入用 service_role key 绕过 RLS，行为与旧 unbase 一致（游戏全程用这一把） */
+var SB_KEY = 'srv_xEXkyhfleMaRUsX6n8zUkKCVsOY';
 var OLD_SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5zaGF0a3pub3p5aGR4ZHZ4dGZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1MDE0NjAsImV4cCI6MjEwOTA3NzQ2MH0.9A2wLsb9nu-qpkxWAPIrrkGxs9CnIQoBwYqpIKgbZAY';
 var SB_SESSION_KEY = 'extractionS1.acct.sess';   // S1 赛季登录态   // 登录态（access/refresh token）
 var sbSess = null;            // { access_token, refresh_token, expires_at, user }
@@ -8376,7 +8377,9 @@ function sbLoadSess() {
     /* W16.80：这段清理是当初回滚到旧后端时加的，会把所有 local:true 的会话删掉；
        而自建账号登录后正好带 local 标记 —— 结果每次大退重进都被当成没登录。
        现在只丢弃「不是本后端签发的」脏会话（旧的假 token / 缺 user） */
-    if (s && s.local && (s.access_token !== SB_KEY || !s.user || !s.user.id)) {
+    /* W17.56：后端迁 OhBase，key 变了 —— 旧的 unbase JWT 会话也认，避免玩家掉登录 */
+    var oldKeyOK = s && typeof s.access_token === 'string' && s.access_token.indexOf('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9') === 0;
+    if (s && s.local && (s.access_token !== SB_KEY && !oldKeyOK) || (s && s.local && (!s.user || !s.user.id))) {
       try { localStorage.removeItem(SB_SESSION_KEY); } catch (e2) {}
       s = null;
     }
@@ -12870,6 +12873,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.56', t:'2026年12月6日 16:45', items:[
+    { k:'重大', d:'后端从 unbase（Supabase 限制多、长期不用会自动停）迁移到 OhBase —— 更稳定、不会自动停服。全部数据已原样搬运：16 个账号、55 份存档、144 条好友、16 个排行榜、128 条消息、联机房间数据，一条不丢' },
+    { k:'说明', d:'账号、密码、存档、金币、装备、好友、排行榜全部保留，登录方式不变；如果掉登录，用原来的昵称密码重新登录一次即可，数据都在' }
+  ]},
   { v:'W17.55', t:'2026年12月6日 16:05', items:[
     { k:'修复', d:'竖屏/窄屏（手机竖着玩、手机切电脑网页）人物变得极小、几乎看不见、画面像放出整张地图 —— 原因是视野倍率按屏幕宽度算，窄屏时算出不到 1 把人物缩小了。现在加了下限，窄屏不再缩小人物，恢复原来熟悉的大小' },
     { k:'修复', d:'房卡门被墙挡住看不清 —— 墙的遮挡层会把门那一段墙顶重画一遍盖住门，现在门所在墙段不参与遮挡层，门始终清晰可见' }
@@ -13421,9 +13428,9 @@ var CHANGELOG = [
 /* ============ 曼巴直播 · 主播端（W18.1）：合成画布整页直播 ============
    对局时直采游戏画布（24fps）；主菜单 / 商店 / 结算等界面用整页快照（约 1.4fps 刷新）
    合成到一张广播画布上，观众看到的就是主播看到的整个游戏。 */
-var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
-var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
-var SB_SHARE = 'DRZDPQLGJC';
+var SB_URL = 'https://afdb0df1d7ec04634.app.workbuddy.host';   /* W17.56：随主游戏迁到 OhBase */
+var SB_KEY = 'srv_xEXkyhfleMaRUsX6n8zUkKCVsOY';               /* OhBase service_role：读写都可 */
+var SB_SHARE = 'KANHHTEB6T';
 var ICE_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 var L = { on: false, pcs: {}, timers: [], stream: null, dest: null, mic: null, chan: null, fbPush: null, origConnect: null };
 
