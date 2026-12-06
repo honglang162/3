@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.56 2026-12-06 16:45';   // 后端从 unbase 迁到 OhBase:全量数据迁移+REST读写/Realtime联机配置更新
+  var BUILD = 'W17.57 2026-12-06 17:15';   // 修复 OhBase 迁移后表缺唯一约束导致所有账号同步失败（on_conflict 降级为 PATCH+INSERT）
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -8426,6 +8426,28 @@ function sbFixRows(d) {
 }
 function sbApi(path, opts, rawBase) {
   opts = opts || {};
+  /* W17.57：OhBase 迁移后各表缺唯一约束，PostgREST 的 on_conflict 全部报 42P10
+     （表现为「同步失败」——存档/排行榜/昵称/联机写入全挂）。统一降级为：
+     先按冲突列 PATCH 更新，影响 0 行再用普通 INSERT 插入，不依赖唯一约束。 */
+  if (!rawBase && !opts.oldKey && (opts.method || 'GET').toUpperCase() === 'POST' && opts.body) {
+    var um = path.match(/^\/rest\/v1\/([^?]+)\?on_conflict=([^&]+)(?:&|$)/);
+    if (um) {
+      var utbl = um[1], ucol = um[2], uval = null;
+      try { uval = JSON.parse(opts.body)[ucol]; } catch (ue) {}
+      if (uval !== null && uval !== undefined) {
+        var uh = {}; for (var uk in (opts.headers || {})) uh[uk] = opts.headers[uk];
+        uh['Prefer'] = 'return=representation';
+        return sbApi('/rest/v1/' + utbl + '?' + ucol + '=eq.' + encodeURIComponent(String(uval)),
+          { method: 'PATCH', headers: uh, body: opts.body, timeout: opts.timeout }, rawBase).then(function(rows) {
+          if (rows && rows.length) return rows;
+          var ih = {}; for (var ik in (opts.headers || {})) ih[ik] = opts.headers[ik];
+          ih['Prefer'] = 'return=minimal';
+          return sbApi('/rest/v1/' + utbl,
+            { method: 'POST', headers: ih, body: opts.body, timeout: opts.timeout }, rawBase);
+        });
+      }
+    }
+  }
   var h = { 'apikey': opts.oldKey ? OLD_SB_KEY : SB_KEY, 'Content-Type': 'application/json' };
   for (var k in (opts.headers || {})) h[k] = opts.headers[k];
   if (!opts.keepAuth) h['Authorization'] = 'Bearer ' + (opts.oldKey ? OLD_SB_KEY : SB_KEY);   // unbase 不启用 RLS，统一用 anon key
@@ -12873,6 +12895,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.57', t:'2026年12月6日 17:15', items:[
+    { k:'重大修复', d:'修复所有账号登录都「同步失败」的问题 —— 迁移到 OhBase 后新库的表少了「唯一约束」，游戏存档写入全部报错，所以谁登都存不上。数据一条没丢（账号/存档/金币/装备/排行榜全在），现在写入方式改成不依赖那个约束，存档、排行榜、昵称、联机全部恢复正常同步' },
+    { k:'说明', d:'之前没能同步进去的进度不用重打：现在重新登录一次、正常玩一会儿就会自动把本机存档同步到云端' }
+  ]},
   { v:'W17.56', t:'2026年12月6日 16:45', items:[
     { k:'重大', d:'后端从 unbase（Supabase 限制多、长期不用会自动停）迁移到 OhBase —— 更稳定、不会自动停服。全部数据已原样搬运：16 个账号、55 份存档、144 条好友、16 个排行榜、128 条消息、联机房间数据，一条不丢' },
     { k:'说明', d:'账号、密码、存档、金币、装备、好友、排行榜全部保留，登录方式不变；如果掉登录，用原来的昵称密码重新登录一次即可，数据都在' }
@@ -13436,6 +13462,24 @@ var L = { on: false, pcs: {}, timers: [], stream: null, dest: null, mic: null, c
 
 function lapi(path, opt) {
   opt = opt || {};
+  /* W17.57：同 sbApi —— OhBase 缺唯一约束，on_conflict 报 42P10。
+     降级为「先 PATCH 更新，0 行再 INSERT」。 */
+  if ((opt.method || 'GET').toUpperCase() === 'POST' && opt.body) {
+    var um = path.match(/^\/([^?]+)\?on_conflict=([^&]+)(?:&|$)/);
+    if (um) {
+      var utbl = um[1], ucol = um[2], uval = null;
+      try { uval = JSON.parse(opt.body)[ucol]; } catch (ue) {}
+      if (uval !== null && uval !== undefined) {
+        var uh = Object.assign({}, opt.headers || {}); uh['Prefer'] = 'return=representation';
+        return lapi('/' + utbl + '?' + ucol + '=eq.' + encodeURIComponent(String(uval)), { method: 'PATCH', headers: uh, body: opt.body })
+          .then(function(rows) {
+            if (rows && rows.length) return rows;
+            var ih = Object.assign({}, opt.headers || {}); ih['Prefer'] = 'return=minimal';
+            return lapi('/' + utbl, { method: 'POST', headers: ih, body: opt.body });
+          });
+      }
+    }
+  }
   var q = (path.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + SB_SHARE;
   return fetch(SB_URL + '/rest/v1' + path + q, {
     method: opt.method || 'GET',
