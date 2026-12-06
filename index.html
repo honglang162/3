@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.50 2026-12-06 10:55';   // 撤离区恢复开火/换弹/治疗/滑铲——站圈里能正常打子弹战斗;同时保留走出圈重置
+  var BUILD = 'W17.51 2026-12-06 12:35';   // 墙体改2.5D俯视立体(顶面+立面+遮挡);容器按类型画不同造型(补给箱/医疗柜/武器箱/保险箱/BOSS盒)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -6747,6 +6747,128 @@ function screenToWorld(sx, sy) {
   return { x: (sx - viewW / 2) / s + viewW / 2 + cam.x,
            y: (sy - viewH / 2) / s + viewH / 2 + cam.y };
 }
+/* ===== W17.51：2.5D 俯视立体墙 + 遮挡 =====
+   斜前方俯视视角下，墙应像真人一样有"正面"。墙相对占地矩形向上"长高" WALL_3D_H：
+     顶面 [y-H, y+h-H]（亮灰蓝）+ 南立面 [y+h-H, y+h]（暗），形成俯视厚度感。
+   pass=0 底层：投影 + 立面 + 顶面；pass=1 遮挡层：在角色之后只重画"顶面"，
+   盖住站在墙后（北侧）角色的下半身；墙前（南侧）角色因碰撞离墙≥r，身体在顶面下缘之下不被盖。 */
+var WALL_3D_H = 16;
+function drawWallBlock(ctx, wl, pass) {
+  var x = wl.x, y = wl.y, w = wl.w, h = wl.h;
+  if (w <= 0 || h <= 0) return;
+  var H = WALL_3D_H, topY = y - H, faceTop = y + h - H;
+  ctx.save();
+  if (pass === 0) {
+    /* 墙脚投影（底层画一次，向右下偏移） */
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 13;
+    ctx.shadowOffsetX = 5; ctx.shadowOffsetY = 9;
+    ctx.fillStyle = '#1c2534'; ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    /* 南立面：朝向观察者的竖直墙面（下暗上略亮） */
+    var fg = ctx.createLinearGradient(0, faceTop, 0, y + h);
+    fg.addColorStop(0, '#46566b'); fg.addColorStop(1, '#232d3b');
+    ctx.fillStyle = fg; ctx.fillRect(x, faceTop, w, H);
+  }
+  /* 顶面：俯视看到的墙顶（亮灰蓝渐变）—— 底层和遮挡层都画 */
+  var tg = ctx.createLinearGradient(0, topY, 0, faceTop);
+  tg.addColorStop(0, '#6b7d94'); tg.addColorStop(1, '#48586e');
+  ctx.fillStyle = tg; ctx.fillRect(x, topY, w, h);
+  /* 顶面前缘高光 */
+  ctx.fillStyle = 'rgba(226,232,240,.30)'; ctx.fillRect(x, topY, w, 1.5);
+  if (pass === 0) {
+    /* 顶面/立面分界线 + 轮廓描边（只底层画，遮挡层不重复以免压暗角色） */
+    ctx.fillStyle = 'rgba(226,232,240,.13)'; ctx.fillRect(x, faceTop, w, 1);
+    ctx.strokeStyle = 'rgba(203,213,225,.28)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + .5, topY + .5, w - 1, h - 1);
+    ctx.beginPath(); ctx.moveTo(x, faceTop); ctx.lineTo(x + w, faceTop); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ===== W17.51：容器按类型画不同 2.5D 造型 —— 补给箱/医疗柜/武器箱/保险箱/BOSS盒 ===== */
+function drawContainerArt(ctx, box, near) {
+  var hw = box.w / 2, hh = box.h / 2, d = 8;
+  var type = box.bossBox ? 'boss' : box.type;
+  var opened = box.opened;
+  var pal = {
+    supply:  { top:'#5c8f68', front:'#345c43', side:'#274734', edge:'#9fe0b0' },
+    medical: { top:'#e6edf5', front:'#9aa9bd', side:'#64748b', edge:'#ffffff' },
+    weapon:  { top:'#808a4c', front:'#545c30', side:'#3d4323', edge:'#d9e08a' },
+    safe:    { top:'#6d6191', front:'#463d63', side:'#332b49', edge:'#c4b5fd' },
+    boss:    { top:'#fbbf24', front:'#a16207', side:'#78350f', edge:'#fde68a' }
+  }[type] || { top:'#5c8f68', front:'#345c43', side:'#274734', edge:'#9fe0b0' };
+  if (box.bossBox && !box.sealed) pal = { top:'#c026d3', front:'#7e22ce', side:'#581c87', edge:'#f0abfc' };
+
+  ctx.save(); ctx.translate(box.x, box.y);
+  /* 落地投影 */
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 9;
+  ctx.shadowOffsetX = 3; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-hw, -hh, box.w, box.h); ctx.restore();
+
+  /* 南立面 */
+  ctx.fillStyle = opened ? '#3a4553' : pal.front;
+  ctx.fillRect(-hw, hh - d, box.w, d);
+  /* 东侧立面 */
+  ctx.fillStyle = opened ? '#2b3440' : pal.side;
+  ctx.beginPath(); ctx.moveTo(hw, -hh - d); ctx.lineTo(hw + 4, -hh - d + 3);
+  ctx.lineTo(hw + 4, hh - d + 3); ctx.lineTo(hw, hh - d); ctx.closePath(); ctx.fill();
+  /* 顶面（俯视） */
+  var tg = ctx.createLinearGradient(0, -hh - d, 0, hh - d);
+  tg.addColorStop(0, opened ? '#445262' : pal.top);
+  tg.addColorStop(1, opened ? '#333f4d' : pal.front);
+  ctx.fillStyle = tg; ctx.fillRect(-hw, -hh - d, box.w, box.h);
+  ctx.strokeStyle = opened ? '#64748b' : (near ? '#fde047' : pal.edge);
+  ctx.lineWidth = near ? 2.5 : 1.4; ctx.lineJoin = 'round';
+  ctx.strokeRect(-hw, -hh - d, box.w, box.h);
+  ctx.beginPath(); ctx.moveTo(-hw, hh - d); ctx.lineTo(hw, hh - d); ctx.stroke();
+
+  var cy = -d;   // 顶面视觉中心
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (type === 'supply') {
+    /* 补给箱：两道捆扎带 + 正面卡扣 */
+    ctx.fillStyle = opened ? '#2f3a47' : '#203c2c';
+    ctx.fillRect(-hw + 9, -hh - d, 5, box.h); ctx.fillRect(hw - 14, -hh - d, 5, box.h);
+    ctx.fillStyle = opened ? '#8b98a8' : '#d1d5db';
+    ctx.fillRect(-3, hh - d + 1, 6, 5);
+  } else if (type === 'medical') {
+    /* 医疗柜：顶面红十字 */
+    ctx.fillStyle = opened ? '#64748b' : '#dc2626';
+    ctx.fillRect(-3, cy - 9, 6, 18); ctx.fillRect(-9, cy - 3, 18, 6);
+    ctx.fillStyle = opened ? '#475569' : '#f87171';
+    ctx.fillRect(-2, cy - 8, 4, 16); ctx.fillRect(-8, cy - 2, 16, 4);
+  } else if (type === 'weapon') {
+    /* 武器箱：顶面三发子弹 + 正面警示条 */
+    ctx.fillStyle = opened ? '#4b5563' : '#2a3018';
+    ctx.fillRect(-hw + 4, cy - 8, box.w - 8, 16);
+    for (var bi = -1; bi <= 1; bi++) {
+      ctx.fillStyle = opened ? '#8b98a8' : '#fbbf24';
+      ctx.fillRect(bi * 10 - 3, cy - 6, 6, 12);
+      ctx.fillStyle = opened ? '#cbd5e1' : '#fde68a';
+      ctx.fillRect(bi * 10 - 3, cy - 6, 6, 4);
+    }
+  } else if (type === 'safe') {
+    /* 保险箱：顶面圆形转盘 + 指针 */
+    ctx.fillStyle = opened ? '#2b3440' : '#241d38';
+    ctx.beginPath(); ctx.arc(0, cy, 11, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = opened ? '#64748b' : '#d8b4fe'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, cy, 11, 0, 6.283); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, cy, 5.5, 0, 6.283); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(0, cy - 9); ctx.stroke();
+  } else if (type === 'boss') {
+    /* BOSS 盒：顶面皇冠 */
+    ctx.fillStyle = box.sealed ? '#fef08a' : '#fbcfe8';
+    ctx.beginPath();
+    ctx.moveTo(-12, cy + 5); ctx.lineTo(-12, cy - 6); ctx.lineTo(-6, cy - 1);
+    ctx.lineTo(0, cy - 9); ctx.lineTo(6, cy - 1); ctx.lineTo(12, cy - 6);
+    ctx.lineTo(12, cy + 5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = box.sealed ? '#ca8a04' : '#a21caf';
+    ctx.fillRect(-12, cy + 5, 24, 3);
+    if (box.sealed) { ctx.fillStyle = '#b91c1c'; ctx.beginPath(); ctx.arc(0, cy + 1, 2.5, 0, 6.283); ctx.fill(); }
+  }
+  ctx.restore();
+}
+
 function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, viewW, viewH);
@@ -6801,23 +6923,8 @@ function render() {
     ctx.fillStyle = 'rgba(250,204,21,.05)';
     ctx.fillRect(kfr.x, kfr.y, kfr.w, kfr.h);
   }
-  /* W17.47：墙体伪3D —— 投影 + 渐变立面 + 顶部高光，掩体更有厚度和真实感 */
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 14; ctx.shadowOffsetX = 6; ctx.shadowOffsetY = 9;
-  ctx.fillStyle = '#3d4b5e';
-  for (var i = 0; i < walls.length; i++) ctx.fillRect(walls[i].x, walls[i].y, walls[i].w, walls[i].h);
-  ctx.restore();
-  for (var wi = 0; wi < walls.length; wi++) {
-    var Wl = walls[wi];
-    var wg = ctx.createLinearGradient(Wl.x, Wl.y, Wl.x, Wl.y + Wl.h);
-    wg.addColorStop(0, '#5a6b80'); wg.addColorStop(0.18, '#49596e'); wg.addColorStop(1, '#384554');
-    ctx.fillStyle = wg; ctx.fillRect(Wl.x, Wl.y, Wl.w, Wl.h);
-    ctx.fillStyle = 'rgba(226,232,240,.28)'; ctx.fillRect(Wl.x, Wl.y, Wl.w, 2);   // 顶部高光
-  }
-  ctx.strokeStyle = 'rgba(203,213,225,.22)'; ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (var ws = 0; ws < walls.length; ws++) ctx.rect(walls[ws].x, walls[ws].y, walls[ws].w, walls[ws].h);
-  ctx.stroke();
+  /* W17.51：2.5D 俯视立体墙（底层）—— 顶面 + 南立面 + 投影；遮挡层在角色之后重绘 */
+  for (var wi = 0; wi < walls.length; wi++) drawWallBlock(ctx, walls[wi], 0);
 
   /* S1 W17.8：加密房间 —— 品质色门板 + 房间内轮廓（墙已由 walls 画出，这里只补装饰） */
   for (var kri = 0; kri < keyRoomDoors.length; kri++) {
@@ -6862,21 +6969,10 @@ function render() {
     ctx.fillText(zone.name + ' · 站入自动撤离 ' + zone.duration + 's', zone.x, zone.y - zone.r - 14);
   }
 
-  /* 可搜刮容器 */
-  var containerColors = {supply:'#315b4b', medical:'#28565b', weapon:'#505536', safe:'#504168'};
+  /* 可搜刮容器 —— W17.51：按类型画不同造型 */
   for (var c = 0; c < containers.length; c++) {
     var box = containers[c], near = box === nearestContainer;
-    ctx.save(); ctx.translate(box.x, box.y);
-    /* W17.41：BOSS 盒子 —— 封印时金色发光、解封后紫红渐变，和普通箱子明显区分 */
-    if (box.bossBox) ctx.fillStyle = box.sealed ? '#7c5a12' : '#5b2450';
-    else ctx.fillStyle = box.opened ? '#26303d' : containerColors[box.type];
-    ctx.fillRect(-box.w / 2, -box.h / 2, box.w, box.h);
-    ctx.strokeStyle = box.bossBox ? (box.sealed ? '#fbbf24' : '#e879f9') : (near ? '#fde047' : (box.opened ? '#526174' : '#7c8b77'));
-    ctx.lineWidth = box.bossBox ? 2.5 : (near ? 3 : 1.5); ctx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
-    ctx.fillStyle = '#111827'; ctx.fillRect(-box.w / 2, -4, box.w, 7);
-    ctx.fillStyle = box.opened ? '#64748b' : '#e2e8f0';
-    ctx.fillRect(-4, -7, 8, 12);
-    ctx.restore();
+    drawContainerArt(ctx, box, near);
     ctx.textAlign = 'center'; ctx.font = '11px ui-monospace, "Noto Sans Mono CJK SC", monospace';
     ctx.fillStyle = near ? '#fde68a' : '#8190a5';
     /* W15：别家正在搜这个箱子时额外标出来 */
@@ -7106,6 +7202,10 @@ function render() {
       ctx.textAlign = 'left';
     }
   }
+
+  /* W17.51：墙遮挡层 —— 角色画完后，用墙顶面盖住站在墙后(北侧)的角色下半身。
+     墙前(南侧)角色离墙≥碰撞半径，身体位于顶面下缘之下，不会被误盖。 */
+  for (var ow = 0; ow < walls.length; ow++) drawWallBlock(ctx, walls[ow], 1);
 
   ctx.font = '14px ui-monospace, monospace'; ctx.textAlign = 'center';
   for (var f = 0; f < floaters.length; f++) {
@@ -12574,6 +12674,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.51', t:'2026年12月6日 12:35', items:[
+    { k:'优化', d:'墙体改成 2.5D 俯视立体样式：有顶面高光 + 朝向镜头的立面 + 落地投影，不再是纯平面矩形，和人物视角一致' },
+    { k:'优化', d:'墙会遮挡人了：站在墙后面的角色会被墙顶挡住下半身，墙体有前后层次，更像立体俯视游戏' },
+    { k:'优化', d:'容器外观各不相同：补给箱/医疗柜/武器箱/加密保险箱/BOSS 盒子各有专属造型（十字、子弹、转盘、皇冠等），不再全是同款方盒子' }
+  ]},
   { v:'W17.50', t:'2026年12月6日 10:55', items:[
     { k:'修复', d:'撤离区恢复战斗能力：站在撤离圈/撤离车里可以正常开火、打出子弹、换弹、治疗、滑铲，和平时战斗完全一样，不再被锁住武器' },
     { k:'保留', d:'进圈自动 3 秒撤离倒计时、走出圈立即重置、受击不打断均照常生效，能自由进出撤离圈' }
