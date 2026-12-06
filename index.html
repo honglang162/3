@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.57 2026-12-06 17:15';   // 修复 OhBase 迁移后表缺唯一约束导致所有账号同步失败（on_conflict 降级为 PATCH+INSERT）
+  var BUILD = 'W17.58 2026-12-06 18:35';   // 修复电脑宽屏主菜单只占左边一块、右侧大片空白、底部被裁（改为铺满居中缩放）
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1394,6 +1394,15 @@
   html.pl-rotated .money-chip { order:0; margin-right:0; }
   html.pl-rotated #stash-close { order:0; }
 
+  /* W17.58：电脑/平板宽屏（非旋转、非矮屏）—— 同样按视口铺满居中缩放，
+     避免菜单锁死 1180px 只占左边一块、右边大片空白、底部被裁 */
+  body.ls-wide #start-screen { overflow:hidden; }
+  body.ls-wide #start-screen .start-wrap.ls-fit {
+    position:absolute; left:50%; top:50%; margin:0;
+    min-height:0; height:auto; padding:0;
+    transform-origin:center center;
+    transform:translate(-50%,-50%) scale(var(--ls-fit,1));
+  }
   /* 设备本身就是矮横屏（未旋转）：同样按舞台高度缩放 + 紧凑排版 */
   @media (max-height:520px) {
     body.ls-compact #start-screen { overflow:hidden; }
@@ -2023,7 +2032,12 @@ function fitStartScreen() {
   var stageW = rotated ? Math.max(innerWidth, innerHeight) : innerWidth;
   var stageH = rotated ? Math.max(240, Math.min(innerWidth, innerHeight)) : innerHeight;
   var compact = !portraitStage && stageH < 620;          // 矮横屏（含整页旋转舞台）一律走紧凑排版
+  /* W17.58：电脑/平板宽屏（1920×1080 等，非旋转、非竖屏、非矮屏）——
+     以前这类视口既不算 rotated 也不算 compact，菜单锁死 1180px、缩放不生效，
+     只占屏幕左边一块、右边大片空白、底部还被裁。这里单独识别并走铺满逻辑。 */
+  var wide = !rotated && !portraitStage && !compact && stageW > stageH;
   document.body.classList.toggle('ls-compact', compact);
+  document.body.classList.toggle('ls-wide', wide);
   document.body.classList.toggle('portrait-menu', portraitStage);
   wrap.classList.add('ls-fit');
   if (portraitStage) {
@@ -2040,10 +2054,10 @@ function fitStartScreen() {
   var scale = avail / natural;
   if (scale > 1.06) scale = 1.06;      // 大屏最多放大一点，避免元素虚胖
   if (scale < 0.5) scale = 0.5;
-  /* W16.19：横向空间利用——仅限旋转舞台 / 紧凑横屏；桌面正常视口不加宽，
-     否则 wrap 真实变宽会把页面撑出屏幕 */
+  /* W17.58：横向空间利用——旋转舞台 / 紧凑横屏 / 电脑宽屏都要加宽铺满；
+     配合 body.ls-wide 的绝对定位+居中缩放，wrap 变宽不会再撑出屏幕 */
   var MAXW = 1680;
-  for (var it = 0; (rotated || compact) && it < 3; it++) {
+  for (var it = 0; (rotated || compact || wide) && it < 3; it++) {
     natural = wrap.scrollHeight || wrap.offsetHeight || 1;
     var sH = avail / natural;
     var sW = (stageW * 0.985) / wrap.offsetWidth;
@@ -2055,7 +2069,7 @@ function fitStartScreen() {
     if (wantW <= wrap.offsetWidth + 30) break;
     wrap.style.width = wantW + 'px';
   }
-  if (rotated || compact) {
+  if (rotated || compact || wide) {
     natural = wrap.scrollHeight || wrap.offsetHeight || 1;
     scale = Math.min(avail / natural, (stageW * 0.985) / wrap.offsetWidth);
     if (scale > 1.06) scale = 1.06;
@@ -12895,6 +12909,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.58', t:'2026年12月6日 18:35', items:[
+    { k:'修复', d:'电脑/平板宽屏打开游戏，主菜单只占屏幕左边一小块、右边一大片空白、底部还被裁掉一截 —— 现在菜单会按整个屏幕等比放大居中铺满，和手机上一样大、一样协调' }
+  ]},
   { v:'W17.57', t:'2026年12月6日 17:15', items:[
     { k:'重大修复', d:'修复所有账号登录都「同步失败」的问题 —— 迁移到 OhBase 后新库的表少了「唯一约束」，游戏存档写入全部报错，所以谁登都存不上。数据一条没丢（账号/存档/金币/装备/排行榜全在），现在写入方式改成不依赖那个约束，存档、排行榜、昵称、联机全部恢复正常同步' },
     { k:'说明', d:'之前没能同步进去的进度不用重打：现在重新登录一次、正常玩一会儿就会自动把本机存档同步到云端' }
