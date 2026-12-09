@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.60 2026-12-07 19:09';   // 主菜单铺满修复：旋转舞台/宽屏的 wrap 宽度上限从写死1680改为跟随舞台宽，解决手机浏览器桌面版强制旋转时菜单只占左边一小块、右边大片空白、元素偏小
+  var BUILD = 'W17.61 2026-12-09 20:55';   // 修复组队创建房间失败「invalid input syntax for type bigint: false」：新库 mp_members 的 ready/joining/downed 是数字列，写入前把布尔转 0/1
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -8434,6 +8434,21 @@ function sbFixRows(d) {
 }
 function sbApi(path, opts, rawBase) {
   opts = opts || {};
+  /* W17.61：OhBase 的 mp_members 表 ready/joining/downed 是数字列(bigint, 存 0/1)，
+     老库这几列是 boolean。游戏代码到处写 true/false，PG 收到后报
+     「invalid input syntax for type bigint: "false"」——表现为创建房间/联机写入失败。
+     统一在写入前把这三个字段的布尔转成 1/0；读取端 if(x) 对 0/1 一样工作，无需改业务代码。 */
+  var _m = (opts.method || 'GET').toUpperCase();
+  if (!rawBase && (_m === 'POST' || _m === 'PATCH') && opts.body &&
+      /^\/rest\/v1\/mp_members(?:\?|$)/.test(path)) {
+    try {
+      var _mb = JSON.parse(opts.body), _mchg = false;
+      ['ready', 'joining', 'downed'].forEach(function(_f) {
+        if (typeof _mb[_f] === 'boolean') { _mb[_f] = _mb[_f] ? 1 : 0; _mchg = true; }
+      });
+      if (_mchg) opts.body = JSON.stringify(_mb);
+    } catch (_me) {}
+  }
   /* W17.57：OhBase 迁移后各表缺唯一约束，PostgREST 的 on_conflict 全部报 42P10
      （表现为「同步失败」——存档/排行榜/昵称/联机写入全挂）。统一降级为：
      先按冲突列 PATCH 更新，影响 0 行再用普通 INSERT 插入，不依赖唯一约束。 */
@@ -12903,6 +12918,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.61', t:'2026年12月9日 20:55', items:[
+    { k:'联机修复', d:'修复「组队开黑 → 创建房间」失败，报错 invalid input syntax for type bigint: "false" —— 迁移到新后端后，联机成员表的 ready/joining/downed 三列变成了数字(0/1)，而游戏还在写 true/false，数据库不认。现在写入前自动转成 0/1，创建房间、心跳同步、倒地救援、开局信号全部恢复正常' }
+  ]},
   { v:'W17.60', t:'2026年12月7日 19:09', items:[
     { k:'界面修复', d:'修复「手机浏览器开桌面版、游戏被强制旋转」时主菜单只占左边一小块、右边一大片空白、按钮和文字偏小的问题 —— 菜单现在会按整个屏幕铺满居中、元素放大，和手机上直接打开的效果一样协调舒服。电脑宽屏的菜单也顺带铺得更满。对局视野、主界面其他布局不变' }
   ]},
