@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.0 2026-12-09 21:15';   // S2 测试服开服：从正式服 W17.61 完整导入，赛季名改「S2 赛季 · 测试服」，存档/登录/昵称 key 全面隔离，正式服数据不受影响
+  var BUILD = 'W18.1 2026-12-09 22:18';   // 测试服账号与正式服彻底隔离：注册名统一带（测试服）后缀，登录按后缀精确匹配，两边账号/存档/好友/榜单/房间互不相认
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -8634,9 +8634,20 @@ function validNick(nick) {
 var UB_USERS = '/rest/v1/users';
 /* W17.16：S1 赛季正式上线 —— 直接使用 S0 正式服账号体系，uid / 存档 / 排行榜 / 好友
    全部与正式服完全相同，账号里的东西原封不动，不再做任何赛季隔离 */
-function s1BaseNick(nick) { return String(nick || '').replace(/^S1·/, '').replace(/·测试号$/, ''); }   /* 纯昵称：兼容老库里可能残留的前后缀 */
-function s1StoreNick(nick) { return s1BaseNick(nick); }   /* 库内存原昵称（与正式服一致） */
-function s1Nick(nick) { return s1BaseNick(nick); }   /* 界面显示原昵称 */
+/* W18.1：S2 测试服账号隔离 —— 存储昵称统一带「（测试服）」后缀：正式服存纯昵称、测试服存带后缀昵称，
+   ubFindUser 用 nick=eq. 精确匹配，两边账号互查不到，账号/存档/好友/榜单/联机全部天然隔离；
+   同时所有显示位都读到带后缀的名字。s1BaseNick 去后缀保证幂等（不会出现双层后缀）。 */
+function s1BaseNick(nick) {
+  return String(nick || '')
+    .replace(/^S1·/, '')
+    .replace(/(（测试服）)+$/, '')   /* 去掉末尾所有重复的测试服后缀，彻底幂等 */
+    .replace(/(\(测试服\))+$/, '')
+    .replace(/·测试号$/, '')
+    .trim();
+}
+function s1StoreNick(nick) { var b = s1BaseNick(nick); return b ? (b + '（测试服）') : b; }   /* 库内存储名：带测试服后缀 */
+function s1Nick(nick) { var b = s1BaseNick(nick); return b ? (b + '（测试服）') : b; }   /* 界面显示名：带测试服后缀 */
+function isS2Nick(nick) { return /（测试服）$/.test(String(nick || '')); }   /* W18.1：只认测试服账号（名字带后缀），把正式服玩家挡在榜单/好友/玩家列表之外 */
 function ubB64(buf) { var s2 = '', u = new Uint8Array(buf); for (var i = 0; i < u.length; i++) s2 += String.fromCharCode(u[i]); return btoa(s2); }
 function ubUnb64(str) { var bin = atob(str), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 function ubSalt() { var u = new Uint8Array(16); (crypto.getRandomValues ? crypto.getRandomValues(u) : u.forEach(function(_, i) { u[i] = Math.random() * 256 | 0; })); return ubB64(u); }
@@ -8666,7 +8677,7 @@ function ubSetSession(uid, nick) {
              local: true, user: { id: uid, email: nickToId(nick), user_metadata: { nick: s1Nick(nick) } } };
   sbStoreSess(sbSess);
 }
-function ubFindUser(nick) {   /* W17.15：直接查正式服账号表（源头与正式服共用） */
+function ubFindUser(nick) {   /* W18.1：只查测试服账号（nick 带（测试服）后缀），与正式服账号精确隔离 */
   return sbApi(UB_USERS + '?nick=eq.' + encodeURIComponent(s1StoreNick(nick)) + '&select=uid,nick,salt,hash&limit=1', {});
 }
 function ubCreateUser(nick, pw, uid) {
@@ -8674,7 +8685,7 @@ function ubCreateUser(nick, pw, uid) {
   return ubHash(pw, salt).then(function(hash) {
     return sbApi(UB_USERS, {
       method: 'POST', headers: { 'Prefer': 'return=minimal' },
-      body: JSON.stringify({ uid: uid, nick: s1StoreNick(nick), salt: salt, hash: hash, v: 1 })   /* 正式服账号表，原昵称 */
+      body: JSON.stringify({ uid: uid, nick: s1StoreNick(nick), salt: salt, hash: hash, v: 1 })   /* 测试服账号表，昵称带（测试服）后缀 */
     });
   }).then(function() {
     return sbApi('/rest/v1/user_nicks?on_conflict=uid', {
@@ -8735,7 +8746,7 @@ function acctSignIn() {
       var u = rows[0];
       return ubHash(p, u.salt).then(function(h) {
         if (h !== u.hash) { fail('昵称或密码错误'); return; }
-        ubSetSession(u.uid, u.nick);   /* W17.16：直接用正式服身份，仓库/榜单/好友与 S0 完全一致 */
+        ubSetSession(u.uid, u.nick);   /* W18.1：测试服独立身份，仓库/榜单/好友与正式服隔离 */
         acctMsg('登录成功，正在拉取云端存档…', 'ok');
         return cloudPullFirst().then(function(r) {
           if (r === 'pulled') acctMsg('登录成功 · 已载入云端存档', 'ok');
@@ -8747,8 +8758,8 @@ function acctSignIn() {
         });
       });
     }
-    /* W17.15：源头与正式服共用账号 —— 表里没有就是没注册 */
-    fail('没有这个账号（源头与正式服账号通用，去正式服注册过就能直接登录，也可在这注册一个，两边通用）');
+    /* W18.1：测试服账号独立 —— 表里没有就是没注册 */
+    fail('没有这个测试服账号（测试服与正式服账号完全隔离，请在测试服单独注册一个）');
   }).catch(function(e) { fail('连接失败：' + (e.message || e)); });
 }
 function acctSignUp() {
@@ -8758,12 +8769,12 @@ function acctSignUp() {
   if (p.length < 6) { acctMsg('密码至少 6 位', 'err'); return; }
   acctBusy(true, '注册中…'); acctMsg('正在创建账号…');
   ubFindUser(nick).then(function(rows) {
-    if (rows && rows.length) { acctBusy(false); acctMsg('这个昵称已被占用（正式服可能已注册），换一个或直接登录', 'err'); return; }
+    if (rows && rows.length) { acctBusy(false); acctMsg('这个测试服昵称已被占用，换一个或直接登录', 'err'); return; }
     var uid = ubUuid();
     return ubCreateUser(nick, p, uid).then(function() {
       ubSetSession(uid, nick);
       acctBusy(false);
-      acctMsg('注册成功，欢迎回来，' + s1Nick(nick) + '（源头与正式服通用，两边都能用这个账号登录）', 'ok');
+      acctMsg('注册成功，欢迎回来，' + s1Nick(nick) + '（测试服账号，与正式服完全隔离）', 'ok');
       renderAcctUI();
       lbPush();                                // W16.72：注册完立刻进榜单，别等第一次同步
       cloudPushNow();                          // 把本机进度作为初始云端存档
@@ -9039,6 +9050,7 @@ function lbRender(rows) {
   /* W16.1：和好友列表同一套过滤 —— 无名干员 / 指挥官等兜底昵称、以及黑名单里的测试号不上榜 */
   rows = (rows || []).filter(function(r) {
     if (!r) return false;
+    if (typeof isS2Nick === 'function' && !isS2Nick(r.nick)) return false;   /* W18.1：测试服榜单只显示测试服玩家 */
     if (frIsBadNick(r.nick)) return false;
     if (r.user_id && frIsHidden(r.user_id)) return false;
     return true;
@@ -9210,6 +9222,7 @@ function frLoadFriends() {
           return { id: n.uid || n.id, nick: n.nick };
         }).filter(function(n) {
           if (!n.id) return false;
+          if (typeof isS2Nick === 'function' && !isS2Nick(n.nick)) return false;   /* W18.1：好友只认测试服账号 */
           if (frIsHidden(n.id) || frIsBadNick(n.nick)) return false;
           if (frSeen[n.id]) return false;               // 历史重复关系行去重
           frSeen[n.id] = 1;
@@ -9296,7 +9309,9 @@ function frIsBadNick(nick) {
 function frLoadAll() {
   return sbApi('/rest/v1/user_nicks?select=uid,nick&order=nick.asc&limit=200', {})   /* W17.16：与正式服同一份玩家列表 */
     .then(function(rows) {
-      frAll = (rows || []).map(function(r) {
+      frAll = (rows || []).filter(function(r) {
+        return isS2Nick(r.nick);                     // W18.1：先用库里原始昵称判断，玩家列表只显示测试服账号（带后缀）
+      }).map(function(r) {
         return { id: r.uid || r.id, nick: s1Nick(r.nick) };     /* S1：去前缀 */
       }).filter(function(r) {
         if (frIsHidden(r.id)) return false;          // 测试号黑名单（大小写不敏感）
@@ -12918,6 +12933,12 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W18.1', t:'2026年12月9日 22:18', items:[
+    { k:'账号隔离', d:'测试服账号与正式服彻底分开、不再通用！在测试服注册的是独立账号，正式服的账号密码登不进测试服，两边互不干扰' },
+    { k:'名字后缀', d:'测试服里所有玩家名字后面统一带「（测试服）」，账号面板、排行榜、好友、房间、头顶昵称全员可见，一眼分清是不是测试服玩家' },
+    { k:'榜单隔离', d:'排行榜、好友列表、玩家列表只显示测试服玩家，正式服玩家不会混进来；官方徽标（策划/副）在带后缀的名字下照常识别' },
+    { k:'说明', d:'测试服要重新注册一个账号（和正式服不通用），注册后名字自动变成「你的昵称（测试服）」' }
+  ]},
   { v:'W18.0', t:'2026年12月9日 21:15', items:[
     { k:'新赛季', d:'S2 测试服开服！从正式服完整导入，游戏内容、画面、账号体系都和正式服一样，赛季名改为「S2 赛季 · 测试服」' },
     { k:'隔离', d:'测试服存档、登录、昵称和正式服完全隔离 —— 在测试服里怎么折腾都不会影响正式服的账号和进度' },
