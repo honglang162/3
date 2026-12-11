@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.1 2026-12-09 22:18';   // 测试服账号与正式服彻底隔离：注册名统一带（测试服）后缀，登录按后缀精确匹配，两边账号/存档/好友/榜单/房间互不相认
+  var BUILD = 'W18.2 2026-12-11 13:45';   // S2 测试服：商店分类/1-6级子弹/赛季通行证/黑夜地图/主页人物图/排行榜调整/开麦键位/图形币皮肤，8项新功能全上线
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -504,6 +504,44 @@
     border-radius:6px 6px 0 0; background:#111c2c; color:#94a3b8; font-size:13px; cursor:pointer; }
   .stash-tab[aria-selected="true"] { background:#16233a; border-color:#22d3ee; color:#cffafe; }
   .stash-tab:hover { color:var(--text); }
+  /* S2 商店分类栏 */
+  .shop-cats { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 12px; }
+  .shop-cats button { min-height:30px; padding:5px 11px; border:1px solid #334155; border-radius:6px;
+    background:#111c2c; color:#94a3b8; font-size:11.5px; cursor:pointer; }
+  .shop-cats button.active { background:#1a2f4a; border-color:#22d3ee; color:#cffafe; }
+  .shop-cats button:hover { color:#cffafe; border-color:#22d3ee; }
+  /* S2：通行证 / 皮肤面板 */
+  .s2-panel { position:relative; width:min(680px,100%); max-height:calc(100dvh - 36px); overflow:auto;
+    border:1px solid #2b4a63; border-radius:12px; padding:22px 22px 18px;
+    background:linear-gradient(180deg,#111e2e,#0b1420); color:#cbd5e1; }
+  .s2-panel h2 { margin:0 0 14px; font-size:19px; letter-spacing:.06em; color:#e2e8f0; }
+  #pass-overlay, #skin-overlay { position:fixed; inset:0; z-index:1300; display:none; align-items:center; justify-content:center;
+    background:rgba(3,7,13,.82); padding:14px; }
+  #pass-overlay.show, #skin-overlay.show { display:flex; }
+  .pass-head { display:flex; justify-content:space-between; gap:12px; font-size:13px; color:#94a3b8; margin-bottom:8px; }
+  .pass-head b { color:#fbbf24; font-size:16px; }
+  .pass-bar { height:10px; border-radius:5px; background:#0a1220; border:1px solid #1e3a4d; overflow:hidden; }
+  .pass-bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#0ea5e9,#a78bfa); transition:width .3s; }
+  .pass-tip { font-size:11px; color:#7c8ea3; line-height:1.6; margin:10px 0 12px; }
+  .pass-rewards { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .pass-reward { border:1px solid #2b394d; border-radius:8px; padding:9px 11px; background:#0e1929; font-size:11.5px; }
+  .pass-reward .pl { color:#7dd3fc; font-weight:700; }
+  .pass-reward .gn { color:#fbbf24; margin-top:3px; }
+  .pass-reward button { margin-top:7px; width:100%; min-height:28px; border:1px solid #1d4ed8; border-radius:6px;
+    background:#1d4ed8; color:#fff; font-size:11px; cursor:pointer; }
+  .pass-reward button:disabled { background:#1a2637; border-color:#334155; color:#64748b; cursor:default; }
+  .pass-reward.got { opacity:.6; }
+  .skin-balance { font-size:13px; color:#94a3b8; margin-bottom:12px; }
+  .skin-balance b { color:#c084fc; font-size:17px; }
+  .skin-balance small { color:#64748b; font-size:10px; }
+  .skin-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .skin-card { border:1px solid #2b394d; border-radius:10px; padding:10px; background:#0e1929; text-align:center; }
+  .skin-card.active { border-color:#c084fc; box-shadow:0 0 0 1px #c084fc inset; }
+  .skin-swatch { width:100%; height:56px; border-radius:6px; margin-bottom:7px; }
+  .skin-card .sn { font-size:12px; color:#e2e8f0; font-weight:700; }
+  .skin-card button { margin-top:7px; width:100%; min-height:28px; border:1px solid #6d28d9; border-radius:6px;
+    background:#5b21b6; color:#fff; font-size:11px; cursor:pointer; }
+  .skin-card button:disabled { background:#1a2637; border-color:#334155; color:#64748b; cursor:default; }
   .stash-panel { display:none; padding:14px 18px 6px; border-top:1px solid #22d3ee33; }
   .stash-panel.active { display:block; }
   .loadout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:18px; }
@@ -608,6 +646,13 @@
   .brand-row { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; flex-wrap:wrap; }
   .brand-row .brand { flex:1 1 560px; }
   .brand-row .profile-card { flex:0 0 auto; }
+  /* S2：大厅左半干员立绘 */
+  .hero-portrait { flex:0 0 220px; display:flex; flex-direction:column; align-items:center; gap:5px;
+    padding:10px; border:1px solid #1e3a4d; border-radius:12px;
+    background:radial-gradient(120% 90% at 50% 20%, #16334a 0%, #0b1522 70%); }
+  .hero-portrait canvas { width:220px; height:300px; max-width:100%; display:block; }
+  .hero-portrait .hp-name { font-size:12px; color:#7dd3fc; font-weight:700; letter-spacing:.06em; text-align:center; }
+  .hero-portrait .hp-skin-tip { font-size:9.5px; color:#64748b; text-align:center; line-height:1.4; }
   /* 窄屏：卡片独占一行，靠左铺满 */
   @media (max-width:640px) {
     .brand-row .brand { flex:1 1 100%; }
@@ -1628,7 +1673,7 @@
     <button class="acct-close" id="rc-close" type="button" aria-label="关闭">×</button>
     <div id="rc-view-list">
       <h2 id="rc-title">💰 充值商店</h2>
-      <div class="rc-balance">当前金币 <b id="rc-money">0</b> · 重生卡 <b id="rc-revive">0</b> 张</div>
+      <div class="rc-balance">当前哈哈币 <b id="rc-money">0</b> · 重生卡 <b id="rc-revive">0</b> 张 · 图形币 <b id="rc-gcoin">0</b></div>
       <div class="rc-goods" id="rc-goods"></div>
       <div class="rc-code-row">
         <input id="rc-code-input" type="text" placeholder="输入兑换码（付款后我发你）" autocomplete="off">
@@ -1707,6 +1752,12 @@
 <div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="brand-name">
   <div class="start-wrap">
     <div class="brand-row">
+      <!-- S2：大厅左半干员立绘（右边保留原内容） -->
+      <div class="hero-portrait" id="hero-portrait">
+        <canvas id="hero-portrait-canvas" width="220" height="300" aria-label="干员立绘"></canvas>
+        <div class="hp-name" id="hp-name">干员 · 默认涂装</div>
+        <div class="hp-skin-tip">在「图形币 → 皮肤」里更换外观</div>
+      </div>
       <div class="brand">
         <h1 id="brand-name">三角形突围</h1>
         <h2 class="brand-season">S2 赛季 · 测试服</h2>
@@ -1718,6 +1769,8 @@
           <button id="lb-open" class="lb-big-btn" type="button">🏆 干员财富榜<small>全区总价值排名 · 点开围观</small></button>
           <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
           <button id="gift-open" class="lb-big-btn" type="button">🎁 新手福利<small>领取 10 颗东洲之星</small></button>
+          <button id="pass-open" class="lb-big-btn" type="button">🎖️ 赛季通行证<small id="pass-open-sub">Lv.0 · 击杀/带出升级领奖</small></button>
+          <button id="skin-open" class="lb-big-btn" type="button">🎨 图形币 · 皮肤<small id="skin-open-sub">图形币 0 · 购买外观</small></button>
           <button id="music-open" class="lb-big-btn mu" type="button">🎵 点歌模式<small id="music-open-sub">全网搜歌 · 选背景音乐</small></button>
           <button id="apk-dl" class="lb-big-btn apk" type="button">📱 下载安装包<small id="apk-dl-sub">安卓安装包 · 点击直接下载</small></button>
         </div>
@@ -1726,7 +1779,7 @@
         <div class="avatar" id="player-avatar">干员</div>
         <div>
           <div class="p-name"><span id="player-name">指挥官 </span></div>
-                    <div class="p-money"><small>金币</small><span id="start-money">$0</span></div>
+                    <div class="p-money"><small>哈哈币</small><span id="start-money">$0</span></div>
           <div class="p-stat">撤离 <span id="start-extracts">0</span> 次 · 击杀 <span id="start-kills">0</span></div>
           <button id="acct-btn" class="acct-btn" type="button"><i class="dot"></i><span id="acct-btn-txt">游客 · 登录</span></button>
         </div>
@@ -1751,6 +1804,7 @@
           <button class="map-mini" type="button" data-map="0">山地雷达站<br>低风险</button>
           <button class="map-mini" type="button" data-map="1">废弃工业区<br>中风险</button>
           <button class="map-mini" type="button" data-map="2">港口仓储区<br>超高风险</button>
+          <button class="map-mini" type="button" data-map="3" id="map-mini-night">🌙 暗夜封锁区<br>绝密 · 战备30万</button>
         </div>
       </section>
 
@@ -1763,7 +1817,7 @@
           <button id="quick-start" class="deploy-btn" type="button">快速开始<small>以当前配装进入战局</small></button>
           <div class="start-side" style="display:grid;gap:10px">
             <button id="open-stash" class="menu-btn" type="button">仓库 · 交易 · 配装</button>
-            <button id="recharge-open" class="menu-btn rc-entry" type="button">💰 充值商店<small style="display:block;font-size:10px;color:#c8a94e;margin-top:3px">重生卡 · 金币礼包</small></button>
+            <button id="recharge-open" class="menu-btn rc-entry" type="button">💰 充值商店<small style="display:block;font-size:10px;color:#c8a94e;margin-top:3px">重生卡 · 哈哈币礼包</small></button>
             <button id="open-shop" class="menu-btn" type="button">商店补给</button>
             <button id="credits-open" class="menu-btn credits-btn" type="button">✨ 创作人员<small style="display:block;font-size:10px;color:#8fa6bd;margin-top:3px;letter-spacing:.05em">认识做这款游戏的人</small></button>
           </div>
@@ -1782,13 +1836,39 @@
   <div id="lb-panel">
     <button class="acct-close" id="lb-close" type="button" aria-label="关闭">×</button>
     <h2 id="lb-title">干员财富榜</h2>
-    <div class="lb-sub">总价值 = 金币 + 仓库 + 装备 + 安全箱 · 实时更新</div>
+    <div class="lb-sub">总价值 = 哈哈币 + 仓库 + 装备 + 安全箱 · 实时更新</div>
     <ul id="lb-list"></ul>
     <div id="lb-empty" style="display:none">还没有人上榜 · 登录并完成一局后自动计入</div>
     <div class="lb-foot">
       <button id="lb-refresh" type="button">刷新排名</button>
       <button id="lb-ok" type="button">关闭</button>
     </div>
+  </div>
+</div>
+
+<!-- S2：赛季通行证面板 -->
+<div id="pass-overlay" role="dialog" aria-modal="true" aria-labelledby="pass-title">
+  <div class="s2-panel">
+    <button class="acct-close" id="pass-close" type="button" aria-label="关闭">×</button>
+    <h2 id="pass-title">🎖️ 赛季通行证 · S2</h2>
+    <div class="pass-head">
+      <div>当前等级 <b id="pass-lv">Lv.0</b> / 20</div>
+      <div>经验 <b id="pass-xp">0</b> xp</div>
+    </div>
+    <div class="pass-bar"><i id="pass-bar-fill"></i></div>
+    <p class="pass-tip">获取：每击杀 20 名小兵 +100xp · 带出单件价值 ≥10万 +100xp · 每 100xp 升 1 级</p>
+    <div id="pass-rewards" class="pass-rewards"></div>
+  </div>
+</div>
+
+<!-- S2：图形币 · 皮肤商店 -->
+<div id="skin-overlay" role="dialog" aria-modal="true" aria-labelledby="skin-title">
+  <div class="s2-panel">
+    <button class="acct-close" id="skin-close" type="button" aria-label="关闭">×</button>
+    <h2 id="skin-title">🎨 图形币 · 皮肤商店</h2>
+    <div class="skin-balance">当前图形币 <b id="skin-gcoin">0</b> <small>（充值获得）</small></div>
+    <div id="skin-list" class="skin-list"></div>
+    <p class="pass-tip">皮肤仅改变人物配色（含大厅立绘与局内角色），不影响属性。图形币通过充值礼包获得。</p>
   </div>
 </div>
 
@@ -1824,7 +1904,7 @@
   <div id="acct-panel">
     <button class="acct-close" id="acct-close" type="button" aria-label="关闭">×</button>
     <h2 id="acct-title">干员账号</h2>
-    <div class="acct-sub">用昵称和密码登录，仓库、金币、战绩会同步到云端</div>
+    <div class="acct-sub">用昵称和密码登录，仓库、哈哈币、战绩会同步到云端</div>
 
     <!-- 未登录：昵称登录 / 注册 -->
     <div id="acct-form">
@@ -1856,7 +1936,7 @@
   <section class="stash-window">
     <header class="stash-header">
       <div><h1 id="stash-title">作战准备</h1><p>仓库 · 交易 · 配装（每次改动立即存档）</p></div>
-      <div class="money-chip"><small>金币</small><span id="stash-money">$0</span></div>
+      <div class="money-chip"><small>哈哈币</small><span id="stash-money">$0</span></div>
       <button id="stash-close" class="close-btn" type="button" aria-label="关闭作战准备">关闭</button>
     </header>
     <div class="stash-tabs" role="tablist">
@@ -1892,6 +1972,7 @@
     </div>
     <div id="panel-shop" class="stash-panel" role="tabpanel" aria-labelledby="tab-shop">
       <p class="panel-sub">价格随稀有度浮动，买入后进入仓库，卖出为买入价的六折</p>
+      <div id="shop-cats" class="shop-cats"></div>
       <div id="shop-grid" class="slot-grid"></div>
     </div>
     </div>
@@ -2330,6 +2411,46 @@ var WEAPON_UPGRADES = {
   mythic: { name:'原型磁轨炮', dmg:70, mag:12, reload:1.45, fireGap:0.42, label:'磁轨',
             spread:0.018, bulletSpeed:1350, range:1500 }
 };
+/* ===== S2 测试服：1~6 级子弹（1白2绿3蓝4紫5金6红）—— 等级越高伤害越高、价格越贵 ===== */
+var AMMO_LEVELS = [
+  { lv:1, rarity:'common',    name:'1级·白铜弹',   dmgMul:1.00, price:200 },
+  { lv:2, rarity:'uncommon',  name:'2级·绿钢弹',   dmgMul:1.15, price:900 },
+  { lv:3, rarity:'rare',      name:'3级·蓝钨弹',   dmgMul:1.32, price:3200 },
+  { lv:4, rarity:'epic',      name:'4级·紫芯弹',   dmgMul:1.52, price:9800 },
+  { lv:5, rarity:'legendary', name:'5级·金穿甲弹', dmgMul:1.78, price:26000 },
+  { lv:6, rarity:'mythic',    name:'6级·红聚能弹', dmgMul:2.10, price:68000 }
+];
+function ammoDef(lv) { return AMMO_LEVELS[Math.max(0, Math.min(5, (lv | 0) - 1))]; }
+function ammoDmgMul() { return ammoDef(ammoLevel).dmgMul; }
+
+/* ===== S2 测试服：赛季通行证（每 100xp 一级，满 20 级）=====
+   获取：每击杀 20 个小兵 +100xp；带出单件价值 ≥10万 +100xp */
+var PASS_MAX_LEVEL = 20;
+var PASS_REWARDS = [
+  { lv:1,  name:'1级奖励', gift:'金币 ×5000',            apply:function(){ money += 5000; } },
+  { lv:2,  name:'2级奖励', gift:'重生卡 ×1',              apply:function(){ reviveCards += 1; } },
+  { lv:3,  name:'3级奖励', gift:'2级绿钢弹解锁',           apply:function(){ unlockAmmo(2); } },
+  { lv:4,  name:'4级奖励', gift:'金币 ×12000',            apply:function(){ money += 12000; } },
+  { lv:5,  name:'5级奖励', gift:'图形币 ×100',            apply:function(){ gcoin += 100; } },
+  { lv:6,  name:'6级奖励', gift:'3级蓝钨弹解锁',           apply:function(){ unlockAmmo(3); } },
+  { lv:7,  name:'7级奖励', gift:'金币 ×20000',            apply:function(){ money += 20000; } },
+  { lv:8,  name:'8级奖励', gift:'重生卡 ×2',              apply:function(){ reviveCards += 2; } },
+  { lv:9,  name:'9级奖励', gift:'图形币 ×200',            apply:function(){ gcoin += 200; } },
+  { lv:10, name:'10级奖励',gift:'4级紫芯弹解锁',           apply:function(){ unlockAmmo(4); } },
+  { lv:11, name:'11级奖励',gift:'金币 ×35000',            apply:function(){ money += 35000; } },
+  { lv:12, name:'12级奖励',gift:'图形币 ×300',            apply:function(){ gcoin += 300; } },
+  { lv:13, name:'13级奖励',gift:'重生卡 ×3',              apply:function(){ reviveCards += 3; } },
+  { lv:14, name:'14级奖励',gift:'5级金穿甲弹解锁',         apply:function(){ unlockAmmo(5); } },
+  { lv:15, name:'15级奖励',gift:'金币 ×60000',            apply:function(){ money += 60000; } },
+  { lv:16, name:'16级奖励',gift:'图形币 ×500',            apply:function(){ gcoin += 500; } },
+  { lv:17, name:'17级奖励',gift:'重生卡 ×5',              apply:function(){ reviveCards += 5; } },
+  { lv:18, name:'18级奖励',gift:'6级红聚能弹解锁',         apply:function(){ unlockAmmo(6); } },
+  { lv:19, name:'19级奖励',gift:'金币 ×100000',           apply:function(){ money += 100000; } },
+  { lv:20, name:'20级终极奖励',gift:'图形币 ×1000 + 金币 ×20万', apply:function(){ gcoin += 1000; money += 200000; } }
+];
+function passLevel() { return Math.min(PASS_MAX_LEVEL, Math.floor(passXp / 100)); }
+function unlockAmmo(lv) { if (ownedAmmo.indexOf(lv) < 0) { ownedAmmo.push(lv); ownedAmmo.sort(); } }
+
 var ITEM_DEFS = [
   { name:'工业螺栓', short:'螺栓', rarity:'common', value:35, kind:'材料', sources:['supply','weapon','ai'] },
   { name:'防水胶带', short:'胶带', rarity:'common', value:48, kind:'材料', sources:['supply','medical','ai'] },
@@ -2347,6 +2468,7 @@ var ITEM_DEFS = [
   { name:'战地急救箱', short:'急救箱', rarity:'rare', value:520, kind:'医疗', sources:['medical','safe','ai'], equip:'med', heal:80 },
   { name:'加密数据硬盘', short:'加密盘', rarity:'epic', value:1450, kind:'情报', sources:['safe','ai'] },
   { name:'热成像模块', short:'热成像', rarity:'epic', value:1680, kind:'装备', sources:['weapon','safe','ai'] },
+  { name:'战术夜视仪', short:'夜视仪', rarity:'legendary', value:8800, kind:'装备', sources:['safe','ai'], shopOnly:true },   /* S2：黑夜地图必备，持有即在夜图恢复视野 */
   { name:'实验性药剂', short:'实验药', rarity:'epic', value:1320, kind:'医疗', sources:['medical','safe','ai'], equip:'med', heal:100 },
   { name:'军用凝固血清', short:'血清', rarity:'legendary', value:2800, kind:'医疗', sources:['safe','ai'], equip:'med', heal:120 },
   { name:'纳米修复剂', short:'纳米剂', rarity:'mythic', value:6600, kind:'医疗', sources:['safe'], equip:'med', heal:150 },
@@ -2455,7 +2577,7 @@ var CARD_DROPS = (function () {
    等级 1~60，靠每局结算经验升级。三张地图对应三个等级门槛：
      山地雷达站（低风险）Lv.1 → 废弃工业区（中风险）Lv.20 → 港口仓储区（超高风险）Lv.40
    经验 = 撤离基础 + 击杀 + 带出价值 + 行动时长，再乘地图风险系数。 */
-var RISK_XP = { '低风险':0.9, '中风险':1, '超高风险':1.3 };
+var RISK_XP = { '低风险':0.9, '中风险':1, '超高风险':1.3, '绝密':1.5 };
 function riskXpMul(map) { return RISK_XP[(map && map.risk) || '中风险'] || 1; }
 var playerXp = 0, savedMapId = null;
 /* W16.32：配装价值门槛 —— 只算主战装备（武器 + 护甲），限制带多好的枪甲进图 */
@@ -2702,7 +2824,9 @@ var KEY_ACTIONS = [
   { id:'bag',      name:'背包',          def:'KeyI' },
   { id:'map',      name:'地图',          def:'KeyO' },
   { id:'med',      name:'治疗',          def:'KeyH' },
-  { id:'sfx',      name:'音效开关',      def:'KeyM' }
+  { id:'sfx',      name:'音效开关',      def:'KeyM' },
+  { id:'micOn',    name:'开麦（队内语音）', def:'KeyP' },
+  { id:'micOff',   name:'关麦',          def:'KeyQ' }
 ];
 var KEY_DEF = {};
 KEY_ACTIONS.forEach(function(a){ KEY_DEF[a.id] = a.def; });
@@ -3201,6 +3325,15 @@ var equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:nul
 /* W6.3：安全箱两格存放在 SECURE_SLOTS（见上方定义），死亡也不掉落 */
 var stash = [], money = 4500, totalRuns = 0, totalExtracts = 0, totalKills = 0, kindStats = {};
 var reviveCards = 0;   /* W17.22：重生卡数量，随存档云端同步 */
+/* ===== S2 测试服新功能：图形币 / 通行证 / 子弹等级 / 皮肤（与正式服隔离） ===== */
+var gcoin = 0;                       /* 图形币：充值获得，购买皮肤 */
+var passXp = 0;                      /* 赛季通行证经验：击杀/高价值带出累积 */
+var passClaimed = [];                /* 已领取的通行证等级奖励 */
+var ammoLevel = 1;                   /* 当前使用子弹等级 1~6（白绿蓝紫金红） */
+var ownedAmmo = [1];                 /* 已解锁的子弹等级 */
+var ownedSkins = ['default'];        /* 已拥有的皮肤 id */
+var activeSkin = 'default';          /* 当前使用皮肤 */
+var shopCat = 'all';                 /* 商店当前分类 */
 /* W6：安全箱走「升级」流程，不占用商店货架 */
 var gearDefs = ITEM_DEFS.filter(function(d) { return d.equip && d.equip !== 'safebox'; });
 var kindMap = {};
@@ -3328,7 +3461,11 @@ function saveGame() {
       run:bag.map(serItem), secure:SECURE_SLOTS.map(serItem), cards:CARDPACK_SLOTS.map(serItem), runActive:!runEnded && !player.dead,
       stats:{ runs:totalRuns, extracts:totalExtracts, kills:totalKills, xp:playerXp },
       mapId:(selectedMap && selectedMap.id) || 'radar',
-      kindStats:kindStats, ts:Date.now()
+      kindStats:kindStats,
+      /* S2 新功能存档 */
+      s2x:{ gcoin:gcoin, passXp:passXp, passClaimed:passClaimed, ammoLevel:ammoLevel,
+            ownedAmmo:ownedAmmo, ownedSkins:ownedSkins, activeSkin:activeSkin },
+      ts:Date.now()
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
     if (typeof cloudScheduleSave === 'function') cloudScheduleSave(data);   // W9：登录后自动上云
@@ -3356,6 +3493,7 @@ function applySaveData(data) {
   savedMapId = data.mapId || 'radar';
   kindStats = data.kindStats || {};
   RUN_BAG = (data.run || []).map(deItem);
+  readS2x(data);
   if (!data.ts) data.ts = Date.now();               // 补时间戳，避免后续比较永远判定云端更新
   return true;
 }
@@ -3381,12 +3519,31 @@ function loadGame() {
   savedMapId = data.mapId || 'radar';
   kindStats = data.kindStats || {};
   RUN_BAG = (data.run || []).map(deItem);
+  readS2x(data);
   return true;
+}
+/* S2：读取新功能存档字段（读不到就保持默认） */
+function readS2x(data) {
+  var x = data && data.s2x;
+  if (!x) return;
+  gcoin = Math.max(0, Number(x.gcoin) || 0);
+  passXp = Math.max(0, Number(x.passXp) || 0);
+  passClaimed = Array.isArray(x.passClaimed) ? x.passClaimed : [];
+  ammoLevel = Math.max(1, Math.min(6, Number(x.ammoLevel) || 1));
+  ownedAmmo = Array.isArray(x.ownedAmmo) && x.ownedAmmo.length ? x.ownedAmmo.slice() : [1];
+  if (ownedAmmo.indexOf(1) < 0) ownedAmmo.push(1);
+  if (ownedAmmo.indexOf(ammoLevel) < 0) ammoLevel = 1;
+  ownedSkins = Array.isArray(x.ownedSkins) && x.ownedSkins.length ? x.ownedSkins.slice() : ['default'];
+  if (ownedSkins.indexOf('default') < 0) ownedSkins.push('default');
+  activeSkin = x.activeSkin || 'default';
+  if (ownedSkins.indexOf(activeSkin) < 0) activeSkin = 'default';
 }
 function newSave() {
   money = 4500; totalRuns = 0; totalExtracts = 0; totalKills = 0; kindStats = {};
   reviveCards = 0;
   playerXp = 0; savedMapId = 'radar';
+  gcoin = 0; passXp = 0; passClaimed = []; ammoLevel = 1; ownedAmmo = [1];
+  ownedSkins = ['default']; activeSkin = 'default';
   stash = []; equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:null, safebox:null, cardpack:null }; RUN_BAG = []; SECURE_SLOTS = [null, null];
   // 初始物资：一把短枪 + 轻甲 + 挎包 + 两卷绷带 + 一把备用短枪（可在仓库卖掉换钱）
   ['制式短枪','制式短枪','轻型防弹背心','战术挎包','轻型胸挂','消毒绷带','消毒绷带','战术安全箱','简易卡包'].forEach(function(name) {
@@ -3636,34 +3793,103 @@ function renderStash() {
     grid.appendChild(card);
   });
 }
+/* S2：商店分类 —— 武器/护甲/头盔/背包/胸挂/医疗/子弹/房卡/卡包/安全箱/变卖物 */
+var SHOP_CATS = [
+  { id:'all', name:'全部' }, { id:'weapon', name:'武器' }, { id:'armor', name:'护甲' },
+  { id:'helmet', name:'头盔' }, { id:'pack', name:'背包' }, { id:'rig', name:'胸挂' },
+  { id:'med', name:'医疗' }, { id:'ammo', name:'子弹' }, { id:'card', name:'房卡' },
+  { id:'cardpack', name:'卡包' }, { id:'safebox', name:'安全箱' }, { id:'loot', name:'变卖物' }
+];
+function shopCatOf(d) {
+  if (d.__s2ammo) return 'ammo';
+  if (/夜视/.test(d.name || '')) return 'helmet';
+  if (d.card) return 'card';
+  if (d.equip === 'cardpack') return 'cardpack';
+  if (d.equip === 'safebox') return 'safebox';
+  if (d.kind === '武器') return 'weapon';
+  if (d.kind === '护甲') return 'armor';
+  if (d.kind === '头盔') return 'helmet';
+  if (d.kind === '背包') return 'pack';
+  if (d.kind === '胸挂') return 'rig';
+  if (d.kind === '医疗') return 'med';
+  return 'loot';
+}
 function renderShop() {
   var grid = document.getElementById('shop-grid'); grid.innerHTML = '';
+  /* 分类栏 */
+  var catsBox = document.getElementById('shop-cats');
+  if (catsBox) {
+    catsBox.innerHTML = '';
+    SHOP_CATS.forEach(function(c) {
+      var b = document.createElement('button'); b.type = 'button';
+      b.textContent = c.name;
+      if (c.id === shopCat) b.className = 'active';
+      b.addEventListener('click', function() { shopCat = c.id; renderShop(); });
+      catsBox.appendChild(b);
+    });
+  }
   var list = [];
   gearDefs.forEach(function(d) { if (!d.hidden) list.push(d); });   /* S1 W17.8：简易卡包不上架 */
-  /* S1：安全箱上架 —— 4 格 $1500 / 6 格 $10005 / 9 格 $40005（默认 2 格免费自带，不上架） */
+  /* S1：安全箱上架 —— 默认 2 格免费自带，不上架 */
   ITEM_DEFS.filter(function(d) { return d.equip === 'safebox' && d.shopOnly; }).forEach(function(d) { list.push(d); });
   ['野战医疗包','战地急救箱','实验性药剂'].forEach(function(n) {
     list.push(ITEM_DEFS.filter(function(d) { return d.name === n; })[0]);
   });
-  KEYCARDS.forEach(function(d) { list.push(d); });   /* S1 W17.8：六种房卡全部上架 */
-  /* W17.15：变卖物全部上架 —— 收藏品 / 情报 / 电子 / 稀世宝石 / 绝密科技 / 绝密图纸都能直接买 */
+  KEYCARDS.forEach(function(d) { list.push(d); });   /* S1 W17.8：房卡全部上架 */
+  /* W17.15：变卖物全部上架 */
   ITEM_DEFS.filter(function(d) { return !d.equip && !d.card && !d.hidden && !d.noSell &&
     (d.kind === '收藏品' || d.kind === '情报' || d.kind === '电子' || d.kind === '稀世宝石' || d.kind === '绝密科技' || d.kind === '绝密图纸'); })
     .forEach(function(d) { list.push(d); });
+  /* S2：夜视仪上架（黑夜地图必备，买进仓库即生效） */
+  ITEM_DEFS.filter(function(d) { return /夜视/.test(d.name || ''); }).forEach(function(d) { list.push(d); });
+  /* S2：1~6 级子弹上架（购买即解锁该等级，可点击切换使用） */
+  AMMO_LEVELS.forEach(function(a) {
+    list.push({ __s2ammo:a.lv, name:a.name, short:'子弹', rarity:a.rarity, value:a.price, kind:'子弹' });
+  });
+  /* 按分类过滤 */
+  if (shopCat !== 'all') list = list.filter(function(d) { return shopCatOf(d) === shopCat; });
   list.forEach(function(def) {
+    var isAmmo = !!def.__s2ammo;
+    var ammoLv = isAmmo ? def.__s2ammo : 0;
     var probe = { name:def.name, value:def.value, rarity:def.rarity };
-    var price = buyPrice(probe);
+    var price = isAmmo ? def.value : buyPrice(probe);
     var owned = stash.filter(function(it) { return it.name === def.name; }).length;
     var card = document.createElement('div'); card.className = 'shop-card';
+    var metaLine = isAmmo ? ('伤害 ×' + ammoDef(ammoLv).dmgMul.toFixed(2)) : itemMetaText(def);
+    var ownLine = isAmmo ? (ownedAmmo.indexOf(ammoLv) >= 0 ? (ammoLevel === ammoLv ? '使用中' : '已解锁·点使用') : '未解锁') : ('已持有 ' + owned);
     card.innerHTML = itemIcon(def) +
       '<span class="shop-name"><span class="' + def.rarity + '-text">' + def.name + '</span></span>' +
       '<span class="shop-price">$' + price + '</span>' +
-      '<span class="shop-owned">' + itemMetaText(def) + '</span>' +
-      '<span class="shop-owned">已持有 ' + owned + '</span>';
+      '<span class="shop-owned">' + metaLine + '</span>' +
+      '<span class="shop-owned">' + ownLine + '</span>';
     var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'buy-btn';
-    btn.textContent = '购买';
     btn.dataset.def = def.name;
-    if (money < price) { btn.disabled = true; btn.textContent = '金币不足'; }
+    if (isAmmo) {
+      if (ownedAmmo.indexOf(ammoLv) >= 0) {
+        btn.textContent = (ammoLevel === ammoLv ? '使用中' : '使用');
+        if (ammoLevel === ammoLv) btn.disabled = true;
+        btn.addEventListener('click', function() {
+          ammoLevel = ammoLv; saveGame();
+          showToast('已切换子弹：' + def.name + '（伤害 ×' + ammoDef(ammoLv).dmgMul.toFixed(2) + '）');
+          renderShop(); renderLoadout();
+        });
+      } else {
+        btn.textContent = '解锁';
+        if (money < price) { btn.disabled = true; btn.textContent = '币不足'; }
+        btn.addEventListener('click', function() {
+          if (money < price) return;
+          money -= price; shopBuyCount++;
+          unlockAmmo(ammoLv); ammoLevel = ammoLv;
+          showToast('解锁并装备：' + def.name + '，-' + '$' + price);
+          saveGame(); cloudAutoSync('buy-ammo');
+          if (window.__rcRefresh) window.__rcRefresh();
+          renderStash(); renderLoadout(); renderShop(); refreshStartScreen();
+        });
+      }
+      card.appendChild(btn); grid.appendChild(card); return;
+    }
+    btn.textContent = '购买';
+    if (money < price) { btn.disabled = true; btn.textContent = '哈哈币不足'; }
     btn.addEventListener('click', function() {
       if (money < price) return;
       money -= price;
@@ -3724,7 +3950,7 @@ function closeStash() { stashOpen = false; stashOverlay.classList.remove('open')
 document.getElementById('stash-close').addEventListener('click', closeStash);
 stashOverlay.addEventListener('click', function(e) { if (e.target === stashOverlay) closeStash(); });
 document.getElementById('reset-save').addEventListener('click', function() {
-  if (!confirm('确定清空存档？仓库、金币、配装都会重置。')) return;
+  if (!confirm('确定清空存档？仓库、哈哈币、配装都会重置。')) return;
   try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
   newSave(); bag = new Array(BASE_BAG_SIZE).fill(null); BAG_SIZE = BASE_BAG_SIZE; RUN_BAG = [];
   applyLoadoutOnRun(true); renderStash(); renderLoadout(); renderShop(); renderLoot();
@@ -3735,7 +3961,7 @@ document.getElementById('go-shop').addEventListener('click', function() { switch
 document.getElementById('check-update').addEventListener('click', function() {
   if (typeof window.__checkUpdate === 'function') window.__checkUpdate(true);
 });
-/* W6：安全箱升级 —— 花金币解锁更大的保底容量，死亡不掉 */
+/* W6：安全箱升级 —— 花哈哈币解锁更大的保底容量，死亡不掉 */
 function safeboxStageIndex() {
   var cur = equip.safebox ? (equip.safebox.secure || 0) : 0;
   for (var i = SAFEBOX_STAGES.length - 1; i >= 0; i--) if (SAFEBOX_STAGES[i].secure <= cur) return i;
@@ -3750,7 +3976,7 @@ document.getElementById('upgrade-safebox').addEventListener('click', upgradeSafe
 document.getElementById('quick-restock').addEventListener('click', function() {
   var def = ITEM_DEFS.filter(function(d) { return d.name === '野战医疗包'; })[0];
   var price = buyPrice(def) * 2;
-  if (money < price) { showToast('金币不足，需要 $' + price); return; }
+  if (money < price) { showToast('哈哈币不足，需要 $' + price); return; }
   money -= price;
   for (var i = 0; i < 2; i++) stash.push(createItem(def));
   showToast('补给完成：医疗包 ×2，-$' + price);
@@ -4738,6 +4964,9 @@ addEventListener('keydown', function(e) {
   if (matchKey(e, 'bag') && !e.repeat) { e.preventDefault(); toggleBag(); }
   else if (matchKey(e, 'map') && !e.repeat) { e.preventDefault(); if (mapOpen()) closeMap(); else openMap(); }
   else if (matchKey(e, 'sfx') && !e.repeat) { e.preventDefault(); toggleSfx(); }
+  /* S2：端游 P 开麦 / Q 关麦（联机队内语音） */
+  else if (matchKey(e, 'micOn') && !e.repeat) { e.preventDefault(); if (window.__mpVoiceStart) window.__mpVoiceStart(); }
+  else if (matchKey(e, 'micOff') && !e.repeat) { e.preventDefault(); if (window.__mpVoiceStop) window.__mpVoiceStop(); }
   else if (matchKey(e, 'interact') && !e.repeat && !lootOpen) {
     e.preventDefault();
     /* W17.48：撤离改为进圈自动触发，F 不再开始/取消撤离 */
@@ -4824,8 +5053,10 @@ function completeExtraction() {
     kindStats[it.name] = Math.max(0.45, (kindStats[it.name] || 1) - 0.03);
   });
   totalRuns++; totalExtracts++; totalKills += kills;
+  /* S2：赛季通行证经验 —— 每 20 杀 +100xp；带出单件 ≥10万 +100xp（成功撤离才计入） */
+  if (typeof grantPassXp === 'function') grantPassXp(kills, filled);
   /* W8 数值平衡：撤离奖金按地图风险分档，高风险高回报 */
-  var riskBonus = { '低风险':600, '中风险':1200, '超高风险':2600 };
+  var riskBonus = { '低风险':600, '中风险':1200, '超高风险':2600, '绝密':4000 };
   var bonus = riskBonus[selectedMap ? selectedMap.risk : '中风险'] || 1200;
   money += bonus;
   /* W16.21：结算经验（撤离成功） */
@@ -5532,8 +5763,10 @@ function shoot() {
   // W6：每把枪有自己的散布、弹速与有效射程
   var a = player.angle + (Math.random() - .5) * g.spread;
   var sp = g.bulletSpeed || 720;
+  /* S2：子弹等级伤害加成（1~6 级倍率不同） */
+  var shotDmg = Math.round(g.dmg * (typeof ammoDmgMul === 'function' ? ammoDmgMul() : 1));
   bullets.push({ x: player.x + Math.cos(player.angle) * 24, y: player.y + Math.sin(player.angle) * 24,
-    vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.2, fromEnemy: false, dmg: g.dmg,
+    vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1.2, fromEnemy: false, dmg: shotDmg,
     range: g.range || 760, flown: 0 });
   shake = Math.min(shake + 1.2, 4); muzzle = 0.045;
   sfx('shoot');
@@ -5600,7 +5833,7 @@ var BOSS = {
   arrow:null, arrows:null, charge:null,   // 技能视觉状态
   skillCd:0
 };
-function isTopMap() { return !!(selectedMap && selectedMap.id === 'port'); }
+function isTopMap() { return !!(selectedMap && (selectedMap.id === 'port' || selectedMap.id === 'night')); }
 /* W17.40：BOSS 地图配置 —— 绝密图(port)原数值；第二模式(industrial 废弃工业区)同样有 BOSS，
    但所有数值都除以二（BOSS 血 125 / 护卫 2 个 77 血 / 冲撞 23 / 万箭 20）。 */
 function bossMapCfg() {
@@ -5610,6 +5843,8 @@ function bossMapCfg() {
     boxCount:10, boxWeights:{ legendary:78, mythic:22 } };          /* 绝密：10 件，只出金/红 */
   if (id === 'industrial') return { bossHp:250, guards:2, guardHp:77, dmgCharge:23, dmgArrow:20, arrowParts:23,
     boxCount:5, boxWeights:{ epic:62, legendary:30, mythic:8 } };    /* 机密：5 件，只出紫/金/红 */
+  if (id === 'night') return { bossHp:320, guards:4, guardHp:160, dmgCharge:48, dmgArrow:42, arrowParts:48,
+    boxCount:12, boxWeights:{ legendary:70, mythic:30 } };          /* S2 绝密黑夜：比港口更硬、红货更多 */
   return null;
 }
 /* 本图普通 AI 总数（按 aiDist 求和）—— BOSS 唤醒条件「清光全部人机」用 */
@@ -7489,6 +7724,8 @@ function render() {
     }
     ctx.restore();
   }
+  /* S2：黑夜地图视野遮罩 —— 画在世界之上、HUD 之下 */
+  if (typeof drawNightOverlay === 'function') drawNightOverlay(ctx);
   ctx.textAlign = 'left';
   ctx.fillStyle = '#0b0e14'; ctx.fillRect(10, 10, 130, 14);
   ctx.fillStyle = player.hp > 30 ? '#4ade80' : '#f87171';
@@ -7850,6 +8087,7 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
   var playAt = 0;
   window.__mpVoicePlay = playVoice;
   window.__mpVoiceStop = function() { if (micOn) micStop(false); };
+  window.__mpVoiceStart = function() { if (!micOn) micStart(); };   /* S2：端游 P 键开麦 */
   function bind() {
     btn = document.getElementById('mic-btn');
     if (!btn) return;
@@ -8020,6 +8258,19 @@ var keyRoomDoors = [];     /* 本局所有还没刷开的房卡门（可交互�
     MAP_ZONE_SETS[id].forEach(function (z) { var r = txRect(z, k); z.x = r.x; z.y = r.y; });
   }
 })();
+/* S2：黑夜地图复用港口(绝密)的完整布局/墙体/撤离/房卡配置，独立 id，地面更暗 */
+(function () {
+  function cp(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
+  MAP_WALL_SETS.night = (MAP_WALL_SETS.port || []).map(function (w) { return { x:w.x, y:w.y, w:w.w, h:w.h }; });
+  MAP_PLANS.night = { ground:'#0b1018',
+    pts:(MAP_PLANS.port.pts || []).map(function (p) { return p.slice(); }),
+    types:(MAP_PLANS.port.types || []).slice() };
+  MAP_ZONE_SETS.night = (MAP_ZONE_SETS.port || []).map(function (z) { return cp(z); });
+  MAP_EXTRACT_SETS.night = (MAP_EXTRACT_SETS.port || []).map(function (e) { return cp(e); });
+  MAP_CONTAINER_SETS.night = (MAP_CONTAINER_SETS.port || []).slice();
+  KEY_ROOM_PLANS.night = (KEY_ROOM_PLANS.port || []).map(function (p) { return cp(p); });
+  CARD_SWIPE_COST.night = 3;
+})();
 var MAPS = [
   /* W16.22：顺序即等级门槛顺序——低风险 → 中风险 → 超高风险 */
   { id:'radar', name:'山地雷达站', gearMax:7000, unlocked:true, size:'3200 × 2000',
@@ -8036,7 +8287,13 @@ var MAPS = [
     risk:'超高风险', lootLabel:'爆率很高', starChance:0.001, aiDiff:1.4,
     lootMul:{ common:0.8, uncommon:0.9, rare:2.3, epic:2.9, legendary:2.9, mythic:2.5 },   /* W16.85：爆率上调 */
     aiDist:{ factory:{scav:3,pmc:5,sniper:2}, depot:{scav:2,pmc:5,sniper:1}, airport:{scav:2,pmc:3,sniper:2} },   /* W17.35：开局铺满 25 个（3+5+2 + 2+5+1 + 2+3+2 = 25），死透不补刷 */
-    desc:'重兵把守的货运港口，AI 更硬更狠（血量与伤害 +40%），加密保险箱与军用武器箱遍布堆场。高风险高回报。' }
+    desc:'重兵把守的货运港口，AI 更硬更狠（血量与伤害 +40%），加密保险箱与军用武器箱遍布堆场。高风险高回报。' },
+  /* ===== S2 测试服：黑夜地图（绝密难度 / 战备 30 万 / 视野受限，需夜视仪）===== */
+  { id:'night', name:'暗夜封锁区', gearMin:300000, unlocked:true, size:'3200 × 2000',
+    risk:'绝密', lootLabel:'爆率极高', starChance:0.001, aiDiff:1.5, night:true,
+    lootMul:{ common:0.6, uncommon:0.8, rare:2.6, epic:3.2, legendary:3.4, mythic:3.0 },
+    aiDist:{ factory:{scav:4,pmc:5,sniper:2}, depot:{scav:3,pmc:5,sniper:2}, airport:{scav:3,pmc:4,sniper:2} },
+    desc:'入夜后的封锁区，能见度极低——没有夜视仪几乎看不清十米外。重兵巡逻，红货遍地，是绝密级玩家的终极舞台。' }
 ];
 /* W16.22：按存档里记住的地图恢复选中（loadGame 在 MAPS 定义之前执行，所以在这里落地） */
 var selectedMap = MAPS.filter(function(m) { return m.id === savedMapId; })[0] || MAPS[0];
@@ -8200,7 +8457,8 @@ function renderMapCard() {
     if (!m) return;
     btn.classList.toggle('active', m === selectedMap);
     btn.classList.remove('locked');
-    btn.innerHTML = m.name + '<br>' + m.risk;
+    btn.innerHTML = (m.night ? '🌙 ' : '') + m.name + '<br>' + (m.night ? '绝密 · 战备30万' : m.risk);
+    if (m.night) btn.style.borderColor = m === selectedMap ? '#a78bfa' : '#6d28d9';
   });
 }
 
@@ -8346,7 +8604,7 @@ document.getElementById('start-check-update').addEventListener('click', function
   if (typeof window.__checkUpdate === 'function') window.__checkUpdate(true);
 });
 document.getElementById('start-reset').addEventListener('click', function() {
-  if (!confirm('确定清空存档？仓库、金币、配装都会重置。')) return;
+  if (!confirm('确定清空存档？仓库、哈哈币、配装都会重置。')) return;
   try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
   newSave(); bag = new Array(BASE_BAG_SIZE).fill(null); BAG_SIZE = BASE_BAG_SIZE; RUN_BAG = [];
   applyLoadoutOnRun(true); renderStash(); renderLoadout(); renderShop(); renderLoot(); refreshStartScreen();
@@ -9012,7 +9270,7 @@ function afterAcctReady() {
   }
 })();
 
-/* ============ W9.5：排行榜（总价值 = 金币 + 仓库 + 装备 + 安全箱） ============ */
+/* ============ W9.5：排行榜（总价值 = 哈哈币 + 仓库 + 装备 + 安全箱） ============ */
 function calcTotalWorth() {
   var t = Math.max(0, Math.round(money));
   stash.forEach(function(it) { if (it) t += it.value || 0; });
@@ -9042,38 +9300,58 @@ function lbFetch() {
   /* 多取一些，过滤掉兜底昵称后仍能凑够一屏 */
   return sbApi('/rest/v1/leaderboard?select=user_id,nick,total,money,extracts,kills,updated_at&order=total.desc,nick.asc&limit=100', {});   /* W17.16：与正式服同一份榜单 */
 }
+/* S2 排行榜规则：①物资号（昵称含物资/材料/批发/倒卖/商人）逐出榜单；②策划移入「私服专区」不占名次 */
+var LB_STOCK_KEYWORDS = ['物资','材料','批发','倒卖','商人','仓库号','小号物资'];
+function lbIsStockNick(nick) {
+  var n = String(nick || '');
+  for (var i = 0; i < LB_STOCK_KEYWORDS.length; i++) if (n.indexOf(LB_STOCK_KEYWORDS[i]) >= 0) return true;
+  return false;
+}
+function lbIsOfficial(nick) { return !!(typeof officialBadge === 'function' && officialBadge(nick)); }
+function lbRow(r, label, rankCls) {
+  var myId = sbSess && sbSess.user && sbSess.user.id;
+  var li = document.createElement('li');
+  if (myId && r.user_id === myId) li.className = 'me';
+  var nm = document.createElement('div'); nm.className = 'nm';
+  nm.textContent = label + (r.nick || '无名干员');
+  var sub = '撤离 ' + (r.extracts || 0) + ' · 击杀 ' + (r.kills || 0);
+  if (myId && r.user_id === myId) sub += ' · 这是你';
+  var sm = document.createElement('small'); sm.textContent = sub;
+  nm.appendChild(sm);
+  var tv = document.createElement('div'); tv.className = 'tv';
+  tv.textContent = '$' + (r.total || 0).toLocaleString('zh-CN');
+  var rk = document.createElement('div'); rk.className = 'rk';
+  rk.textContent = rankCls;
+  li.appendChild(rk); li.appendChild(nm); li.appendChild(tv);
+  return li;
+}
 function lbRender(rows) {
   var ul = document.getElementById('lb-list');
   var empty = document.getElementById('lb-empty');
   if (!ul) return;
   ul.innerHTML = '';
-  /* W16.1：和好友列表同一套过滤 —— 无名干员 / 指挥官等兜底昵称、以及黑名单里的测试号不上榜 */
+  /* 基础过滤：测试服玩家 + 有效昵称 + 非黑名单；物资号直接剔除 */
   rows = (rows || []).filter(function(r) {
     if (!r) return false;
-    if (typeof isS2Nick === 'function' && !isS2Nick(r.nick)) return false;   /* W18.1：测试服榜单只显示测试服玩家 */
+    if (typeof isS2Nick === 'function' && !isS2Nick(r.nick)) return false;
     if (frIsBadNick(r.nick)) return false;
     if (r.user_id && frIsHidden(r.user_id)) return false;
+    if (lbIsStockNick(r.nick)) return false;                 /* 物资号逐出排行榜 */
     return true;
   });
-  if (!rows.length) { empty.style.display = 'block'; return; }
+  /* 策划单独归入私服专区，不参与主排名 */
+  var officials = rows.filter(function(r) { return lbIsOfficial(r.nick); });
+  var normal = rows.filter(function(r) { return !lbIsOfficial(r.nick); });
+  if (!normal.length && !officials.length) { empty.style.display = 'block'; return; }
   empty.style.display = 'none';
-  var myId = sbSess && sbSess.user && sbSess.user.id;
-  rows.forEach(function(r, i) {
-    var li = document.createElement('li');
-    if (myId && r.user_id === myId) li.className = 'me';
-    var nm = document.createElement('div'); nm.className = 'nm';
-    nm.textContent = (i + 1) + '. ' + (r.nick || '无名干员');
-    var sub = '撤离 ' + (r.extracts || 0) + ' · 击杀 ' + (r.kills || 0);
-    if (myId && r.user_id === myId) sub += ' · 这是你';
-    var sm = document.createElement('small'); sm.textContent = sub;
-    nm.appendChild(sm);
-    var tv = document.createElement('div'); tv.className = 'tv';
-    tv.textContent = '$' + (r.total || 0).toLocaleString('zh-CN');
-    var rk = document.createElement('div'); rk.className = 'rk';
-    rk.textContent = ['#1', '#2', '#3'][i] || (i + 1);
-    li.appendChild(rk); li.appendChild(nm); li.appendChild(tv);
-    ul.appendChild(li);
-  });
+  normal.forEach(function(r, i) { ul.appendChild(lbRow(r, (i + 1) + '. ', ['#1','#2','#3'][i] || (i + 1))); });
+  if (officials.length) {
+    var sep = document.createElement('li');
+    sep.style.cssText = 'justify-content:center;color:#c084fc;font-size:11px;letter-spacing:.14em;padding:10px 0 4px;border-top:1px dashed #4c1d95;margin-top:6px';
+    sep.textContent = '— 策划 · 私服专区（不参与排名）—';
+    ul.appendChild(sep);
+    officials.forEach(function(r) { ul.appendChild(lbRow(r, '★ ', '私服')); });
+  }
 }
 function lbOpen() {
   var ov = document.getElementById('lb-overlay');
@@ -12933,6 +13211,16 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W18.2', t:'2026年12月11日 13:45', items:[
+    { k:'商店分类', d:'商店货架加了分类标签：武器/护甲/头盔/背包/胸挂/医疗/子弹/房卡/卡包/安全箱/变卖物，点一下就只看那一类，找东西更快' },
+    { k:'子弹分级', d:'新增 1~6 级子弹（白/绿/蓝/紫/金/红），等级越高伤害越高、价格越贵。商店里买子弹即解锁并可随时切换使用，开火伤害按子弹等级加成' },
+    { k:'赛季通行证', d:'新增 S2 赛季通行证：每击杀 20 名小兵 +100xp、带出单件价值 10 万以上 +100xp，每 100xp 升 1 级共 20 级，解锁的等级奖励可点「领取」拿到金币/重生卡/图形币/高级子弹' },
+    { k:'黑夜地图', d:'新增第 4 张地图「暗夜封锁区」：绝密难度、战备要求 30 万、爆率极高，但能见度极低——不戴夜视仪几乎看不清，需高价购买夜视头盔或搜到夜视仪才能看清战场' },
+    { k:'主页人物图', d:'主页大厅改成左右两半：左边新增干员人物立绘（会跟着你换的皮肤变），右边保留原来的按钮和内容' },
+    { k:'排行榜', d:'排行榜调整：物资号（昵称带物资/材料/批发等）直接逐出榜单；策划单独放进「私服专区」展示，不占正式名次' },
+    { k:'开麦键位', d:'端游新增开麦/关麦键位：默认 P 开麦、Q 关麦（可在设置里自调）；手游开麦按钮照旧屏幕点按，键位设置里也能改' },
+    { k:'图形币皮肤', d:'新增图形币（充值礼包获得），可到「图形币·皮肤」商店购买 6 款人物涂装，换装后大厅立绘和局内角色配色都会变，纯外观不影响属性' }
+  ]},
   { v:'W18.1', t:'2026年12月9日 22:18', items:[
     { k:'账号隔离', d:'测试服账号与正式服彻底分开、不再通用！在测试服注册的是独立账号，正式服的账号密码登不进测试服，两边互不干扰' },
     { k:'名字后缀', d:'测试服里所有玩家名字后面统一带「（测试服）」，账号面板、排行榜、好友、房间、头顶昵称全员可见，一眼分清是不是测试服玩家' },
@@ -12957,12 +13245,12 @@ var CHANGELOG = [
     { k:'修复', d:'电脑/平板宽屏打开游戏，主菜单只占屏幕左边一小块、右边一大片空白、底部还被裁掉一截 —— 现在菜单会按整个屏幕等比放大居中铺满，和手机上一样大、一样协调' }
   ]},
   { v:'W17.57', t:'2026年12月6日 17:15', items:[
-    { k:'重大修复', d:'修复所有账号登录都「同步失败」的问题 —— 迁移到 OhBase 后新库的表少了「唯一约束」，游戏存档写入全部报错，所以谁登都存不上。数据一条没丢（账号/存档/金币/装备/排行榜全在），现在写入方式改成不依赖那个约束，存档、排行榜、昵称、联机全部恢复正常同步' },
+    { k:'重大修复', d:'修复所有账号登录都「同步失败」的问题 —— 迁移到 OhBase 后新库的表少了「唯一约束」，游戏存档写入全部报错，所以谁登都存不上。数据一条没丢（账号/存档/哈哈币/装备/排行榜全在），现在写入方式改成不依赖那个约束，存档、排行榜、昵称、联机全部恢复正常同步' },
     { k:'说明', d:'之前没能同步进去的进度不用重打：现在重新登录一次、正常玩一会儿就会自动把本机存档同步到云端' }
   ]},
   { v:'W17.56', t:'2026年12月6日 16:45', items:[
     { k:'重大', d:'后端从 unbase（Supabase 限制多、长期不用会自动停）迁移到 OhBase —— 更稳定、不会自动停服。全部数据已原样搬运：16 个账号、55 份存档、144 条好友、16 个排行榜、128 条消息、联机房间数据，一条不丢' },
-    { k:'说明', d:'账号、密码、存档、金币、装备、好友、排行榜全部保留，登录方式不变；如果掉登录，用原来的昵称密码重新登录一次即可，数据都在' }
+    { k:'说明', d:'账号、密码、存档、哈哈币、装备、好友、排行榜全部保留，登录方式不变；如果掉登录，用原来的昵称密码重新登录一次即可，数据都在' }
   ]},
   { v:'W17.55', t:'2026年12月6日 16:05', items:[
     { k:'修复', d:'竖屏/窄屏（手机竖着玩、手机切电脑网页）人物变得极小、几乎看不见、画面像放出整张地图 —— 原因是视野倍率按屏幕宽度算，窄屏时算出不到 1 把人物缩小了。现在加了下限，窄屏不再缩小人物，恢复原来熟悉的大小' },
@@ -13063,7 +13351,7 @@ var CHANGELOG = [
     { k:'新增', d:'联机开麦：对局内右下新增「🎤 开麦」按钮，点击开/关麦；开麦后全队实时语音（音量随距离衰减），关麦即静音，退出对局自动关麦' }
   ]},
   { v:'W17.22', t:'2026年11月29日 17:30', items:[
-    { k:'新增', d:'充值商店：重生卡 ¥0.5 / 10万金币 ¥0.1 / 25万金币 ¥0.2 / 50万金币 ¥0.5 / 250万金币 ¥2，微信收款码付款后凭兑换码秒到账' },
+    { k:'新增', d:'充值商店：重生卡 ¥0.5 / 10万哈哈币 ¥0.1 / 25万哈哈币 ¥0.2 / 50万哈哈币 ¥0.5 / 250万哈哈币 ¥2，微信收款码付款后凭兑换码秒到账' },
     { k:'新增', d:'战术重生：持有重生卡阵亡时可原地复活，背包物品、带入装备、当前位置全部不变' }
   ]},
   { v:'W17.21', t:'2026年11月29日 16:00', items:[
@@ -13081,11 +13369,11 @@ var CHANGELOG = [
     { k:'修复', d:'联机「吸兵大法」修复：以前队友一开枪，附近人机就突然全围到你脸上——根因是队友端开枪的噪音错改了回放敌人的巡逻目标。现在队友开枪只惊动房主端的 AI（两边表现一致），队友端人机稳稳按房主快照行动，不再瞬移吸人' }
   ]},
   { v:'W17.17', t:'2026年11月27日 20:45', items:[
-    { k:'修复', d:'重要修复：测试期登录过的同学打开新版本会显示测试期的旧档（东西「不见了」）——已修复，打开自动切回正式身份并载入云端正式存档，仓库、金币、装备原样恢复' }
+    { k:'修复', d:'重要修复：测试期登录过的同学打开新版本会显示测试期的旧档（东西「不见了」）——已修复，打开自动切回正式身份并载入云端正式存档，仓库、哈哈币、装备原样恢复' }
   ]},
   { v:'W17.16', t:'2026年11月27日 20:00', items:[
     { k:'赛季', d:'S1 赛季「源头」正式上线！版本号迈入全新的 W17.16，不再是测试服' },
-    { k:'账号', d:'账号彻底与 S0 正式服合体：直接用正式服账号登录，仓库、金币、战绩、好友、排行榜原封不动，进游戏就是你现在的一切' },
+    { k:'账号', d:'账号彻底与 S0 正式服合体：直接用正式服账号登录，仓库、哈哈币、战绩、好友、排行榜原封不动，进游戏就是你现在的一切' },
     { k:'清理', d:'所有测试服账号与测试数据已彻底删除，服务器只保留正式数据' },
     { k:'简化', d:'删掉上线弹窗等过渡提示，打开游戏直接玩' }
   ]},
@@ -13224,7 +13512,7 @@ var CHANGELOG = [
   ]},
   { v:'W16.80', t:'2026年11月19日 18:40', items:[
     '修复每次大退重进都要重新登录的问题：登录状态现在会一直记住，不用再输昵称密码',
-    '重进游戏后金币、仓库、装备自动从云端恢复，不会再变成初始账号',
+    '重进游戏后哈哈币、仓库、装备自动从云端恢复，不会再变成初始账号',
   ]},
   { v:'W16.79', t:'2026年11月19日 13:40', items:[
     '手机端新增换弹按钮：弹匣不满时按钮金色高亮提醒，装填中显示倒计时',
@@ -13795,10 +14083,13 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
   var PAY_WX = '红狼';   /* 主策划微信号（收款码昵称），想改就改这里 */
   var GOODS = [
     { item:'revive', qty:1,        name:'重生卡 ×1',        desc:'局内死亡后原地复活，背包物品 / 装备 / 位置全部不变', price:'¥0.50' },
-    { item:'gold',   qty:100000,   name:'10 万金币礼包',    desc:'购买物资用的金币 ×100,000',                         price:'¥0.10' },
-    { item:'gold',   qty:250000,   name:'25 万金币礼包',    desc:'金币 ×250,000',                                    price:'¥0.20' },
-    { item:'gold',   qty:500000,   name:'50 万大礼包',      desc:'金币 ×500,000',                                    price:'¥0.50' },
-    { item:'gold',   qty:2500000,  name:'250 万大礼包',     desc:'金币 ×2,500,000 —— 一份顶半天搜刮',                price:'¥2.00' }
+    { item:'gold',   qty:100000,   name:'10 万哈哈币礼包',    desc:'购买物资用的哈哈币 ×100,000',                         price:'¥0.10' },
+    { item:'gold',   qty:250000,   name:'25 万哈哈币礼包',    desc:'哈哈币 ×250,000',                                    price:'¥0.20' },
+    { item:'gold',   qty:500000,   name:'50 万大礼包',      desc:'哈哈币 ×500,000',                                    price:'¥0.50' },
+    { item:'gold',   qty:2500000,  name:'250 万大礼包',     desc:'哈哈币 ×2,500,000 —— 一份顶半天搜刮',                price:'¥2.00' },
+    { item:'gcoin',  qty:100,      name:'图形币 ×100',      desc:'图形币 ×100 —— 购买人物皮肤（可在皮肤商店换装）',      price:'¥0.50' },
+    { item:'gcoin',  qty:500,      name:'图形币 ×500',      desc:'图形币 ×500 —— 解锁高级皮肤更划算',                  price:'¥2.00' },
+    { item:'gcoin',  qty:1200,     name:'图形币 ×1200',     desc:'图形币 ×1200 —— 全皮肤收集首选',                    price:'¥4.00' }
   ];
   var ov = document.getElementById('recharge-overlay');
   var msgEl = document.getElementById('rc-msg');
@@ -13812,9 +14103,10 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 
   function rcMsg(t) { if (msgEl) msgEl.textContent = t || ''; }
   function refreshBalance() {
-    var m = document.getElementById('rc-money'), r = document.getElementById('rc-revive');
+    var m = document.getElementById('rc-money'), r = document.getElementById('rc-revive'), gc = document.getElementById('rc-gcoin');
     if (m) m.textContent = (typeof money === 'number' ? money.toLocaleString() : '0');
     if (r) r.textContent = (typeof reviveCards === 'number' ? reviveCards : 0);
+    if (gc) gc.textContent = (typeof gcoin === 'number' ? gcoin.toLocaleString() : '0');
   }
   function renderGoods() {
     if (!rcGoods) return;
@@ -13822,7 +14114,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     GOODS.forEach(function(g, i) {
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'rc-good';
-      b.innerHTML = '<span class="rc-ico">' + (g.item === 'revive' ? '🩸' : '💰') + '</span>' +
+      b.innerHTML = '<span class="rc-ico">' + (g.item === 'revive' ? '🩸' : (g.item === 'gcoin' ? '🎨' : '💰')) + '</span>' +
         '<span class="rc-info"><span class="rc-nm">' + g.name + '</span><span class="rc-ds">' + g.desc + '</span></span>' +
         '<span class="rc-price">' + g.price + '</span>';
       b.addEventListener('click', function() { showPay(i); });
@@ -13862,9 +14154,10 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
       var d = rows[0].data;
       if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) {} }
       if (!d || d.used) { codeBtn.disabled = false; rcMsg('这个兑换码已经用过了'); return; }
-      if (d.item !== 'revive' && d.item !== 'gold') { codeBtn.disabled = false; rcMsg('兑换码内容异常'); return; }
+      if (d.item !== 'revive' && d.item !== 'gold' && d.item !== 'gcoin') { codeBtn.disabled = false; rcMsg('兑换码内容异常'); return; }
       /* 到账 */
       if (d.item === 'revive') { reviveCards = (reviveCards || 0) + (Number(d.qty) || 1); }
+      else if (d.item === 'gcoin') { gcoin = (gcoin || 0) + (Number(d.qty) || 0); }
       else { money = (money || 0) + (Number(d.qty) || 0); }
       if (typeof saveGame === 'function') saveGame();
       if (typeof cloudAutoSync === 'function') cloudAutoSync('redeem');
@@ -13876,7 +14169,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
         method:'PATCH', headers:{ 'Prefer':'return=minimal', 'Content-Type':'application/json' }, body:body
       }).catch(function(){});
       codeBtn.disabled = false; codeIn.value = '';
-      rcMsg('✅ 到账成功：' + (d.item === 'revive' ? ('重生卡 ×' + (Number(d.qty)||1)) : ('金币 ×' + Number(d.qty).toLocaleString())));
+      rcMsg('✅ 到账成功：' + (d.item === 'revive' ? ('重生卡 ×' + (Number(d.qty)||1)) : (d.item === 'gcoin' ? ('图形币 ×' + Number(d.qty).toLocaleString()) : ('哈哈币 ×' + Number(d.qty).toLocaleString()))));
       refreshBalance();
       if (typeof showToast === 'function') showToast('充值到账成功！');
     }).catch(function(e) {
@@ -13968,6 +14261,233 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
   /* 供主菜单刷新余额 */
   window.__rcRefresh = refreshBalance;
 })();
+
+/* ============================================================================
+   S2 测试服新功能模块：赛季通行证 / 图形币皮肤 / 主页立绘 / 黑夜视野 / 面板绑定
+   独立于正式服，所有数据只在本文件（S2.html）内生效
+   ============================================================================ */
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- 皮肤：改变玩家配色（含大厅立绘与局内角色） ---------- */
+  var PLAYER_BASE = JSON.parse(JSON.stringify(TROOP_PAL.player));
+  var SKINS = [
+    { id:'default', name:'默认涂装', price:0,
+      colors:{ suit:'#0e7490', dark:'#0a3d4d', plate:'#22d3ee', edge:'#a5f3fc', pants:'#0c4a5e', boots:'#67e8f9', visor:'#a5f3fc', pack:'#134e5a' } },
+    { id:'desert', name:'沙漠黄蜂', price:150,
+      colors:{ suit:'#a16207', dark:'#713f12', plate:'#facc15', edge:'#fef08a', pants:'#78350f', boots:'#ca8a04', visor:'#fde047', pack:'#92400e' } },
+    { id:'arctic', name:'极地雪影', price:300,
+      colors:{ suit:'#e2e8f0', dark:'#94a3b8', plate:'#f8fafc', edge:'#ffffff', pants:'#cbd5e1', boots:'#f1f5f9', visor:'#bae6fd', pack:'#94a3b8' } },
+    { id:'crimson', name:'绯红猎手', price:600,
+      colors:{ suit:'#b91c1c', dark:'#7f1d1d', plate:'#f87171', edge:'#fca5a5', pants:'#7f1d1d', boots:'#ef4444', visor:'#fca5a5', pack:'#991b1b' } },
+    { id:'phantom', name:'幻影紫电', price:1000,
+      colors:{ suit:'#6d28d9', dark:'#4c1d95', plate:'#c084fc', edge:'#e9d5ff', pants:'#4c1d95', boots:'#a855f7', visor:'#d8b4fe', pack:'#5b21b6' } },
+    { id:'aurum', name:'至臻鎏金', price:2000,
+      colors:{ suit:'#b45309', dark:'#78350f', plate:'#fbbf24', edge:'#fde68a', pants:'#92400e', boots:'#f59e0b', visor:'#fef3c7', pack:'#b45309' } }
+  ];
+  function skinById(id) { return SKINS.filter(function(s) { return s.id === id; })[0] || SKINS[0]; }
+  function applySkin() {
+    var s = skinById(activeSkin);
+    for (var k in PLAYER_BASE) TROOP_PAL.player[k] = (s.colors[k] != null ? s.colors[k] : PLAYER_BASE[k]);
+  }
+
+  /* ---------- 主页干员立绘（左半大厅） ---------- */
+  function drawHeroPortrait() {
+    var cv = $('hero-portrait-canvas'); if (!cv || !cv.getContext) return;
+    var c = cv.getContext('2d');
+    c.clearRect(0, 0, cv.width, cv.height);
+    /* 背景光晕 */
+    var grd = c.createRadialGradient(cv.width/2, cv.height*0.4, 10, cv.width/2, cv.height*0.5, cv.height*0.7);
+    grd.addColorStop(0, 'rgba(56,189,248,.16)'); grd.addColorStop(1, 'rgba(11,21,34,0)');
+    c.fillStyle = grd; c.fillRect(0, 0, cv.width, cv.height);
+    /* 地面投影 */
+    c.save();
+    c.translate(cv.width/2, cv.height*0.5 + 78);
+    c.scale(0.5, 0.22);
+    c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(0, 0, 70, 0, 6.283); c.fill();
+    c.restore();
+    /* 角色：复用现有绘制函数 */
+    var P = TROOP_PAL.player, r = 120;
+    c.save();
+    c.translate(cv.width/2, cv.height*0.46);
+    try {
+      if (typeof drawTrooperBody === 'function') drawTrooperBody(c, r, 0, false, P, 'player', playerLookForHero());
+      if (typeof drawTrooperGun === 'function') drawTrooperGun(c, r, -0.5, P, 'player', 0, false, (playerLookForHero()||{}).weapon);
+    } catch (e) {}
+    c.restore();
+    var nameEl = $('hp-name');
+    if (nameEl) nameEl.textContent = '干员 · ' + skinById(activeSkin).name;
+  }
+  function playerLookForHero() {
+    try { if (typeof playerLook === 'function') return playerLook(); } catch (e) {}
+    return { pack: equip.pack ? 1 : 0, weapon: equip.weapon ? equip.weapon.rarity : null };
+  }
+
+  /* ---------- 黑夜视野遮罩 ---------- */
+  function hasNightVision() {
+    /* 夜视仪：装备特勤夜视头盔(legendary)或原型动力头盔(mythic)，或仓库/背包里有「夜视仪」道具 */
+    var h = equip && equip.helmet;
+    if (h && (h.rarity === 'legendary' || h.rarity === 'mythic')) return true;
+    var all = (stash || []).concat(bag || []).concat(RUN_BAG || []);
+    for (var i = 0; i < all.length; i++) {
+      var it = all[i];
+      if (it && (/夜视/.test(it.name || '') || /热成像/.test(it.name || ''))) return true;
+    }
+    return false;
+  }
+  function drawNightOverlay(c) {
+    if (!selectedMap || !selectedMap.night) return;
+    if (typeof viewW !== 'number') return;
+    var nv = hasNightVision();
+    var cx = viewW / 2, cy = viewH / 2;
+    var radius = nv ? Math.max(viewW, viewH) * 0.95 : Math.min(viewW, viewH) * 0.30;
+    var grd = c.createRadialGradient(cx, cy, radius * 0.25, cx, cy, radius);
+    if (nv) {
+      grd.addColorStop(0, 'rgba(6,20,14,0)');
+      grd.addColorStop(0.75, 'rgba(6,20,14,.10)');
+      grd.addColorStop(1, 'rgba(4,12,10,.55)');
+      c.fillStyle = 'rgba(10,30,22,.12)'; c.fillRect(0, 0, viewW, viewH);
+    } else {
+      grd.addColorStop(0, 'rgba(1,3,8,.05)');
+      grd.addColorStop(0.55, 'rgba(1,3,8,.55)');
+      grd.addColorStop(1, 'rgba(0,1,4,.97)');
+    }
+    c.fillStyle = grd; c.fillRect(0, 0, viewW, viewH);
+    /* 提示 */
+    if (!nv) {
+      c.save();
+      c.fillStyle = 'rgba(248,113,113,.9)'; c.font = 'bold 12px ui-monospace, monospace';
+      c.textAlign = 'center';
+      c.fillText('⚠ 夜间能见度极低 · 装备夜视仪或夜视头盔', cx, viewH - 46);
+      c.restore();
+    }
+  }
+  window.drawNightOverlay = drawNightOverlay;
+
+  /* ---------- 通行证经验结算 ---------- */
+  function grantPassXp(kills, items) {
+    var add = 0;
+    var kq = Math.floor((kills || 0) / 20);
+    if (kq > 0) add += kq * 100;
+    var hi = 0;
+    (items || []).forEach(function(it) { if (it && (it.value || 0) >= 100000) hi++; });
+    if (hi > 0) add += hi * 100;
+    if (add > 0) {
+      var before = passLevel();
+      passXp += add;
+      var after = passLevel();
+      showToast('🎖️ 赛季通行证 +' + add + 'xp' + (after > before ? ' · 升到 Lv.' + after + '（去领奖）' : ''));
+      saveGame();
+    }
+  }
+  window.grantPassXp = grantPassXp;
+
+  /* ---------- 通行证面板 ---------- */
+  function renderPass() {
+    var lvEl = $('pass-lv'), xpEl = $('pass-xp'), bar = $('pass-bar-fill'), box = $('pass-rewards');
+    var lv = passLevel();
+    if (lvEl) lvEl.textContent = 'Lv.' + lv;
+    if (xpEl) xpEl.textContent = passXp;
+    if (bar) bar.style.width = (lv >= PASS_MAX_LEVEL ? 100 : (passXp % 100)) + '%';
+    var sub = $('pass-open-sub'); if (sub) sub.textContent = 'Lv.' + lv + ' · 击杀/带出升级领奖';
+    if (!box) return;
+    box.innerHTML = '';
+    PASS_REWARDS.forEach(function(r) {
+      var got = passClaimed.indexOf(r.lv) >= 0;
+      var unlocked = lv >= r.lv;
+      var d = document.createElement('div');
+      d.className = 'pass-reward' + (got ? ' got' : '');
+      d.innerHTML = '<div class="pl">Lv.' + r.lv + '</div><div class="gn">' + r.gift + '</div>';
+      var b = document.createElement('button'); b.type = 'button';
+      if (got) { b.textContent = '已领取'; b.disabled = true; }
+      else if (!unlocked) { b.textContent = '未解锁'; b.disabled = true; }
+      else { b.textContent = '领取'; b.addEventListener('click', function() {
+        r.apply(); passClaimed.push(r.lv); saveGame();
+        if (window.__rcRefresh) window.__rcRefresh();
+        showToast('🎖️ 已领取 ' + r.name + '：' + r.gift);
+        renderPass(); renderSkins(); refreshStartScreen(); drawHeroPortrait();
+      }); }
+      d.appendChild(b); box.appendChild(d);
+    });
+  }
+
+  /* ---------- 皮肤面板 ---------- */
+  function renderSkins() {
+    var gEl = $('skin-gcoin'), sub = $('skin-open-sub'), box = $('skin-list');
+    if (gEl) gEl.textContent = gcoin;
+    if (sub) sub.textContent = '图形币 ' + gcoin + ' · 购买外观';
+    if (!box) return;
+    box.innerHTML = '';
+    SKINS.forEach(function(s) {
+      var owned = ownedSkins.indexOf(s.id) >= 0;
+      var active = activeSkin === s.id;
+      var card = document.createElement('div'); card.className = 'skin-card' + (active ? ' active' : '');
+      var sw = document.createElement('div'); sw.className = 'skin-swatch';
+      var c = s.colors;
+      sw.style.background = 'linear-gradient(135deg,' + c.suit + ' 0%,' + c.plate + ' 50%,' + c.dark + ' 100%)';
+      var nm = document.createElement('div'); nm.className = 'sn'; nm.textContent = s.name;
+      var b = document.createElement('button'); b.type = 'button';
+      if (active) { b.textContent = '使用中'; b.disabled = true; }
+      else if (owned) { b.textContent = '使用'; b.addEventListener('click', function() {
+        activeSkin = s.id; applySkin(); saveGame(); showToast('已换装：' + s.name);
+        renderSkins(); drawHeroPortrait();
+      }); }
+      else { b.textContent = '🎨 ' + s.price + ' 图形币';
+        if (gcoin < s.price) { b.disabled = true; b.textContent = '图形币不足'; }
+        b.addEventListener('click', function() {
+          if (gcoin < s.price) return;
+          gcoin -= s.price; ownedSkins.push(s.id); activeSkin = s.id; applySkin(); saveGame();
+          cloudAutoSync('buy-skin');
+          showToast('购买并换装：' + s.name);
+          renderSkins(); drawHeroPortrait(); refreshStartScreen();
+        }); }
+      card.appendChild(sw); card.appendChild(nm); card.appendChild(b); box.appendChild(card);
+    });
+  }
+
+  /* ---------- 刷新主菜单里的新 UI ---------- */
+  function refreshS2UI() {
+    var sub = $('pass-open-sub'); if (sub) sub.textContent = 'Lv.' + passLevel() + ' · 击杀/带出升级领奖';
+    var ssub = $('skin-open-sub'); if (ssub) ssub.textContent = '图形币 ' + gcoin + ' · 购买外观';
+    drawHeroPortrait();
+  }
+
+  /* ---------- 面板开关与事件 ---------- */
+  function bind() {
+    var passOv = $('pass-overlay'), skinOv = $('skin-overlay');
+    function open(ov) { if (ov) { ov.classList.add('show'); if (typeof syncPortraitPanels === 'function') syncPortraitPanels(); } }
+    function close(ov) { if (ov) { ov.classList.remove('show'); if (typeof syncPortraitPanels === 'function') syncPortraitPanels(); } }
+    var po = $('pass-open'); if (po) po.addEventListener('click', function() { renderPass(); open(passOv); });
+    var pc = $('pass-close'); if (pc) pc.addEventListener('click', function() { close(passOv); });
+    if (passOv) passOv.addEventListener('click', function(e) { if (e.target === passOv) close(passOv); });
+    var so = $('skin-open'); if (so) so.addEventListener('click', function() { renderSkins(); open(skinOv); });
+    var sc = $('skin-close'); if (sc) sc.addEventListener('click', function() { close(skinOv); });
+    if (skinOv) skinOv.addEventListener('click', function(e) { if (e.target === skinOv) close(skinOv); });
+    /* ESC 关闭 */
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') { if (passOv && passOv.classList.contains('show')) close(passOv);
+        if (skinOv && skinOv.classList.contains('show')) close(skinOv); }
+    });
+  }
+
+  /* ---------- 初始化 ---------- */
+  function init() {
+    applySkin();
+    bind();
+    refreshS2UI();
+    /* 挂到主菜单刷新链：每次刷新主菜单时同步新 UI（不重复绑定） */
+    var orig = window.refreshStartScreen;
+    if (typeof orig === 'function' && !orig.__s2wrapped) {
+      var wrapped = function() { try { return orig.apply(this, arguments); } finally { try { refreshS2UI(); } catch (e) {} } };
+      wrapped.__s2wrapped = true;
+      window.refreshStartScreen = wrapped;
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+
 </script>
 
 </body>
