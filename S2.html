@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.3 2026-12-11 18:45';   // S2 测试服：干员立绘移到作战区域大卡片并放大显示、修复手机旋转下面板按钮点了没反应、黑夜图战备30万→3万
+  var BUILD = 'W18.4 2026-12-11 19:25';   // S2 测试服：夜视仪可穿戴、作战区域整块只显示干员且点击选皮肤、回菜单恢复横屏、立绘实时刷新、发码工具支持图形币
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1206,14 +1206,14 @@
   .deploy-map .m-tags i { font-style:normal; padding:3px 8px; border:1px solid #24475a; border-radius:3px;
     color:#7fa6b8; font-size:10px; letter-spacing:.06em; }
   /* S2 W18.3：作战区域大卡片 = 干员立绘（替换原地图介绍卡，显示更大） */
-  .hero-deploy { position:relative; display:flex; align-items:center; gap:10px;
-    min-height:210px; flex:1 1 auto; padding:10px 14px; text-align:left; border:1px solid #1f5f6d; border-radius:8px; cursor:pointer;
+  .hero-deploy { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+    min-height:210px; flex:1 1 auto; padding:8px 14px; text-align:center; border:1px solid #1f5f6d; border-radius:8px; cursor:pointer;
     background:radial-gradient(130% 120% at 28% 18%, #16394c 0%, #0d1a28 56%, #0c1522 100%); color:#e2e8f0; overflow:hidden;
     transition:border-color .18s, transform .18s, box-shadow .18s; }
   .hero-deploy:hover { border-color:var(--cyan); transform:translateY(-1px); box-shadow:0 8px 26px rgba(34,211,238,.16); }
-  .hero-deploy #hero-portrait-canvas { flex:0 0 auto; width:min(62%,340px); height:auto; aspect-ratio:560/360; display:block;
+  .hero-deploy #hero-portrait-canvas { flex:0 1 auto; width:auto; max-width:100%; height:min(100%,330px); aspect-ratio:560/360; display:block;
     border-radius:8px; filter:drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
-  .hero-deploy .hero-info { position:relative; z-index:1; display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
+  .hero-deploy .hero-info { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:2px; min-width:0; }
   .hero-deploy .m-tag { position:relative; z-index:1; color:#67e8f9; font-size:10px; letter-spacing:.18em; }
   .hero-deploy .m-name { position:relative; z-index:1; margin-top:1px; font-size:22px; letter-spacing:.05em; font-weight:700; }
   .hero-deploy .hp-name { font-size:13px; color:#fbbf24; font-weight:700; letter-spacing:.04em; }
@@ -1340,10 +1340,9 @@
     .deploy-map .m-desc { font-size:10px; margin-top:4px; line-height:1.5; max-width:100%; }
     .deploy-map .m-tags i { font-size:9px; padding:2px 6px; }
     .deploy-map .m-ready { display:none; }
-    .hero-deploy { min-height:0; flex:1 1 auto; padding:6px 10px; gap:8px; }
-    .hero-deploy #hero-portrait-canvas { width:min(52%,240px); }
-    .hero-deploy .m-name { font-size:17px; margin-top:2px; }
-    .hero-deploy .m-ready { display:none; }
+    .hero-deploy { min-height:0; flex:1 1 auto; padding:4px 10px; gap:2px; }
+    .hero-deploy #hero-portrait-canvas { width:auto; max-width:100%; height:min(100%,190px); }
+    .hero-deploy .m-name, .hero-deploy .m-ready { display:none; }
     .map-grid { margin-top:7px; gap:7px; }
     .map-mini { padding:6px 8px; font-size:10px; line-height:1.4; }
     .loadout-mini { gap:6px; }
@@ -1394,10 +1393,9 @@
   html.pl-rotated .ls-compact .deploy-map .m-desc { font-size:10px; margin-top:4px; line-height:1.5; max-width:100%; }
   html.pl-rotated .ls-compact .deploy-map .m-tags i { font-size:9px; padding:2px 6px; }
   html.pl-rotated .ls-compact .deploy-map .m-ready { display:none; }
-  html.pl-rotated .ls-compact .hero-deploy { min-height:0; flex:1 1 auto; padding:6px 10px; gap:8px; }
-  html.pl-rotated .ls-compact .hero-deploy #hero-portrait-canvas { width:min(50%,230px); }
-  html.pl-rotated .ls-compact .hero-deploy .m-name { font-size:17px; margin-top:2px; }
-  html.pl-rotated .ls-compact .hero-deploy .m-ready { display:none; }
+  html.pl-rotated .ls-compact .hero-deploy { min-height:0; flex:1 1 auto; padding:4px 10px; gap:2px; }
+  html.pl-rotated .ls-compact .hero-deploy #hero-portrait-canvas { width:auto; max-width:100%; height:min(100%,180px); }
+  html.pl-rotated .ls-compact .hero-deploy .m-name, html.pl-rotated .ls-compact .hero-deploy .m-ready { display:none; }
   html.pl-rotated .ls-compact .map-grid { margin-top:7px; gap:7px; }
   html.pl-rotated .ls-compact .map-mini { padding:6px 8px; font-size:10px; line-height:1.4; }
   html.pl-rotated .ls-compact .loadout-mini { gap:6px; }
@@ -1805,18 +1803,19 @@
     <div class="start-main">
       <section class="start-card">
         <div class="card-title"><h2>作战区域</h2><span id="map-level-hint">Lv.1 解锁</span></div>
-        <button id="map-deploy" class="hero-deploy" type="button" aria-label="干员立绘 · 点击直接出发">
+        <button id="map-deploy" class="hero-deploy" type="button" aria-label="干员外观 · 点击更换皮肤">
           <canvas id="hero-portrait-canvas" width="560" height="360" aria-label="干员立绘"></canvas>
           <div class="hero-info">
-            <div class="m-tag" id="map-tag">已解锁 · 中风险</div>
-            <div class="m-name" id="map-name">废弃工业区</div>
             <div class="hp-name" id="hp-name">干员 · 默认涂装</div>
-            <div class="hp-skin-tip">在「图形币 · 皮肤」里更换外观</div>
-            <span class="m-ready">点击直接出发 →</span>
+            <div class="hp-skin-tip">点击这里 · 选择已有皮肤 →</div>
           </div>
+          <!-- W18.4：地图信息保留在隐藏节点（renderMapCard 依赖），但整块不再显示，只展示干员 -->
           <div style="display:none">
+            <div class="m-tag" id="map-tag"></div>
+            <div class="m-name" id="map-name"></div>
             <div class="m-desc" id="map-desc"></div>
             <div class="m-tags" id="map-tags"></div>
+            <span class="m-ready"></span>
           </div>
         </button>
         <div class="map-grid" id="map-grid">
@@ -2415,7 +2414,8 @@ var EQUIP_SLOTS = [
   { key:'rig', label:'胸挂', short:'挂' },
   { key:'med', label:'医疗', short:'药' },
   { key:'cardpack', label:'卡包', short:'卡' },
-  { key:'safebox', label:'安全箱', short:'箱' }
+  { key:'safebox', label:'安全箱', short:'箱' },
+  { key:'nv', label:'夜视仪', short:'视' }   /* S2 W18.4：夜视仪独立装备槽 */
 ];
 /* W6：5 把枪数值（伤害 / 弹匣 / 装填 / 射频 / 精度 / 弹速） */
 var WEAPON_UPGRADES = {
@@ -2489,7 +2489,7 @@ var ITEM_DEFS = [
   { name:'战地急救箱', short:'急救箱', rarity:'rare', value:520, kind:'医疗', sources:['medical','safe','ai'], equip:'med', heal:80 },
   { name:'加密数据硬盘', short:'加密盘', rarity:'epic', value:1450, kind:'情报', sources:['safe','ai'] },
   { name:'热成像模块', short:'热成像', rarity:'epic', value:1680, kind:'装备', sources:['weapon','safe','ai'] },
-  { name:'战术夜视仪', short:'夜视仪', rarity:'legendary', value:8800, kind:'装备', sources:['safe','ai'], shopOnly:true },   /* S2：黑夜地图必备，持有即在夜图恢复视野 */
+  { name:'战术夜视仪', short:'夜视仪', rarity:'legendary', value:8800, kind:'装备', sources:['safe','ai'], shopOnly:true, equip:'nv' },   /* S2 W18.4：夜视仪可穿戴到「夜视仪」槽，穿上即在夜图恢复视野 */
   { name:'实验性药剂', short:'实验药', rarity:'epic', value:1320, kind:'医疗', sources:['medical','safe','ai'], equip:'med', heal:100 },
   { name:'军用凝固血清', short:'血清', rarity:'legendary', value:2800, kind:'医疗', sources:['safe','ai'], equip:'med', heal:120 },
   { name:'纳米修复剂', short:'纳米剂', rarity:'mythic', value:6600, kind:'医疗', sources:['safe'], equip:'med', heal:150 },
@@ -3342,7 +3342,7 @@ else initBgm();
 
 /* ============ W5：仓库、买卖、配装、localStorage 存档 ============ */
 var SAVE_KEY = 'extractionS2.save.v1', SAVE_VER = 2;   // S2 测试服本地存档（与正式服隔离）   // W6：新存档结构（安全箱）
-var equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:null, safebox:null, cardpack:null };  // 装备实例（S1 增加头盔 / 卡包）
+var equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:null, safebox:null, cardpack:null, nv:null };  // 装备实例（S1 头盔/卡包；S2 W18.4 夜视仪槽）
 /* W6.3：安全箱两格存放在 SECURE_SLOTS（见上方定义），死亡也不掉落 */
 var stash = [], money = 4500, totalRuns = 0, totalExtracts = 0, totalKills = 0, kindStats = {};
 var reviveCards = 0;   /* W17.22：重生卡数量，随存档云端同步 */
@@ -3478,7 +3478,7 @@ function saveGame() {
     var data = {
       ver:SAVE_VER, money:money, reviveCards:reviveCards, stash:stash.map(serItem),
       equip:{ weapon:serItem(equip.weapon), armor:serItem(equip.armor), pack:serItem(equip.pack), rig:serItem(equip.rig),
-        med:serItem(equip.med), helmet:serItem(equip.helmet), safebox:serItem(equip.safebox), cardpack:serItem(equip.cardpack) },
+        med:serItem(equip.med), helmet:serItem(equip.helmet), safebox:serItem(equip.safebox), cardpack:serItem(equip.cardpack), nv:serItem(equip.nv) },
       run:bag.map(serItem), secure:SECURE_SLOTS.map(serItem), cards:CARDPACK_SLOTS.map(serItem), runActive:!runEnded && !player.dead,
       stats:{ runs:totalRuns, extracts:totalExtracts, kills:totalKills, xp:playerXp },
       mapId:(selectedMap && selectedMap.id) || 'radar',
@@ -3501,7 +3501,7 @@ function applySaveData(data) {
   equip = { weapon:deItem(data.equip && data.equip.weapon), armor:deItem(data.equip && data.equip.armor),
     pack:deItem(data.equip && data.equip.pack), rig:deItem(data.equip && data.equip.rig),
     med:deItem(data.equip && data.equip.med), helmet:deItem(data.equip && data.equip.helmet), safebox:deItem(data.equip && data.equip.safebox),
-    cardpack:deItem(data.equip && data.equip.cardpack) };
+    cardpack:deItem(data.equip && data.equip.cardpack), nv:deItem(data.equip && data.equip.nv) };
   var ss = (data.secure && data.secure.length) ? data.secure : (data.secure ? [data.secure] : []);
   SECURE_SLOTS = ss.map(function(x) { return deItem(x); });
   syncSecureSlots();
@@ -3528,7 +3528,7 @@ function loadGame() {
   equip = { weapon:deItem(data.equip && data.equip.weapon), armor:deItem(data.equip && data.equip.armor),
     pack:deItem(data.equip && data.equip.pack), rig:deItem(data.equip && data.equip.rig),
     med:deItem(data.equip && data.equip.med), helmet:deItem(data.equip && data.equip.helmet), safebox:deItem(data.equip && data.equip.safebox),
-    cardpack:deItem(data.equip && data.equip.cardpack) };
+    cardpack:deItem(data.equip && data.equip.cardpack), nv:deItem(data.equip && data.equip.nv) };
   var savedSafe = (data.secure && data.secure.length) ? data.secure : (data.secure ? [data.secure] : []);
   SECURE_SLOTS = savedSafe.map(function(x) { return deItem(x); });
   syncSecureSlots();
@@ -3565,7 +3565,7 @@ function newSave() {
   playerXp = 0; savedMapId = 'radar';
   gcoin = 0; passXp = 0; passClaimed = []; ammoLevel = 1; ownedAmmo = [1];
   ownedSkins = ['default']; activeSkin = 'default';
-  stash = []; equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:null, safebox:null, cardpack:null }; RUN_BAG = []; SECURE_SLOTS = [null, null];
+  stash = []; equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:null, safebox:null, cardpack:null, nv:null }; RUN_BAG = []; SECURE_SLOTS = [null, null];
   // 初始物资：一把短枪 + 轻甲 + 挎包 + 两卷绷带 + 一把备用短枪（可在仓库卖掉换钱）
   ['制式短枪','制式短枪','轻型防弹背心','战术挎包','轻型胸挂','消毒绷带','消毒绷带','战术安全箱','简易卡包'].forEach(function(name) {
     var def = ITEM_DEFS.filter(function(d) { return d.name === name; })[0];
@@ -3751,9 +3751,11 @@ function renderLoadout() {
     cell.className = 'slot'; cell.dataset.rarity = it.rarity;
     cell.innerHTML = itemIcon(it) + '<span class="slot-name">' + it.short + '</span><span class="slot-value">' + slotName[it.equip] + ' · 点击穿</span>';
     cell.title = it.name + '（' + itemMetaText(it) + '）';
-    cell.addEventListener('click', function() { equipItem(it); showToast('已装备：' + it.name); });
+      cell.addEventListener('click', function() { equipItem(it); showToast('已装备：' + it.name); });
     gearGrid.appendChild(cell);
   });
+  /* S2 W18.4：装备/换装后立绘实时刷新（人物样子跟随当前配装） */
+  if (typeof window.drawHeroPortrait === 'function') { try { window.drawHeroPortrait(); } catch (e) {} }
 }
 function renderStash() {
   document.getElementById('stash-money').textContent = '$' + Math.round(money);
@@ -8558,6 +8560,10 @@ function showMenu() {
   settlementOverlay.classList.remove('open');
   document.getElementById('start-screen').style.display = '';   // 必须清掉内联 display，否则回菜单黑屏
   refreshStartScreen();
+  /* S2 W18.4：一局结束回菜单强制恢复横屏（结算/竖屏面板可能把页面转成竖屏） */
+  if (typeof syncPortraitPanels === 'function') syncPortraitPanels();
+  else if (typeof applyCssRotate === 'function' && typeof landscapeWanted !== 'undefined' && landscapeWanted
+           && typeof isPortraitMobile === 'function' && isPortraitMobile()) applyCssRotate(true);
   fitStartScreen();
   setTimeout(fitStartScreen, 90);
   if (typeof maybeAutoGift === 'function') maybeAutoGift();      // W16.1：新账号第一次进菜单弹福利
@@ -8599,7 +8605,11 @@ function deployToMap(map, firstRun) {
 }
 
 /* W17.48：5.6s 倒计时已绑在开场「开始游戏」按钮，主界面不再重复计时 */
-document.getElementById('map-deploy').addEventListener('click', function() { deployToMap(selectedMap); });
+/* S2 W18.4：作战区域大卡片改为纯干员展示 —— 点击打开皮肤选择，不再直接出发 */
+document.getElementById('map-deploy').addEventListener('click', function() {
+  if (typeof window.__s2OpenSkins === 'function') window.__s2OpenSkins();
+  else { var so = document.getElementById('skin-open'); if (so) so.click(); }
+});
 document.getElementById('quick-start').addEventListener('click', function() { deployToMap(selectedMap); });
 /* 首次进入操作检测：有触摸且无鼠标 → 选山地雷达站（低风险）；桌面设备保持默认 */
 function detectPlatform() {
@@ -13233,6 +13243,12 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W18.4', t:'2026年12月11日 19:25', items:[
+    { k:'装备', d:'战术夜视仪现在可以「穿戴」了——新增独立夜视仪装备槽，穿上看黑夜图视野全开；仓库里有夜视仪/热成像也照样生效' },
+    { k:'界面', d:'「作战区域」整块现在只显示干员人物立绘，去掉地图名/难度/点击出发等文字；点这块直接打开皮肤面板，挑已有皮肤换装，选图和出发用下方小按钮与快速开始' },
+    { k:'修复', d:'手机上一局结束退出后变竖屏：回主菜单时强制转回横屏；换装/换装备后立绘实时刷新，人物样子跟着当前皮肤与配装走' },
+    { k:'发码', d:'充值发码工具（控制台）新增图形币礼包：图形币 100 / 500 / 1200 三档，发码记录同步显示；金币文案统一改为哈哈币' }
+  ] },
   { v:'W18.3', t:'2026年12月11日 18:45', items:[
     { k:'界面', d:'干员立绘从顶部小图移到「作战区域」那块大卡片里，人物显示更大更清楚；原地图介绍文字整合到卡片内，点卡片仍可直接出发，选图小按钮照常' },
     { k:'修复', d:'手机上部分按钮点了没反应：赛季通行证、图形币皮肤、财富榜等面板在竖屏旋转后错位/点不到，现在打开时整页自动转回竖屏正立显示，按钮恢复正常' },
@@ -14354,7 +14370,9 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 
   /* ---------- 黑夜视野遮罩 ---------- */
   function hasNightVision() {
-    /* 夜视仪：装备特勤夜视头盔(legendary)或原型动力头盔(mythic)，或仓库/背包里有「夜视仪」道具 */
+    /* 夜视仪：穿戴「夜视仪」槽 / 特勤夜视头盔(legendary) / 原型动力头盔(mythic)，或仓库/背包里有夜视仪道具 */
+    var nv = equip && equip.nv;
+    if (nv && (/夜视/.test(nv.name || '') || /热成像/.test(nv.name || ''))) return true;
     var h = equip && equip.helmet;
     if (h && (h.rarity === 'legendary' || h.rarity === 'mythic')) return true;
     var all = (stash || []).concat(bag || []).concat(RUN_BAG || []);
@@ -14392,6 +14410,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     }
   }
   window.drawNightOverlay = drawNightOverlay;
+  window.drawHeroPortrait = drawHeroPortrait;
 
   /* ---------- 通行证经验结算 ---------- */
   function grantPassXp(kills, items) {
@@ -14490,6 +14509,8 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     var pc = $('pass-close'); if (pc) pc.addEventListener('click', function() { close(passOv); });
     if (passOv) passOv.addEventListener('click', function(e) { if (e.target === passOv) close(passOv); });
     var so = $('skin-open'); if (so) so.addEventListener('click', function() { renderSkins(); open(skinOv); });
+    /* W18.4：暴露给作战区域大卡片调用（点人物图 = 打开皮肤选择） */
+    window.__s2OpenSkins = function() { renderSkins(); open(skinOv); };
     var sc = $('skin-close'); if (sc) sc.addEventListener('click', function() { close(skinOv); });
     if (skinOv) skinOv.addEventListener('click', function(e) { if (e.target === skinOv) close(skinOv); });
     /* ESC 关闭 */
