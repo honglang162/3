@@ -240,10 +240,13 @@
     <label>商品</label>
     <select id="code-item">
       <option value="revive|1">🩸 重生卡 ×1 — ¥0.50</option>
-      <option value="gold|100000">💰 10 万金币礼包 — ¥0.10</option>
-      <option value="gold|250000">💰 25 万金币礼包 — ¥0.20</option>
+      <option value="gold|100000">💰 10 万哈哈币礼包 — ¥0.10</option>
+      <option value="gold|250000">💰 25 万哈哈币礼包 — ¥0.20</option>
       <option value="gold|500000">💰 50 万大礼包 — ¥0.50</option>
       <option value="gold|2500000">💰 250 万大礼包 — ¥2.00</option>
+      <option value="gcoin|100">🎨 图形币 ×100 — ¥0.50</option>
+      <option value="gcoin|500">🎨 图形币 ×500 — ¥2.00</option>
+      <option value="gcoin|1200">🎨 图形币 ×1200 — ¥4.00</option>
     </select>
     <label>备注（可选，记是谁买的）</label>
     <input id="code-note" type="text" placeholder="例如：微信名 张三 / 群昵称" autocomplete="off">
@@ -1434,7 +1437,7 @@
       btnG.disabled = false; btnG.textContent = '生成兑换码';
       document.getElementById('code-value').textContent = code;
       document.getElementById('code-info').textContent =
-        (item === 'revive' ? '重生卡 ×' + qty : '金币 ×' + qty.toLocaleString()) +
+        (item === 'revive' ? '重生卡 ×' + qty : (item === 'gcoin' ? '图形币 ×' + qty.toLocaleString() : '哈哈币 ×' + qty.toLocaleString())) +
         (note ? ' · 备注：' + note : '') + ' · 未使用';
       document.getElementById('coderesult').style.display = '';
       window.__devToast('兑换码已生成，复制发给玩家即可', 'ok');
@@ -1461,7 +1464,7 @@
         var d = r.data; if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) {} }
         d = d || {};
         var code = String(r.user_id).replace(/^rc:/, '');
-        var what = d.item === 'revive' ? ('重生卡×' + d.qty) : ('金币×' + (d.qty || 0).toLocaleString());
+        var what = d.item === 'revive' ? ('重生卡×' + d.qty) : (d.item === 'gcoin' ? ('图形币×' + (d.qty || 0).toLocaleString()) : ('哈哈币×' + (d.qty || 0).toLocaleString()));
         return esc(code) + ' · ' + esc(what) + (d.used ? ' · <span style="color:#4ade80">已兑换</span>' : ' · <span style="color:#f0b429">未使用</span>') +
           (d.note ? ' · ' + esc(d.note) : '');
       }).join('<br>');
