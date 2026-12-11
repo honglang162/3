@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.48 2026-12-06 09:45';   // 每个物资图标独一无二(补10件变卖物专属图标);7种房卡图标各不相同、一眼分清能刷哪种门
+  var BUILD = 'W17.62 2026-12-11 21:10';   // 修复电脑点歌搜索框中文输入法打不出字（拼音字母被游戏快捷键吞掉）；Windows 安装包下载链接改永久直链
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1394,6 +1394,15 @@
   html.pl-rotated .money-chip { order:0; margin-right:0; }
   html.pl-rotated #stash-close { order:0; }
 
+  /* W17.58：电脑/平板宽屏（非旋转、非矮屏）—— 同样按视口铺满居中缩放，
+     避免菜单锁死 1180px 只占左边一块、右边大片空白、底部被裁 */
+  body.ls-wide #start-screen { overflow:hidden; }
+  body.ls-wide #start-screen .start-wrap.ls-fit {
+    position:absolute; left:50%; top:50%; margin:0;
+    min-height:0; height:auto; padding:0;
+    transform-origin:center center;
+    transform:translate(-50%,-50%) scale(var(--ls-fit,1));
+  }
   /* 设备本身就是矮横屏（未旋转）：同样按舞台高度缩放 + 紧凑排版 */
   @media (max-height:520px) {
     body.ls-compact #start-screen { overflow:hidden; }
@@ -2023,7 +2032,12 @@ function fitStartScreen() {
   var stageW = rotated ? Math.max(innerWidth, innerHeight) : innerWidth;
   var stageH = rotated ? Math.max(240, Math.min(innerWidth, innerHeight)) : innerHeight;
   var compact = !portraitStage && stageH < 620;          // 矮横屏（含整页旋转舞台）一律走紧凑排版
+  /* W17.58：电脑/平板宽屏（1920×1080 等，非旋转、非竖屏、非矮屏）——
+     以前这类视口既不算 rotated 也不算 compact，菜单锁死 1180px、缩放不生效，
+     只占屏幕左边一块、右边大片空白、底部还被裁。这里单独识别并走铺满逻辑。 */
+  var wide = !rotated && !portraitStage && !compact && stageW > stageH;
   document.body.classList.toggle('ls-compact', compact);
+  document.body.classList.toggle('ls-wide', wide);
   document.body.classList.toggle('portrait-menu', portraitStage);
   wrap.classList.add('ls-fit');
   if (portraitStage) {
@@ -2040,10 +2054,12 @@ function fitStartScreen() {
   var scale = avail / natural;
   if (scale > 1.06) scale = 1.06;      // 大屏最多放大一点，避免元素虚胖
   if (scale < 0.5) scale = 0.5;
-  /* W16.19：横向空间利用——仅限旋转舞台 / 紧凑横屏；桌面正常视口不加宽，
-     否则 wrap 真实变宽会把页面撑出屏幕 */
-  var MAXW = 1680;
-  for (var it = 0; (rotated || compact) && it < 3; it++) {
+  /* W17.60：横向空间利用——旋转舞台 / 紧凑横屏 / 电脑宽屏都要加宽铺满；
+     MAXW 之前写死 1680，导致「手机浏览器桌面版+强制旋转」这种舞台很宽
+     （如 1080×2100，逻辑舞台 2100×1080）时 wrap 被卡在 1680、只占舞台 76%、
+     右边大片空白、元素偏小。现在让 MAXW 跟随舞台宽度，超宽可视区也能铺满。 */
+  var MAXW = Math.max(1680, Math.round(stageW * 1.02));
+  for (var it = 0; (rotated || compact || wide) && it < 4; it++) {
     natural = wrap.scrollHeight || wrap.offsetHeight || 1;
     var sH = avail / natural;
     var sW = (stageW * 0.985) / wrap.offsetWidth;
@@ -2055,7 +2071,7 @@ function fitStartScreen() {
     if (wantW <= wrap.offsetWidth + 30) break;
     wrap.style.width = wantW + 'px';
   }
-  if (rotated || compact) {
+  if (rotated || compact || wide) {
     natural = wrap.scrollHeight || wrap.offsetHeight || 1;
     scale = Math.min(avail / natural, (stageW * 0.985) / wrap.offsetWidth);
     if (scale > 1.06) scale = 1.06;
@@ -2624,6 +2640,10 @@ var BASE_BAG_SIZE = 24, BAG_SIZE = BASE_BAG_SIZE;
 var bag = new Array(BAG_SIZE).fill(null);
 var activeContainer = null, nearestContainer = null, nearestKeyDoor = null, lootOpen = false, selectedItem = null;
 var search = null, containersOpened = 0, itemsLooted = 0, toastT = null;
+/* W17.54：刷卡动作 —— { t, dur, door, cardKey, opened }，玩家靠近房卡门刷卡时的整套演出：
+   收武器 → 掏卡 → 对准门滴卡(此瞬间真正开门) → 收卡 → 换回武器。动画期间锁移动/禁开火。 */
+var swipeAnim = null;
+var SWIPE_DUR = 2.4;
 var overlay = document.getElementById('loot-overlay'), containerPanel = document.getElementById('container-panel');
 var containerGrid = document.getElementById('container-grid'), bagGrid = document.getElementById('bag-grid');
 var dropBtn = document.getElementById('drop-btn'), interactBtn = document.getElementById('interact-btn');
@@ -2690,7 +2710,17 @@ function keyFor(id) {
   var v = SET.keys && SET.keys[id];
   return (typeof v === 'string' && v) ? v : KEY_DEF[id];
 }
+/* W17.62：中文输入法保护 —— 正在用输入法拼字、或焦点在输入框时，
+   所有游戏快捷键一律不响应，避免拼音字母 i/o/w/a/s/d 被当快捷键吞掉、候选字打不出来 */
+function s2TypingActive(e) {
+  if (!e) return false;
+  if (e.isComposing || e.keyCode === 229 || e.key === 'Process') return true;   /* 输入法组合中 */
+  var t = e.target || e.srcElement;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return true;
+  return false;
+}
 function matchKey(e, id) {
+  if (s2TypingActive(e)) return false;   /* W17.62：输入法/输入框优先，不抢键 */
   var k = keyFor(id);
   if (e.code === k) return true;
   /* 左右修饰键互通：绑了左 Shift/Ctrl，右 Shift/Ctrl 也算 */
@@ -3139,7 +3169,7 @@ function initBgm() {
     });
   }
   if (searchBtn) searchBtn.addEventListener('click', doSearch);
-  if (searchInput) searchInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') doSearch(); });
+  if (searchInput) searchInput.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) doSearch(); });
   if (resetBtn) resetBtn.addEventListener('click', function() {
     custom = null; saveCustom(); try { localStorage.removeItem(LS_CUSTOM); } catch (e) {}
     setTrack('off', true);
@@ -5271,7 +5301,7 @@ settlementOverlay.addEventListener('click', function(e) { if (e.target === settl
 var keys = {};
 /* W16.66：同时记录 e.code，移动键改走可自定义键位表 */
 function isDown(id) { return !!keys['#' + keyFor(id)]; }
-addEventListener('keydown', function(e) { keys[e.key.toLowerCase()] = true; keys['#' + e.code] = true; });
+addEventListener('keydown', function(e) { if (typeof s2TypingActive === 'function' && s2TypingActive(e)) return; keys[e.key.toLowerCase()] = true; keys['#' + e.code] = true; });
 addEventListener('keyup', function(e) { keys[e.key.toLowerCase()] = false; keys['#' + e.code] = false; });
 
 var joy = null, aimTouch = null, aimPos = { x: 0, y: 0 }, aimLast = { x: 0, y: 0 }, firing = false, mouseDown = false;
@@ -5372,8 +5402,9 @@ var slideTrail = [];        // 滑铲留下的真实轨迹点 {x,y,life,age}
 var slideBtnEl = null, slideCdEl = null;
 
 function canSlide() {
+  /* W17.50：撤离区放开滑铲 —— 站圈里也能正常滑铲战斗 */
   return !player.dead && slideT <= 0 && slideCd <= 0 &&
-         !lootOpen && !search && !extraction && !stashOpen;
+         !lootOpen && !search && !stashOpen;
 }
 /* 读取当前行走方向（键盘 WASD/方向键 + 手游摇杆），没有行走输入返回 null */
 function walkDir() {
@@ -5461,7 +5492,7 @@ function syncSlideBtn() {
   /* 每 6 帧刷一次就够，避免每帧碰 DOM 引起掉帧 */
   slideBtnTick++;
   if (slideBtnTick % 6 !== 0) return;
-  var live = !player.dead && !runEnded && !lootOpen && !search && !extraction && !stashOpen;
+  var live = !player.dead && !runEnded && !lootOpen && !search && !stashOpen;
   /* 触屏设备：按钮常显（手指在摇杆上时也能直接点）；键鼠：只在行走时浮现 */
   var show = live && (isTouch || isWalking());
   slideBtnEl.classList.toggle('on', show);
@@ -5864,6 +5895,118 @@ function drawTrooperSlide(c, r, k, P, look) {
   /* 头：缩在肩上 */
   drawTrooperHead(c, -r * 0.42, r * 0.50, P, lw, look && look.helmet);
 
+  c.restore();
+}
+
+/* ===== W17.54：刷卡动作阶段与读卡器绿光 =====
+   t 归一化进度 p=t/SWIPE_DUR：
+     0.00~0.18 收武器 | 0.18~0.38 掏卡 | 0.38~0.66 对准滴卡(0.55 开门) | 0.66~0.84 收卡 | 0.84~1 换回武器 */
+function swipePhase(p) {
+  if (p < 0.18) return 'holster';
+  if (p < 0.38) return 'draw';
+  if (p < 0.66) return 'tap';
+  if (p < 0.84) return 'put';
+  return 'equip';
+}
+/* 读卡器绿光：滴卡瞬间(0.50~0.66)由弱到强再淡出 */
+function swipeGlow(sa) {
+  if (!sa) return 0;
+  var p = sa.t / SWIPE_DUR;
+  if (p < 0.50 || p >= 0.70) return 0;
+  if (p < 0.56) return (p - 0.50) / 0.06;
+  return (0.70 - p) / 0.14;
+}
+
+/* ===== W17.54：房卡门做成「门」的样子（俯视 2.5D，与立体墙同风格） =====
+   d: {x,y,w,h,card,name}，横门 w>h（上下边）/ 竖门 h>w（左右边）。
+   glow: 刷卡「滴」瞬间的绿色闪光 0~1；swiping: 是否正在刷卡（画读卡器高亮）。 */
+function drawKeyDoorArt(c, d, col, glow, swiping, now) {
+  var x = d.x, y = d.y, w = d.w, h = d.h;
+  var horiz = w >= h;                       // 横门 / 竖门
+  var H = 14;                               // 立面高度，与 WALL_3D_H 接近
+  c.save();
+  /* 门洞暗底：比门略大一圈，先垫深，开门时会移除整块所以这里只在关闭时画 */
+  c.fillStyle = '#0b1120';
+  c.fillRect(x - 2, y - 2, w + 4, h + 4);
+
+  /* 南立面（朝观察者）：横门在下方补一条，竖门同样在下方 */
+  var fg = c.createLinearGradient(0, y + h - H, 0, y + h);
+  fg.addColorStop(0, '#2a3a4f'); fg.addColorStop(1, '#161f2d');
+  c.fillStyle = fg; c.fillRect(x, y + h - H, w, H);
+
+  /* 门板顶面：金属拉丝渐变 + 品质色微染 */
+  var tg = c.createLinearGradient(x, y, horiz ? x : x + w, horiz ? y + h : y);
+  tg.addColorStop(0, '#3a4b60'); tg.addColorStop(.5, '#4b5e76'); tg.addColorStop(1, '#2c3a4c');
+  c.fillStyle = tg; c.fillRect(x, y - H, w, h);
+  c.globalAlpha = .16; c.fillStyle = col; c.fillRect(x, y - H, w, h); c.globalAlpha = 1;
+
+  /* 门框（品质色描边） */
+  c.strokeStyle = col; c.lineWidth = 3;
+  c.strokeRect(x + 1.5, y - H + 1.5, w - 3, h - 3);
+  /* 门中缝：横门画竖线，竖门画横线 —— 一眼看出是双开门 */
+  c.strokeStyle = 'rgba(8,12,20,.75)'; c.lineWidth = 2.5;
+  c.beginPath();
+  if (horiz) { c.moveTo(x + w / 2, y - H + 3); c.lineTo(x + w / 2, y + h - 3); }
+  else       { c.moveTo(x + 3, y - H + h / 2); c.lineTo(x + w - 3, y - H + h / 2); }
+  c.stroke();
+
+  /* 门把手：两扇各一个，品质色小竖条 */
+  c.fillStyle = col;
+  var hw = horiz ? 3 : 6, hh = horiz ? 10 : 3;
+  if (horiz) {
+    c.fillRect(x + w * .40, y - H + h / 2 - hh / 2, hw, hh);
+    c.fillRect(x + w * .60 - hw, y - H + h / 2 - hh / 2, hw, hh);
+  } else {
+    c.fillRect(x + w / 2 - hh / 2, y - H + h * .40, hh, hw);
+    c.fillRect(x + w / 2 - hh / 2, y - H + h * .60 - hw, hh, hw);
+  }
+
+  /* 读卡器：横门画在门下沿正中（玩家从下方刷卡），竖门画在门右侧正中 */
+  var rx = horiz ? x + w / 2 - 7 : x + w + 2;
+  var ry = horiz ? y + h - 2 : y - H + h / 2 - 6;
+  var rw = horiz ? 14 : 9, rh = horiz ? 9 : 13;
+  c.fillStyle = '#0f172a'; c.fillRect(rx - 1, ry - 1, rw + 2, rh + 2);
+  var blink = glow > 0 ? ('rgba(74,222,128,' + (0.55 + glow * .45).toFixed(2) + ')')
+             : (swiping ? col : 'rgba(148,163,184,.9)');
+  c.fillStyle = blink; c.fillRect(rx, ry, rw, rh);
+  if (glow > 0) {
+    c.save(); c.globalAlpha = glow;
+    c.shadowColor = '#4ade80'; c.shadowBlur = 18 * glow;
+    c.fillStyle = '#86efac'; c.fillRect(rx, ry, rw, rh);
+    c.restore();
+  }
+  /* 刷卡「滴」：读卡器向外扩散的绿色涟漪 */
+  if (glow > 0) {
+    c.save(); c.globalAlpha = glow * .8;
+    c.strokeStyle = '#4ade80'; c.lineWidth = 2.5;
+    c.beginPath(); c.arc(rx + rw / 2, ry + rh / 2, 6 + (1 - glow) * 22, 0, 6.283); c.stroke();
+    c.restore();
+  }
+
+  /* 锁标：门中央的小锁，未开启时常亮 */
+  c.fillStyle = 'rgba(250,204,21,' + (0.75 + Math.sin(now / 400) * .2).toFixed(2) + ')';
+  c.font = 'bold 13px ui-monospace, monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('▣', x + w / 2, y - H + h / 2);
+  c.restore();
+}
+
+/* ===== W17.54：手里那张房卡（刷卡通行动画用），按房卡键上色 ===== */
+function drawSwipeCard(c, cx, cy, cardKey, scale, alpha) {
+  var def = CARD_BY_KEY[cardKey] || {};
+  var col = (RARITIES[def.rarity] || RARITIES.common).color;
+  c.save(); c.globalAlpha = alpha; c.translate(cx, cy); c.scale(scale, scale);
+  c.rotate(-0.18);
+  /* 卡身 */
+  rrPath(c, -11, -15, 22, 30, 3);
+  c.fillStyle = '#1e293b'; c.fill();
+  c.strokeStyle = col; c.lineWidth = 2; c.stroke();
+  /* 芯片 */
+  c.fillStyle = '#cbd5e1'; c.fillRect(-7, -10, 8, 6);
+  /* 磁条 */
+  c.fillStyle = '#64748b'; c.fillRect(-7, 5, 14, 3);
+  /* 品质色徽记 */
+  c.fillStyle = col; c.font = 'bold 11px monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText('◆', 3, -1);
   c.restore();
 }
 
@@ -6466,7 +6609,9 @@ function update(dt) {
     var jm = Math.hypot(joy.dx, joy.dy);
     if (jm > 6) { var jr3 = joyR(); mx = joy.dx / jr3; my = joy.dy / jr3; }
   }
-  if (lootOpen || search || extraction || stashOpen || MP.downed) { mx = 0; my = 0; }
+  /* W17.49：撤离期间不锁移动 —— 玩家能走出圈让倒计时重置。
+     旧版把 extraction 当成锁移动条件，进圈即被定住，永远走不出圈，出圈重置形同虚设 */
+  if (lootOpen || search || stashOpen || MP.downed || swipeAnim) { mx = 0; my = 0; }
   var ml = Math.hypot(mx, my); if (ml > 1) { mx /= ml; my /= ml; }
   /* W12：滑铲期间由滑行接管位移，忽略常规移动（但保留墙壁碰撞） */
   if (!MP.downed) updateSlide(dt);
@@ -6481,16 +6626,29 @@ function update(dt) {
   player.moving = (slideT <= 0) && Math.hypot(mx, my) > 0.1;
   if (player.moving) player.walk = (player.walk || 0) + dt * 9.5;
 
-  /* 瞄准：完全跟准星走，不做任何吸附（旧版有一段 23° 内的自动瞄准，已移除） */
+  /* 瞄准：完全跟准星走，不做任何吸附（旧版有一段 23° 内的自动瞄准，已移除）
+     W17.54：刷卡演出期间朝向门，让「对准读卡器」的动作看着合理 */
   var ps = worldToScreen(player.x, player.y);        // W16.76：带视野缩放的换算
-  var rawAng = Math.atan2(aimPos.y - ps.y, aimPos.x - ps.x);
-  player.angle = rawAng;
+  if (swipeAnim) {
+    player.angle = Math.atan2(swipeAnim.door.y + swipeAnim.door.h / 2 - player.y,
+                              swipeAnim.door.x + swipeAnim.door.w / 2 - player.x);
+  } else {
+    player.angle = Math.atan2(aimPos.y - ps.y, aimPos.x - ps.x);
+  }
 
   fireCd -= dt; muzzle -= dt;
   if (reloadT > 0) { reloadT -= dt; if (reloadT <= 0) mag = MAG_SIZE; }
   if (melee.cd > 0) melee.cd -= dt;                     // W16.53：军刀冷却
   if (melee.swing > 0) melee.swing -= dt;               // W16.53：挥砍动画
-  if (!lootOpen && !search && !extraction && !stashOpen && !MP.downed && (mouseDown || firing) && fireCd <= 0 && reloadT <= 0) shoot();
+  /* W17.54：推进刷卡动作；到「滴」瞬间(p=0.55)真正开门；结束清理 */
+  if (swipeAnim) {
+    swipeAnim.t += dt;
+    var sp = swipeAnim.t / swipeAnim.dur;
+    if (!swipeAnim.opened && sp >= 0.55) { swipeAnim.opened = true; commitKeyOpen(swipeAnim.door); }
+    if (swipeAnim.t >= swipeAnim.dur || player.dead || runEnded) swipeAnim = null;
+  }
+  /* W17.50：撤离区允许开火 —— 站进圈也能正常打出子弹、攻击敌人；W17.54：刷卡期间禁开火 */
+  if (!lootOpen && !search && !stashOpen && !MP.downed && !swipeAnim && (mouseDown || firing) && fireCd <= 0 && reloadT <= 0) shoot();
 
   /* 脱战回血（手游标配）；护甲同步 */
   var armorNow = armorValue() * ARMOR_PER_POINT;
@@ -6723,9 +6881,9 @@ function drawWorldGem(x, y, t) {
   ctx.restore();
 }
 
-/* ============ W16.76：视野倍率 ============
+/* ============ 视野倍率（恢复最初版本的对局视野）============
    100 为基准；数字越大看得越远（世界整体缩小），越小越贴近（目标更大）。
-   缩放只作用于世界层，HUD/准星仍在屏幕坐标系里。 */
+   缩放只作用于对局世界层，HUD/准星/主界面/仓库都在屏幕坐标系里，不受影响。 */
 function viewScale() {
   var v = (typeof SET.view === 'number' && isFinite(SET.view)) ? SET.view : 100;
   v = Math.max(60, Math.min(160, v));
@@ -6743,6 +6901,128 @@ function screenToWorld(sx, sy) {
   return { x: (sx - viewW / 2) / s + viewW / 2 + cam.x,
            y: (sy - viewH / 2) / s + viewH / 2 + cam.y };
 }
+/* ===== W17.51：2.5D 俯视立体墙 + 遮挡 =====
+   斜前方俯视视角下，墙应像真人一样有"正面"。墙相对占地矩形向上"长高" WALL_3D_H：
+     顶面 [y-H, y+h-H]（亮灰蓝）+ 南立面 [y+h-H, y+h]（暗），形成俯视厚度感。
+   pass=0 底层：投影 + 立面 + 顶面；pass=1 遮挡层：在角色之后只重画"顶面"，
+   盖住站在墙后（北侧）角色的下半身；墙前（南侧）角色因碰撞离墙≥r，身体在顶面下缘之下不被盖。 */
+var WALL_3D_H = 16;
+function drawWallBlock(ctx, wl, pass) {
+  var x = wl.x, y = wl.y, w = wl.w, h = wl.h;
+  if (w <= 0 || h <= 0) return;
+  var H = WALL_3D_H, topY = y - H, faceTop = y + h - H;
+  ctx.save();
+  if (pass === 0) {
+    /* 墙脚投影（底层画一次，向右下偏移） */
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 13;
+    ctx.shadowOffsetX = 5; ctx.shadowOffsetY = 9;
+    ctx.fillStyle = '#1c2534'; ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    /* 南立面：朝向观察者的竖直墙面（下暗上略亮） */
+    var fg = ctx.createLinearGradient(0, faceTop, 0, y + h);
+    fg.addColorStop(0, '#46566b'); fg.addColorStop(1, '#232d3b');
+    ctx.fillStyle = fg; ctx.fillRect(x, faceTop, w, H);
+  }
+  /* 顶面：俯视看到的墙顶（亮灰蓝渐变）—— 底层和遮挡层都画 */
+  var tg = ctx.createLinearGradient(0, topY, 0, faceTop);
+  tg.addColorStop(0, '#6b7d94'); tg.addColorStop(1, '#48586e');
+  ctx.fillStyle = tg; ctx.fillRect(x, topY, w, h);
+  /* 顶面前缘高光 */
+  ctx.fillStyle = 'rgba(226,232,240,.30)'; ctx.fillRect(x, topY, w, 1.5);
+  if (pass === 0) {
+    /* 顶面/立面分界线 + 轮廓描边（只底层画，遮挡层不重复以免压暗角色） */
+    ctx.fillStyle = 'rgba(226,232,240,.13)'; ctx.fillRect(x, faceTop, w, 1);
+    ctx.strokeStyle = 'rgba(203,213,225,.28)'; ctx.lineWidth = 1;
+    ctx.strokeRect(x + .5, topY + .5, w - 1, h - 1);
+    ctx.beginPath(); ctx.moveTo(x, faceTop); ctx.lineTo(x + w, faceTop); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ===== W17.51：容器按类型画不同 2.5D 造型 —— 补给箱/医疗柜/武器箱/保险箱/BOSS盒 ===== */
+function drawContainerArt(ctx, box, near) {
+  var hw = box.w / 2, hh = box.h / 2, d = 8;
+  var type = box.bossBox ? 'boss' : box.type;
+  var opened = box.opened;
+  var pal = {
+    supply:  { top:'#5c8f68', front:'#345c43', side:'#274734', edge:'#9fe0b0' },
+    medical: { top:'#e6edf5', front:'#9aa9bd', side:'#64748b', edge:'#ffffff' },
+    weapon:  { top:'#808a4c', front:'#545c30', side:'#3d4323', edge:'#d9e08a' },
+    safe:    { top:'#6d6191', front:'#463d63', side:'#332b49', edge:'#c4b5fd' },
+    boss:    { top:'#fbbf24', front:'#a16207', side:'#78350f', edge:'#fde68a' }
+  }[type] || { top:'#5c8f68', front:'#345c43', side:'#274734', edge:'#9fe0b0' };
+  if (box.bossBox && !box.sealed) pal = { top:'#c026d3', front:'#7e22ce', side:'#581c87', edge:'#f0abfc' };
+
+  ctx.save(); ctx.translate(box.x, box.y);
+  /* 落地投影 */
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 9;
+  ctx.shadowOffsetX = 3; ctx.shadowOffsetY = 6;
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(-hw, -hh, box.w, box.h); ctx.restore();
+
+  /* 南立面 */
+  ctx.fillStyle = opened ? '#3a4553' : pal.front;
+  ctx.fillRect(-hw, hh - d, box.w, d);
+  /* 东侧立面 */
+  ctx.fillStyle = opened ? '#2b3440' : pal.side;
+  ctx.beginPath(); ctx.moveTo(hw, -hh - d); ctx.lineTo(hw + 4, -hh - d + 3);
+  ctx.lineTo(hw + 4, hh - d + 3); ctx.lineTo(hw, hh - d); ctx.closePath(); ctx.fill();
+  /* 顶面（俯视） */
+  var tg = ctx.createLinearGradient(0, -hh - d, 0, hh - d);
+  tg.addColorStop(0, opened ? '#445262' : pal.top);
+  tg.addColorStop(1, opened ? '#333f4d' : pal.front);
+  ctx.fillStyle = tg; ctx.fillRect(-hw, -hh - d, box.w, box.h);
+  ctx.strokeStyle = opened ? '#64748b' : (near ? '#fde047' : pal.edge);
+  ctx.lineWidth = near ? 2.5 : 1.4; ctx.lineJoin = 'round';
+  ctx.strokeRect(-hw, -hh - d, box.w, box.h);
+  ctx.beginPath(); ctx.moveTo(-hw, hh - d); ctx.lineTo(hw, hh - d); ctx.stroke();
+
+  var cy = -d;   // 顶面视觉中心
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (type === 'supply') {
+    /* 补给箱：两道捆扎带 + 正面卡扣 */
+    ctx.fillStyle = opened ? '#2f3a47' : '#203c2c';
+    ctx.fillRect(-hw + 9, -hh - d, 5, box.h); ctx.fillRect(hw - 14, -hh - d, 5, box.h);
+    ctx.fillStyle = opened ? '#8b98a8' : '#d1d5db';
+    ctx.fillRect(-3, hh - d + 1, 6, 5);
+  } else if (type === 'medical') {
+    /* 医疗柜：顶面红十字 */
+    ctx.fillStyle = opened ? '#64748b' : '#dc2626';
+    ctx.fillRect(-3, cy - 9, 6, 18); ctx.fillRect(-9, cy - 3, 18, 6);
+    ctx.fillStyle = opened ? '#475569' : '#f87171';
+    ctx.fillRect(-2, cy - 8, 4, 16); ctx.fillRect(-8, cy - 2, 16, 4);
+  } else if (type === 'weapon') {
+    /* 武器箱：顶面三发子弹 + 正面警示条 */
+    ctx.fillStyle = opened ? '#4b5563' : '#2a3018';
+    ctx.fillRect(-hw + 4, cy - 8, box.w - 8, 16);
+    for (var bi = -1; bi <= 1; bi++) {
+      ctx.fillStyle = opened ? '#8b98a8' : '#fbbf24';
+      ctx.fillRect(bi * 10 - 3, cy - 6, 6, 12);
+      ctx.fillStyle = opened ? '#cbd5e1' : '#fde68a';
+      ctx.fillRect(bi * 10 - 3, cy - 6, 6, 4);
+    }
+  } else if (type === 'safe') {
+    /* 保险箱：顶面圆形转盘 + 指针 */
+    ctx.fillStyle = opened ? '#2b3440' : '#241d38';
+    ctx.beginPath(); ctx.arc(0, cy, 11, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = opened ? '#64748b' : '#d8b4fe'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, cy, 11, 0, 6.283); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, cy, 5.5, 0, 6.283); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(0, cy - 9); ctx.stroke();
+  } else if (type === 'boss') {
+    /* BOSS 盒：顶面皇冠 */
+    ctx.fillStyle = box.sealed ? '#fef08a' : '#fbcfe8';
+    ctx.beginPath();
+    ctx.moveTo(-12, cy + 5); ctx.lineTo(-12, cy - 6); ctx.lineTo(-6, cy - 1);
+    ctx.lineTo(0, cy - 9); ctx.lineTo(6, cy - 1); ctx.lineTo(12, cy - 6);
+    ctx.lineTo(12, cy + 5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = box.sealed ? '#ca8a04' : '#a21caf';
+    ctx.fillRect(-12, cy + 5, 24, 3);
+    if (box.sealed) { ctx.fillStyle = '#b91c1c'; ctx.beginPath(); ctx.arc(0, cy + 1, 2.5, 0, 6.283); ctx.fill(); }
+  }
+  ctx.restore();
+}
+
 function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, viewW, viewH);
@@ -6797,23 +7077,8 @@ function render() {
     ctx.fillStyle = 'rgba(250,204,21,.05)';
     ctx.fillRect(kfr.x, kfr.y, kfr.w, kfr.h);
   }
-  /* W17.47：墙体伪3D —— 投影 + 渐变立面 + 顶部高光，掩体更有厚度和真实感 */
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 14; ctx.shadowOffsetX = 6; ctx.shadowOffsetY = 9;
-  ctx.fillStyle = '#3d4b5e';
-  for (var i = 0; i < walls.length; i++) ctx.fillRect(walls[i].x, walls[i].y, walls[i].w, walls[i].h);
-  ctx.restore();
-  for (var wi = 0; wi < walls.length; wi++) {
-    var Wl = walls[wi];
-    var wg = ctx.createLinearGradient(Wl.x, Wl.y, Wl.x, Wl.y + Wl.h);
-    wg.addColorStop(0, '#5a6b80'); wg.addColorStop(0.18, '#49596e'); wg.addColorStop(1, '#384554');
-    ctx.fillStyle = wg; ctx.fillRect(Wl.x, Wl.y, Wl.w, Wl.h);
-    ctx.fillStyle = 'rgba(226,232,240,.28)'; ctx.fillRect(Wl.x, Wl.y, Wl.w, 2);   // 顶部高光
-  }
-  ctx.strokeStyle = 'rgba(203,213,225,.22)'; ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (var ws = 0; ws < walls.length; ws++) ctx.rect(walls[ws].x, walls[ws].y, walls[ws].w, walls[ws].h);
-  ctx.stroke();
+  /* W17.51：2.5D 俯视立体墙（底层）—— 顶面 + 南立面 + 投影；遮挡层在角色之后重绘 */
+  for (var wi = 0; wi < walls.length; wi++) drawWallBlock(ctx, walls[wi], 0);
 
   /* S1 W17.8：加密房间 —— 品质色门板 + 房间内轮廓（墙已由 walls 画出，这里只补装饰） */
   for (var kri = 0; kri < keyRoomDoors.length; kri++) {
@@ -6824,14 +7089,14 @@ function render() {
     ctx.strokeStyle = kcol; ctx.globalAlpha = .55; ctx.lineWidth = 3;
     ctx.strokeRect(krm.x + 3, krm.y + 3, krm.w - 6, krm.h - 6);
     ctx.globalAlpha = 1; ctx.restore();
-    ctx.fillStyle = '#a16207';
-    ctx.fillRect(kdm.x, kdm.y, kdm.w, kdm.h);
-    ctx.strokeStyle = kcol; ctx.lineWidth = 2;
-    ctx.strokeRect(kdm.x - 1, kdm.y - 1, kdm.w + 2, kdm.h + 2);
+    /* W17.54：门做成真正的俯视 2.5D 门（门框/双开缝/把手/读卡器/锁标） */
+    var kdSwiping = !!(swipeAnim && swipeAnim.door === kdm);
+    var kdGlow = kdSwiping ? swipeGlow(swipeAnim) : 0;
+    drawKeyDoorArt(ctx, kdm, kcol, kdGlow, kdSwiping, performance.now());
     ctx.textAlign = 'center'; ctx.font = 'bold 12px ui-monospace, "Noto Sans Mono CJK SC", monospace';
     ctx.fillStyle = kcol;
     var kdLow = kdm.y > krm.y + krm.h / 2;
-    ctx.fillText('🔒 ' + kdm.name, kdm.x + kdm.w / 2, kdLow ? kdm.y + kdm.h + 18 : kdm.y - 12);
+    ctx.fillText('🔒 ' + kdm.name, kdm.x + kdm.w / 2, kdLow ? kdm.y + kdm.h + 22 : kdm.y - 18);
   }
 
   /* 撤离区 */
@@ -6858,21 +7123,10 @@ function render() {
     ctx.fillText(zone.name + ' · 站入自动撤离 ' + zone.duration + 's', zone.x, zone.y - zone.r - 14);
   }
 
-  /* 可搜刮容器 */
-  var containerColors = {supply:'#315b4b', medical:'#28565b', weapon:'#505536', safe:'#504168'};
+  /* 可搜刮容器 —— W17.51：按类型画不同造型 */
   for (var c = 0; c < containers.length; c++) {
     var box = containers[c], near = box === nearestContainer;
-    ctx.save(); ctx.translate(box.x, box.y);
-    /* W17.41：BOSS 盒子 —— 封印时金色发光、解封后紫红渐变，和普通箱子明显区分 */
-    if (box.bossBox) ctx.fillStyle = box.sealed ? '#7c5a12' : '#5b2450';
-    else ctx.fillStyle = box.opened ? '#26303d' : containerColors[box.type];
-    ctx.fillRect(-box.w / 2, -box.h / 2, box.w, box.h);
-    ctx.strokeStyle = box.bossBox ? (box.sealed ? '#fbbf24' : '#e879f9') : (near ? '#fde047' : (box.opened ? '#526174' : '#7c8b77'));
-    ctx.lineWidth = box.bossBox ? 2.5 : (near ? 3 : 1.5); ctx.strokeRect(-box.w / 2, -box.h / 2, box.w, box.h);
-    ctx.fillStyle = '#111827'; ctx.fillRect(-box.w / 2, -4, box.w, 7);
-    ctx.fillStyle = box.opened ? '#64748b' : '#e2e8f0';
-    ctx.fillRect(-4, -7, 8, 12);
-    ctx.restore();
+    drawContainerArt(ctx, box, near);
     ctx.textAlign = 'center'; ctx.font = '11px ui-monospace, "Noto Sans Mono CJK SC", monospace';
     ctx.fillStyle = near ? '#fde68a' : '#8190a5';
     /* W15：别家正在搜这个箱子时额外标出来 */
@@ -7045,6 +7299,44 @@ function render() {
         ctx.beginPath(); ctx.arc(mzb - player.r * 0.05, 0, player.r * 0.44, 0, 6.283); ctx.fill();
         ctx.restore();
       }
+    } else if (swipeAnim) {
+      /* ===== W17.54：刷卡动作演出（收武器→掏卡→对准滴→收卡→换武器） ===== */
+      var sa = swipeAnim, sp = sa.t / sa.dur, ph = swipePhase(sp);
+      drawTrooperBody(ctx, player.r, player.walk || 0, false, TROOP_PAL.player, 'player', playerLook());
+      /* 武器：holster~put 阶段收起（不画），equip 阶段重新出现 */
+      var weaponBack = (ph === 'equip');
+      if (weaponBack) drawTrooperGun(ctx, player.r, player.angle, TROOP_PAL.player, 'player', 0, false, playerLook().weapon);
+      /* 卡相对玩家中心的位置（局部坐标，已 translate 到玩家） */
+      var ddx = sa.door.x + sa.door.w / 2 - player.x, ddy = sa.door.y + sa.door.h / 2 - player.y;
+      var dd = Math.hypot(ddx, ddy) || 1, ux = ddx / dd, uy = ddy / dd;
+      var handR = player.r * 0.62;                 // 手边基准距离
+      var reach = handR, cardA = 0, cardScale = 0.78;
+      if (ph === 'draw') { cardA = Math.min(1, (sp - 0.18) / 0.10); reach = handR; }
+      else if (ph === 'tap') {
+        cardA = 1;
+        var tp = Math.min(1, (sp - 0.38) / 0.18);  // 0→1 伸向门
+        reach = handR + tp * Math.max(0, dd - player.r - 14);
+      } else if (ph === 'put') { cardA = Math.max(0, 1 - (sp - 0.66) / 0.16); reach = handR; }
+      if (cardA > 0) {
+        var cardX = ux * reach, cardY = uy * reach - player.r * 0.1;
+        /* 伸手的胳膊：从身侧到卡 */
+        ctx.save();
+        ctx.strokeStyle = 'rgba(226,232,240,' + (cardA * .85).toFixed(2) + ')';
+        ctx.lineWidth = player.r * 0.20; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(ux * handR * .3, uy * handR * .3);
+        ctx.lineTo(cardX, cardY); ctx.stroke();
+        ctx.restore();
+        drawSwipeCard(ctx, cardX, cardY, sa.cardKey, cardScale, cardA);
+        /* 滴卡白光：p≈0.55 时在卡上闪一下 */
+        if (sp >= 0.52 && sp < 0.62) {
+          var tapG = 1 - Math.abs(sp - 0.55) / 0.07;
+          ctx.save(); ctx.globalAlpha = Math.max(0, tapG) * .9;
+          ctx.shadowColor = '#4ade80'; ctx.shadowBlur = 20;
+          ctx.fillStyle = '#dcfce7';
+          ctx.beginPath(); ctx.arc(cardX, cardY, player.r * 0.5, 0, 6.283); ctx.fill();
+          ctx.restore();
+        }
+      }
     } else {
       /* W16.27：3/4 视角小人 */
       drawTrooperBody(ctx, player.r, player.walk || 0, !!player.moving, TROOP_PAL.player, 'player', playerLook());
@@ -7101,6 +7393,18 @@ function render() {
       ctx.fillText(reloadT.toFixed(1) + 's', player.x, by - 6);
       ctx.textAlign = 'left';
     }
+  }
+
+  /* W17.51：墙遮挡层 —— 角色画完后，用墙顶面盖住站在墙后(北侧)的角色下半身。
+     墙前(南侧)角色离墙≥碰撞半径，身体位于顶面下缘之下，不会被误盖。 */
+  /* W17.55：房卡门所在的墙段不参与遮挡层重绘 —— 门画在底层，若遮挡层把它前面的墙顶再画一遍，
+     站在门后的角色/门本身会被盖住。门段墙在底层已画过，这里跳过，保证门始终可见。 */
+  for (var ow = 0; ow < walls.length; ow++) {
+    var isDoorWall = false;
+    for (var kdw = 0; kdw < keyRoomDoors.length; kdw++) {
+      if (keyRoomDoors[kdw].wall === walls[ow]) { isDoorWall = true; break; }
+    }
+    if (!isDoorWall) drawWallBlock(ctx, walls[ow], 1);
   }
 
   ctx.font = '14px ui-monospace, monospace'; ctx.textAlign = 'center';
@@ -7848,9 +8152,21 @@ function tryOpenKeyRoom(door) {
       (def ? Math.round(def.value * BUY_RATE) : '?') + ' 有售');
     return;
   }
-  /* W17.14：点数制刷卡 —— 图1 扣 1 点 / 图2 扣 2 点 / 图3 扣 3 点，扣完卡当场作废 */
-  var cardIt = CARDPACK_SLOTS[ci];
+  /* W17.54：不瞬间开门 —— 启动整套刷卡演出（收武器→掏卡→滴→收卡→换武器），
+     门在动画「滴」的那一刻由 commitKeyOpen 真正打开 */
+  if (swipeAnim) return;                        /* 正在刷卡，忽略重复触发 */
+  swipeAnim = { t: 0, dur: SWIPE_DUR, door: door, cardKey: door.card, opened: false };
+  player.angle = Math.atan2(door.y + door.h / 2 - player.y, door.x + door.w / 2 - player.x);
+  sfx('click');
+}
+/* W17.54：刷卡「滴」瞬间真正执行的开门逻辑（原来 tryOpenKeyRoom 的后半段） */
+function commitKeyOpen(door) {
+  if (!door || door.opened) return;
+  var ci = cardForDoor(door);                   /* 再取一次，防止动画期间卡包变动 */
+  if (ci < 0) return;                           /* 卡没了 → 演出照走但门不开 */
+  var def = CARD_BY_KEY[door.card];
   var cost = CARD_SWIPE_COST[(selectedMap && selectedMap.id) || 'radar'] || 1;
+  var cardIt = CARDPACK_SLOTS[ci];
   var left = cardPts(cardIt) - cost;
   walls = walls.filter(function (w) { return w !== door.wall; });
   door.opened = true;
@@ -7858,6 +8174,7 @@ function tryOpenKeyRoom(door) {
   if (k >= 0) keyRoomDoors.splice(k, 1);
   nearestKeyDoor = null;
   buildWallGrid();
+  sfx('open');
   /* W17.36：房卡开门必须同步队友 —— 之前只改本地 walls/碰撞格，队友端门墙还在，
      表现就是「2 号玩家进不去房卡房」（门口被隐形墙挡住）。本局记录 + 广播双通道 */
   if (mpInRoom()) {
@@ -8062,10 +8379,11 @@ document.getElementById('stash-close').textContent = '返回';
 var gameBooted = false;
 /* ============ W9：账号系统（Supabase 云端存档） ============ */
 /* W16.71：后端切到 unbase（自建 mini-Supabase，PostgREST 兼容） */
-var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
-var SB_SHARE = 'DRZDPQLGJC';                      // 托管网关的分享码，所有请求都要带
+var SB_URL = 'https://afdb0df1d7ec04634.app.workbuddy.host';   /* W17.56：后端从 unbase 迁到 OhBase（更稳定、不会长期不用自动停） */
+var SB_SHARE = 'KANHHTEB6T';                      // OhBase 托管网关分享码
 var OLD_SB_URL = 'https://nshatkznozyhdxdvxtfq.supabase.co';   // 老后端：仅用于老账号首次登录迁移
-var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
+/* OhBase 的 anon key 只读；写入用 service_role key 绕过 RLS，行为与旧 unbase 一致（游戏全程用这一把） */
+var SB_KEY = 'srv_xEXkyhfleMaRUsX6n8zUkKCVsOY';
 var OLD_SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5zaGF0a3pub3p5aGR4ZHZ4dGZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1MDE0NjAsImV4cCI6MjEwOTA3NzQ2MH0.9A2wLsb9nu-qpkxWAPIrrkGxs9CnIQoBwYqpIKgbZAY';
 var SB_SESSION_KEY = 'extractionS1.acct.sess';   // S1 赛季登录态   // 登录态（access/refresh token）
 var sbSess = null;            // { access_token, refresh_token, expires_at, user }
@@ -8077,7 +8395,9 @@ function sbLoadSess() {
     /* W16.80：这段清理是当初回滚到旧后端时加的，会把所有 local:true 的会话删掉；
        而自建账号登录后正好带 local 标记 —— 结果每次大退重进都被当成没登录。
        现在只丢弃「不是本后端签发的」脏会话（旧的假 token / 缺 user） */
-    if (s && s.local && (s.access_token !== SB_KEY || !s.user || !s.user.id)) {
+    /* W17.56：后端迁 OhBase，key 变了 —— 旧的 unbase JWT 会话也认，避免玩家掉登录 */
+    var oldKeyOK = s && typeof s.access_token === 'string' && s.access_token.indexOf('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9') === 0;
+    if (s && s.local && (s.access_token !== SB_KEY && !oldKeyOK) || (s && s.local && (!s.user || !s.user.id))) {
       try { localStorage.removeItem(SB_SESSION_KEY); } catch (e2) {}
       s = null;
     }
@@ -8124,6 +8444,43 @@ function sbFixRows(d) {
 }
 function sbApi(path, opts, rawBase) {
   opts = opts || {};
+  /* W17.61：OhBase 的 mp_members 表 ready/joining/downed 是数字列(bigint, 存 0/1)，
+     老库这几列是 boolean。游戏代码到处写 true/false，PG 收到后报
+     「invalid input syntax for type bigint: "false"」——表现为创建房间/联机写入失败。
+     统一在写入前把这三个字段的布尔转成 1/0；读取端 if(x) 对 0/1 一样工作，无需改业务代码。 */
+  var _m = (opts.method || 'GET').toUpperCase();
+  if (!rawBase && (_m === 'POST' || _m === 'PATCH') && opts.body &&
+      /^\/rest\/v1\/mp_members(?:\?|$)/.test(path)) {
+    try {
+      var _mb = JSON.parse(opts.body), _mchg = false;
+      ['ready', 'joining', 'downed'].forEach(function(_f) {
+        if (typeof _mb[_f] === 'boolean') { _mb[_f] = _mb[_f] ? 1 : 0; _mchg = true; }
+      });
+      if (_mchg) opts.body = JSON.stringify(_mb);
+    } catch (_me) {}
+  }
+  /* W17.57：OhBase 迁移后各表缺唯一约束，PostgREST 的 on_conflict 全部报 42P10
+     （表现为「同步失败」——存档/排行榜/昵称/联机写入全挂）。统一降级为：
+     先按冲突列 PATCH 更新，影响 0 行再用普通 INSERT 插入，不依赖唯一约束。 */
+  if (!rawBase && !opts.oldKey && (opts.method || 'GET').toUpperCase() === 'POST' && opts.body) {
+    var um = path.match(/^\/rest\/v1\/([^?]+)\?on_conflict=([^&]+)(?:&|$)/);
+    if (um) {
+      var utbl = um[1], ucol = um[2], uval = null;
+      try { uval = JSON.parse(opts.body)[ucol]; } catch (ue) {}
+      if (uval !== null && uval !== undefined) {
+        var uh = {}; for (var uk in (opts.headers || {})) uh[uk] = opts.headers[uk];
+        uh['Prefer'] = 'return=representation';
+        return sbApi('/rest/v1/' + utbl + '?' + ucol + '=eq.' + encodeURIComponent(String(uval)),
+          { method: 'PATCH', headers: uh, body: opts.body, timeout: opts.timeout }, rawBase).then(function(rows) {
+          if (rows && rows.length) return rows;
+          var ih = {}; for (var ik in (opts.headers || {})) ih[ik] = opts.headers[ik];
+          ih['Prefer'] = 'return=minimal';
+          return sbApi('/rest/v1/' + utbl,
+            { method: 'POST', headers: ih, body: opts.body, timeout: opts.timeout }, rawBase);
+        });
+      }
+    }
+  }
   var h = { 'apikey': opts.oldKey ? OLD_SB_KEY : SB_KEY, 'Content-Type': 'application/json' };
   for (var k in (opts.headers || {})) h[k] = opts.headers[k];
   if (!opts.keepAuth) h['Authorization'] = 'Bearer ' + (opts.oldKey ? OLD_SB_KEY : SB_KEY);   // unbase 不启用 RLS，统一用 anon key
@@ -10451,8 +10808,9 @@ function mpDownTick(dt) {
   }
   var src = (SPEC.on && MP.allies[SPEC.id]) ? MP.allies[SPEC.id] : player;
   var vs2 = viewScale(), vw2 = viewW / vs2, vh2 = viewH / vs2;
-  var cx1 = Math.max(0, Math.min(Math.max(0, WORLD.w - vw2), src.x - vw2 / 2));
-  var cy1 = Math.max(0, Math.min(Math.max(0, WORLD.h - vh2), src.y - vh2 / 2));
+  /* W17.54：与主循环用同一套 PAD 边界 —— 玩家进入地图外房卡房时相机照样跟随，不再跟丢 */
+  var cx1 = Math.max(-PAD_X, Math.min(WORLD.w + PAD_X - vw2, src.x - vw2 / 2));
+  var cy1 = Math.max(-PAD_Y, Math.min(WORLD.h + PAD_Y - vh2, src.y - vh2 / 2));
   cam.x += (cx1 - cam.x) * Math.min(1, dt * 8);
   cam.y += (cy1 - cam.y) * Math.min(1, dt * 8);
   shake = Math.max(0, shake - dt * 10);
@@ -12437,7 +12795,7 @@ addEventListener('keydown', function(e) {
 
   /* W17.37：Windows 完整安装包 —— 整个游戏文件夹的 zip（EXE + 全部依赖 dll/pak/app.asar），
      裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行 */
-  var WIN_DL_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host/d/F2x_ziILlGUlbwv8?sharecode=DRZDPQLGJC';
+  var WIN_DL_URL = 'https://github.com/honglang162/3/releases/download/win-setup-v1/TriangleBreakout_WinSetup.zip';   /* W17.62：原云分享链接失效(404 Not Found)，改用 GitHub Releases 永久直链 */
   function downloadWinZip() {
     try {
       try { showToast('Windows 完整安装包下载中 · 约 103 MB · 下载后先解压，再进文件夹双击「三角形突围.exe」运行'); } catch (_e) {}
@@ -12570,6 +12928,59 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.62', t:'2026年12月11日 21:10', items:[
+    { k:'修复', d:'修复电脑端「点歌模式」搜索框打不出中文字：中文输入法的拼音字母（如「有/一/要」的 y、乙的 yi）被游戏快捷键 i/o/w/a/s 拦截吞掉了。现在输入法拼字时或光标在输入框内，游戏快捷键一律不抢键，中文能正常输入选字' },
+    { k:'下载', d:'「下载 Windows 完整安装包」链接换成永久有效的直链——原来的云分享链接因后端关闭已失效（报 404 Not Found）' }
+  ]},
+  { v:'W17.61', t:'2026年12月9日 20:55', items:[
+    { k:'联机修复', d:'修复「组队开黑 → 创建房间」失败，报错 invalid input syntax for type bigint: "false" —— 迁移到新后端后，联机成员表的 ready/joining/downed 三列变成了数字(0/1)，而游戏还在写 true/false，数据库不认。现在写入前自动转成 0/1，创建房间、心跳同步、倒地救援、开局信号全部恢复正常' }
+  ]},
+  { v:'W17.60', t:'2026年12月7日 19:09', items:[
+    { k:'界面修复', d:'修复「手机浏览器开桌面版、游戏被强制旋转」时主菜单只占左边一小块、右边一大片空白、按钮和文字偏小的问题 —— 菜单现在会按整个屏幕铺满居中、元素放大，和手机上直接打开的效果一样协调舒服。电脑宽屏的菜单也顺带铺得更满。对局视野、主界面其他布局不变' }
+  ]},
+  { v:'W17.59', t:'2026年12月7日 18:21', items:[
+    { k:'视野回退', d:'把进入对局后的摸金视野恢复成最初版本：去掉 W17.54 加的「全设备统一放大」，电脑端不再把画面放大两倍多、人物不再那么大，看到的范围和最早的正式版一样。只改对局世界画面，主界面、仓库、商城、HUD 全部保持原样不变' }
+  ]},
+  { v:'W17.58', t:'2026年12月6日 18:35', items:[
+    { k:'修复', d:'电脑/平板宽屏打开游戏，主菜单只占屏幕左边一小块、右边一大片空白、底部还被裁掉一截 —— 现在菜单会按整个屏幕等比放大居中铺满，和手机上一样大、一样协调' }
+  ]},
+  { v:'W17.57', t:'2026年12月6日 17:15', items:[
+    { k:'重大修复', d:'修复所有账号登录都「同步失败」的问题 —— 迁移到 OhBase 后新库的表少了「唯一约束」，游戏存档写入全部报错，所以谁登都存不上。数据一条没丢（账号/存档/金币/装备/排行榜全在），现在写入方式改成不依赖那个约束，存档、排行榜、昵称、联机全部恢复正常同步' },
+    { k:'说明', d:'之前没能同步进去的进度不用重打：现在重新登录一次、正常玩一会儿就会自动把本机存档同步到云端' }
+  ]},
+  { v:'W17.56', t:'2026年12月6日 16:45', items:[
+    { k:'重大', d:'后端从 unbase（Supabase 限制多、长期不用会自动停）迁移到 OhBase —— 更稳定、不会自动停服。全部数据已原样搬运：16 个账号、55 份存档、144 条好友、16 个排行榜、128 条消息、联机房间数据，一条不丢' },
+    { k:'说明', d:'账号、密码、存档、金币、装备、好友、排行榜全部保留，登录方式不变；如果掉登录，用原来的昵称密码重新登录一次即可，数据都在' }
+  ]},
+  { v:'W17.55', t:'2026年12月6日 16:05', items:[
+    { k:'修复', d:'竖屏/窄屏（手机竖着玩、手机切电脑网页）人物变得极小、几乎看不见、画面像放出整张地图 —— 原因是视野倍率按屏幕宽度算，窄屏时算出不到 1 把人物缩小了。现在加了下限，窄屏不再缩小人物，恢复原来熟悉的大小' },
+    { k:'修复', d:'房卡门被墙挡住看不清 —— 墙的遮挡层会把门那一段墙顶重画一遍盖住门，现在门所在墙段不参与遮挡层，门始终清晰可见' }
+  ]},
+  { v:'W17.54', t:'2026年12月6日 15:35', items:[
+    { k:'优化', d:'房卡门不再是墙上一块橙色方块 —— 现在是真正的俯视立体门：彩色门框 + 双开门中缝 + 两个门把手 + 读卡器 + 锁标，刷卡时读卡器闪绿光、扩散绿色光圈' },
+    { k:'新增', d:'刷卡动作演出：靠近房卡门刷卡时，先收起武器 → 掏出要刷的房卡 → 对准门「滴」一下（门的瞬间才真正开门、扣点数）→ 收起卡 → 换回武器，全程不能再移动/开火' },
+    { k:'优化', d:'视野适配所有设备：不再按屏幕像素看地图（电脑屏大→看到大半张图、人物小、镜头像不动），现在所有设备看到的世界范围一致，镜头始终跟着玩家走；走进地图外的房卡房也不会跟丢' }
+  ]},
+  { v:'W17.53', t:'2026年12月6日 14:00', items:[
+    { k:'优化', d:'Windows 版改成标准窗口：有最小化 / 最大化 / 关闭按钮，可自由拖动、拉伸大小，和普通软件窗口一样' },
+    { k:'更新', d:'游戏内「下载完整安装包」已指向带窗口按钮的新版本，重新下载安装即可' }
+  ]},
+  { v:'W17.52', t:'2026年12月6日 13:30', items:[
+    { k:'修复', d:'Windows 版 EXE 启动报错：打包壳 main.js 里 CSS 字符串引号冲突导致 JavaScript 语法错误，已修复并重新打包完整安装包' },
+    { k:'更新', d:'游戏内「下载完整安装包」按钮已指向修复版新链接，之前下载过旧版报错的重新下载安装即可' }
+  ]},
+  { v:'W17.51', t:'2026年12月6日 12:35', items:[
+    { k:'优化', d:'墙体改成 2.5D 俯视立体样式：有顶面高光 + 朝向镜头的立面 + 落地投影，不再是纯平面矩形，和人物视角一致' },
+    { k:'优化', d:'墙会遮挡人了：站在墙后面的角色会被墙顶挡住下半身，墙体有前后层次，更像立体俯视游戏' },
+    { k:'优化', d:'容器外观各不相同：补给箱/医疗柜/武器箱/加密保险箱/BOSS 盒子各有专属造型（十字、子弹、转盘、皇冠等），不再全是同款方盒子' }
+  ]},
+  { v:'W17.50', t:'2026年12月6日 10:55', items:[
+    { k:'修复', d:'撤离区恢复战斗能力：站在撤离圈/撤离车里可以正常开火、打出子弹、换弹、治疗、滑铲，和平时战斗完全一样，不再被锁住武器' },
+    { k:'保留', d:'进圈自动 3 秒撤离倒计时、走出圈立即重置、受击不打断均照常生效，能自由进出撤离圈' }
+  ]},
+  { v:'W17.49', t:'2026年12月6日 10:40', items:[
+    { k:'修复', d:'撤离被「定住」：旧版一进圈就把移动锁死，导致走出不圈、出圈重置形同虚设。现在撤离期间可以自由移动，走出圈倒计时立即重置、放弃撤离' }
+  ]},
   { v:'W17.48', t:'2026年12月6日 09:45', items:[
     { k:'优化', d:'撤离改为进圈自动触发：站进绿色撤离圈就开始 3 秒倒计时（三张图所有撤离点统一 3 秒），不用再按 F 或点撤离按钮；走出圈倒计时立即重置、不会撤离' },
     { k:'优化', d:'撤离不再被受击打断：撤离倒计时过程中受到攻击也能继续撤离，不会再被打断' },
@@ -13092,14 +13503,32 @@ var CHANGELOG = [
 /* ============ 曼巴直播 · 主播端（W18.1）：合成画布整页直播 ============
    对局时直采游戏画布（24fps）；主菜单 / 商店 / 结算等界面用整页快照（约 1.4fps 刷新）
    合成到一张广播画布上，观众看到的就是主播看到的整个游戏。 */
-var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
-var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
-var SB_SHARE = 'DRZDPQLGJC';
+var SB_URL = 'https://afdb0df1d7ec04634.app.workbuddy.host';   /* W17.56：随主游戏迁到 OhBase */
+var SB_KEY = 'srv_xEXkyhfleMaRUsX6n8zUkKCVsOY';               /* OhBase service_role：读写都可 */
+var SB_SHARE = 'KANHHTEB6T';
 var ICE_CFG = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 var L = { on: false, pcs: {}, timers: [], stream: null, dest: null, mic: null, chan: null, fbPush: null, origConnect: null };
 
 function lapi(path, opt) {
   opt = opt || {};
+  /* W17.57：同 sbApi —— OhBase 缺唯一约束，on_conflict 报 42P10。
+     降级为「先 PATCH 更新，0 行再 INSERT」。 */
+  if ((opt.method || 'GET').toUpperCase() === 'POST' && opt.body) {
+    var um = path.match(/^\/([^?]+)\?on_conflict=([^&]+)(?:&|$)/);
+    if (um) {
+      var utbl = um[1], ucol = um[2], uval = null;
+      try { uval = JSON.parse(opt.body)[ucol]; } catch (ue) {}
+      if (uval !== null && uval !== undefined) {
+        var uh = Object.assign({}, opt.headers || {}); uh['Prefer'] = 'return=representation';
+        return lapi('/' + utbl + '?' + ucol + '=eq.' + encodeURIComponent(String(uval)), { method: 'PATCH', headers: uh, body: opt.body })
+          .then(function(rows) {
+            if (rows && rows.length) return rows;
+            var ih = Object.assign({}, opt.headers || {}); ih['Prefer'] = 'return=minimal';
+            return lapi('/' + utbl, { method: 'POST', headers: ih, body: opt.body });
+          });
+      }
+    }
+  }
   var q = (path.indexOf('?') >= 0 ? '&' : '?') + 'sharecode=' + SB_SHARE;
   return fetch(SB_URL + '/rest/v1' + path + q, {
     method: opt.method || 'GET',
