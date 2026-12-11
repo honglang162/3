@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.2 2026-12-11 13:45';   // S2 测试服：商店分类/1-6级子弹/赛季通行证/黑夜地图/主页人物图/排行榜调整/开麦键位/图形币皮肤，8项新功能全上线
+  var BUILD = 'W18.3 2026-12-11 18:45';   // S2 测试服：干员立绘移到作战区域大卡片并放大显示、修复手机旋转下面板按钮点了没反应、黑夜图战备30万→3万
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1205,6 +1205,20 @@
   .deploy-map .m-tags { position:relative; z-index:1; display:flex; flex-wrap:wrap; gap:6px; }
   .deploy-map .m-tags i { font-style:normal; padding:3px 8px; border:1px solid #24475a; border-radius:3px;
     color:#7fa6b8; font-size:10px; letter-spacing:.06em; }
+  /* S2 W18.3：作战区域大卡片 = 干员立绘（替换原地图介绍卡，显示更大） */
+  .hero-deploy { position:relative; display:flex; align-items:center; gap:10px;
+    min-height:210px; flex:1 1 auto; padding:10px 14px; text-align:left; border:1px solid #1f5f6d; border-radius:8px; cursor:pointer;
+    background:radial-gradient(130% 120% at 28% 18%, #16394c 0%, #0d1a28 56%, #0c1522 100%); color:#e2e8f0; overflow:hidden;
+    transition:border-color .18s, transform .18s, box-shadow .18s; }
+  .hero-deploy:hover { border-color:var(--cyan); transform:translateY(-1px); box-shadow:0 8px 26px rgba(34,211,238,.16); }
+  .hero-deploy #hero-portrait-canvas { flex:0 0 auto; width:min(62%,340px); height:auto; aspect-ratio:560/360; display:block;
+    border-radius:8px; filter:drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
+  .hero-deploy .hero-info { position:relative; z-index:1; display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0; }
+  .hero-deploy .m-tag { position:relative; z-index:1; color:#67e8f9; font-size:10px; letter-spacing:.18em; }
+  .hero-deploy .m-name { position:relative; z-index:1; margin-top:1px; font-size:22px; letter-spacing:.05em; font-weight:700; }
+  .hero-deploy .hp-name { font-size:13px; color:#fbbf24; font-weight:700; letter-spacing:.04em; }
+  .hero-deploy .hp-skin-tip { font-size:10px; color:#7c93a8; line-height:1.4; }
+  .hero-deploy .m-ready { margin-top:auto; color:#67e8f9; font-size:11px; letter-spacing:.1em; }
   .map-locked { border-style:dashed; border-color:#2b394d; cursor:not-allowed;
     background:linear-gradient(140deg,#0d1522,#0b1119); filter:saturate(.35); }
   .map-locked:hover { transform:none; border-color:#3d4c62; box-shadow:none; }
@@ -1326,6 +1340,10 @@
     .deploy-map .m-desc { font-size:10px; margin-top:4px; line-height:1.5; max-width:100%; }
     .deploy-map .m-tags i { font-size:9px; padding:2px 6px; }
     .deploy-map .m-ready { display:none; }
+    .hero-deploy { min-height:0; flex:1 1 auto; padding:6px 10px; gap:8px; }
+    .hero-deploy #hero-portrait-canvas { width:min(52%,240px); }
+    .hero-deploy .m-name { font-size:17px; margin-top:2px; }
+    .hero-deploy .m-ready { display:none; }
     .map-grid { margin-top:7px; gap:7px; }
     .map-mini { padding:6px 8px; font-size:10px; line-height:1.4; }
     .loadout-mini { gap:6px; }
@@ -1376,6 +1394,10 @@
   html.pl-rotated .ls-compact .deploy-map .m-desc { font-size:10px; margin-top:4px; line-height:1.5; max-width:100%; }
   html.pl-rotated .ls-compact .deploy-map .m-tags i { font-size:9px; padding:2px 6px; }
   html.pl-rotated .ls-compact .deploy-map .m-ready { display:none; }
+  html.pl-rotated .ls-compact .hero-deploy { min-height:0; flex:1 1 auto; padding:6px 10px; gap:8px; }
+  html.pl-rotated .ls-compact .hero-deploy #hero-portrait-canvas { width:min(50%,230px); }
+  html.pl-rotated .ls-compact .hero-deploy .m-name { font-size:17px; margin-top:2px; }
+  html.pl-rotated .ls-compact .hero-deploy .m-ready { display:none; }
   html.pl-rotated .ls-compact .map-grid { margin-top:7px; gap:7px; }
   html.pl-rotated .ls-compact .map-mini { padding:6px 8px; font-size:10px; line-height:1.4; }
   html.pl-rotated .ls-compact .loadout-mini { gap:6px; }
@@ -1752,12 +1774,6 @@
 <div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="brand-name">
   <div class="start-wrap">
     <div class="brand-row">
-      <!-- S2：大厅左半干员立绘（右边保留原内容） -->
-      <div class="hero-portrait" id="hero-portrait">
-        <canvas id="hero-portrait-canvas" width="220" height="300" aria-label="干员立绘"></canvas>
-        <div class="hp-name" id="hp-name">干员 · 默认涂装</div>
-        <div class="hp-skin-tip">在「图形币 → 皮肤」里更换外观</div>
-      </div>
       <div class="brand">
         <h1 id="brand-name">三角形突围</h1>
         <h2 class="brand-season">S2 赛季 · 测试服</h2>
@@ -1789,22 +1805,25 @@
     <div class="start-main">
       <section class="start-card">
         <div class="card-title"><h2>作战区域</h2><span id="map-level-hint">Lv.1 解锁</span></div>
-        <button id="map-deploy" class="deploy-map" type="button" aria-label="选择地图并准备出发">
-          <div>
+        <button id="map-deploy" class="hero-deploy" type="button" aria-label="干员立绘 · 点击直接出发">
+          <canvas id="hero-portrait-canvas" width="560" height="360" aria-label="干员立绘"></canvas>
+          <div class="hero-info">
             <div class="m-tag" id="map-tag">已解锁 · 中风险</div>
             <div class="m-name" id="map-name">废弃工业区</div>
-            <div class="m-desc" id="map-desc">厂区、仓库区、机场三大片区连通。厂区多拾荒者、仓库区有雇佣兵小队、机场制高点蹲着狙击手。</div>
+            <div class="hp-name" id="hp-name">干员 · 默认涂装</div>
+            <div class="hp-skin-tip">在「图形币 · 皮肤」里更换外观</div>
+            <span class="m-ready">点击直接出发 →</span>
           </div>
-          <div style="position:relative;z-index:1;display:flex;align-items:flex-end;justify-content:space-between;gap:10px">
-            <div class="m-tags" id="map-tags"><i>撤离点 ×3</i><i>容器 ×12</i><i>爆率中等</i></div>
-            <span class="m-ready">选中 · 直接出发 →</span>
+          <div style="display:none">
+            <div class="m-desc" id="map-desc"></div>
+            <div class="m-tags" id="map-tags"></div>
           </div>
         </button>
         <div class="map-grid" id="map-grid">
           <button class="map-mini" type="button" data-map="0">山地雷达站<br>低风险</button>
           <button class="map-mini" type="button" data-map="1">废弃工业区<br>中风险</button>
           <button class="map-mini" type="button" data-map="2">港口仓储区<br>超高风险</button>
-          <button class="map-mini" type="button" data-map="3" id="map-mini-night">🌙 暗夜封锁区<br>绝密 · 战备30万</button>
+          <button class="map-mini" type="button" data-map="3" id="map-mini-night">🌙 暗夜封锁区<br>绝密 · 战备3万</button>
         </div>
       </section>
 
@@ -2087,6 +2106,8 @@ function portraitPanelOpen() {
     document.querySelector('#credits-overlay.show') ||
     document.querySelector('#recharge-overlay.show') ||
     document.querySelector('#revive-overlay.show') ||
+    document.querySelector('#pass-overlay.show') ||
+    document.querySelector('#skin-overlay.show') ||
     (mu && mu.style.display === 'flex') ||
     (dl && dl.style.display === 'flex'));
 }
@@ -8288,8 +8309,8 @@ var MAPS = [
     lootMul:{ common:0.8, uncommon:0.9, rare:2.3, epic:2.9, legendary:2.9, mythic:2.5 },   /* W16.85：爆率上调 */
     aiDist:{ factory:{scav:3,pmc:5,sniper:2}, depot:{scav:2,pmc:5,sniper:1}, airport:{scav:2,pmc:3,sniper:2} },   /* W17.35：开局铺满 25 个（3+5+2 + 2+5+1 + 2+3+2 = 25），死透不补刷 */
     desc:'重兵把守的货运港口，AI 更硬更狠（血量与伤害 +40%），加密保险箱与军用武器箱遍布堆场。高风险高回报。' },
-  /* ===== S2 测试服：黑夜地图（绝密难度 / 战备 30 万 / 视野受限，需夜视仪）===== */
-  { id:'night', name:'暗夜封锁区', gearMin:300000, unlocked:true, size:'3200 × 2000',
+  /* ===== S2 测试服：黑夜地图（绝密难度 / 战备 3 万（W18.3 从30万下调，比港口2.5万略高）/ 视野受限，需夜视仪）===== */
+  { id:'night', name:'暗夜封锁区', gearMin:30000, unlocked:true, size:'3200 × 2000',
     risk:'绝密', lootLabel:'爆率极高', starChance:0.001, aiDiff:1.5, night:true,
     lootMul:{ common:0.6, uncommon:0.8, rare:2.6, epic:3.2, legendary:3.4, mythic:3.0 },
     aiDist:{ factory:{scav:4,pmc:5,sniper:2}, depot:{scav:3,pmc:5,sniper:2}, airport:{scav:3,pmc:4,sniper:2} },
@@ -8457,7 +8478,8 @@ function renderMapCard() {
     if (!m) return;
     btn.classList.toggle('active', m === selectedMap);
     btn.classList.remove('locked');
-    btn.innerHTML = (m.night ? '🌙 ' : '') + m.name + '<br>' + (m.night ? '绝密 · 战备30万' : m.risk);
+    btn.innerHTML = (m.night ? '🌙 ' : '') + m.name + '<br>' + (m.night ? '绝密 · 战备3万' : m.risk);
+    btn.title = m.name + ' · ' + m.risk + ' · 战备 ' + gearLimitText(m) + '\n' + (m.desc || '');
     if (m.night) btn.style.borderColor = m === selectedMap ? '#a78bfa' : '#6d28d9';
   });
 }
@@ -13211,6 +13233,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W18.3', t:'2026年12月11日 18:45', items:[
+    { k:'界面', d:'干员立绘从顶部小图移到「作战区域」那块大卡片里，人物显示更大更清楚；原地图介绍文字整合到卡片内，点卡片仍可直接出发，选图小按钮照常' },
+    { k:'修复', d:'手机上部分按钮点了没反应：赛季通行证、图形币皮肤、财富榜等面板在竖屏旋转后错位/点不到，现在打开时整页自动转回竖屏正立显示，按钮恢复正常' },
+    { k:'平衡', d:'黑夜地图「暗夜封锁区」战备从 30 万大幅下调到 3 万（只比港口图 2.5 万高一点点），穿红头红甲红胸红挂的红套装也能进了' }
+  ] },
   { v:'W18.2', t:'2026年12月11日 13:45', items:[
     { k:'商店分类', d:'商店货架加了分类标签：武器/护甲/头盔/背包/胸挂/医疗/子弹/房卡/卡包/安全箱/变卖物，点一下就只看那一类，找东西更快' },
     { k:'子弹分级', d:'新增 1~6 级子弹（白/绿/蓝/紫/金/红），等级越高伤害越高、价格越贵。商店里买子弹即解锁并可随时切换使用，开火伤害按子弹等级加成' },
@@ -14292,25 +14319,26 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     for (var k in PLAYER_BASE) TROOP_PAL.player[k] = (s.colors[k] != null ? s.colors[k] : PLAYER_BASE[k]);
   }
 
-  /* ---------- 主页干员立绘（左半大厅） ---------- */
+  /* ---------- 主页干员立绘（作战区域大卡片里，放大显示） ---------- */
   function drawHeroPortrait() {
     var cv = $('hero-portrait-canvas'); if (!cv || !cv.getContext) return;
     var c = cv.getContext('2d');
     c.clearRect(0, 0, cv.width, cv.height);
+    var cx = cv.width * 0.5;   /* 人物在画布正中（文字信息在画布右侧外部，不占画布空间） */
     /* 背景光晕 */
-    var grd = c.createRadialGradient(cv.width/2, cv.height*0.4, 10, cv.width/2, cv.height*0.5, cv.height*0.7);
-    grd.addColorStop(0, 'rgba(56,189,248,.16)'); grd.addColorStop(1, 'rgba(11,21,34,0)');
+    var grd = c.createRadialGradient(cx, cv.height*0.42, 14, cx, cv.height*0.5, cv.height*0.92);
+    grd.addColorStop(0, 'rgba(56,189,248,.20)'); grd.addColorStop(1, 'rgba(11,21,34,0)');
     c.fillStyle = grd; c.fillRect(0, 0, cv.width, cv.height);
     /* 地面投影 */
     c.save();
-    c.translate(cv.width/2, cv.height*0.5 + 78);
+    c.translate(cx, cv.height*0.5 + 118);
     c.scale(0.5, 0.22);
-    c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(0, 0, 70, 0, 6.283); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(0, 0, 92, 0, 6.283); c.fill();
     c.restore();
-    /* 角色：复用现有绘制函数 */
-    var P = TROOP_PAL.player, r = 120;
+    /* 角色：复用现有绘制函数，放大到占满画布高度 */
+    var P = TROOP_PAL.player, r = Math.min(cv.height * 0.44, 165);
     c.save();
-    c.translate(cv.width/2, cv.height*0.46);
+    c.translate(cx, cv.height*0.47);
     try {
       if (typeof drawTrooperBody === 'function') drawTrooperBody(c, r, 0, false, P, 'player', playerLookForHero());
       if (typeof drawTrooperGun === 'function') drawTrooperGun(c, r, -0.5, P, 'player', 0, false, (playerLookForHero()||{}).weapon);
