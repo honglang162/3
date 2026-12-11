@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.4 2026-12-11 19:25';   // S2 测试服：夜视仪可穿戴、作战区域整块只显示干员且点击选皮肤、回菜单恢复横屏、立绘实时刷新、发码工具支持图形币
+  var BUILD = 'W18.5 2026-12-11 21:10';   // S2 测试服：修复电脑点歌搜索框中文输入法打不出字（拼音字母 i/o/w/a/s 被游戏快捷键吞掉）；Windows 安装包下载链接改永久直链
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2855,7 +2855,17 @@ function keyFor(id) {
   var v = SET.keys && SET.keys[id];
   return (typeof v === 'string' && v) ? v : KEY_DEF[id];
 }
+/* W18.5：中文输入法保护 —— 正在用输入法拼字、或焦点在输入框时，
+   所有游戏快捷键一律不响应，避免拼音字母 i/o/w/a/s/d 被当快捷键吞掉、候选字打不出来 */
+function s2TypingActive(e) {
+  if (!e) return false;
+  if (e.isComposing || e.keyCode === 229 || e.key === 'Process') return true;   /* 输入法组合中 */
+  var t = e.target || e.srcElement;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return true;
+  return false;
+}
 function matchKey(e, id) {
+  if (s2TypingActive(e)) return false;   /* W18.5：输入法/输入框优先，不抢键 */
   var k = keyFor(id);
   if (e.code === k) return true;
   /* 左右修饰键互通：绑了左 Shift/Ctrl，右 Shift/Ctrl 也算 */
@@ -3304,7 +3314,7 @@ function initBgm() {
     });
   }
   if (searchBtn) searchBtn.addEventListener('click', doSearch);
-  if (searchInput) searchInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') doSearch(); });
+  if (searchInput) searchInput.addEventListener('keydown', function(e) { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) doSearch(); });
   if (resetBtn) resetBtn.addEventListener('click', function() {
     custom = null; saveCustom(); try { localStorage.removeItem(LS_CUSTOM); } catch (e) {}
     setTrack('off', true);
@@ -5545,7 +5555,7 @@ settlementOverlay.addEventListener('click', function(e) { if (e.target === settl
 var keys = {};
 /* W16.66：同时记录 e.code，移动键改走可自定义键位表 */
 function isDown(id) { return !!keys['#' + keyFor(id)]; }
-addEventListener('keydown', function(e) { keys[e.key.toLowerCase()] = true; keys['#' + e.code] = true; });
+addEventListener('keydown', function(e) { if (typeof s2TypingActive === 'function' && s2TypingActive(e)) return; keys[e.key.toLowerCase()] = true; keys['#' + e.code] = true; });
 addEventListener('keyup', function(e) { keys[e.key.toLowerCase()] = false; keys['#' + e.code] = false; });
 
 var joy = null, aimTouch = null, aimPos = { x: 0, y: 0 }, aimLast = { x: 0, y: 0 }, firing = false, mouseDown = false;
@@ -13110,7 +13120,7 @@ addEventListener('keydown', function(e) {
 
   /* W17.37：Windows 完整安装包 —— 整个游戏文件夹的 zip（EXE + 全部依赖 dll/pak/app.asar），
      裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行 */
-  var WIN_DL_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host/d/2ccueGKolhMbiAcc?sharecode=DRZDPQLGJC';
+  var WIN_DL_URL = 'https://github.com/honglang162/3/releases/download/win-setup-v1/TriangleBreakout_WinSetup.zip';   /* W18.5：原云分享链接失效(404 Not Found)，改用 GitHub Releases 永久直链 */
   function downloadWinZip() {
     try {
       try { showToast('Windows 完整安装包下载中 · 约 103 MB · 下载后先解压，再进文件夹双击「三角形突围.exe」运行'); } catch (_e) {}
@@ -13243,6 +13253,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W18.5', t:'2026年12月11日 21:10', items:[
+    { k:'修复', d:'修复电脑端「点歌模式」搜索框打不出中文字：中文输入法的拼音字母（如「有/一/要」的 y、乙的 yi）被游戏快捷键当成 i/o/w/a/s 拦截吞掉了。现在输入法拼字时或光标在输入框内，游戏快捷键一律不抢键，中文能正常输入选字' },
+    { k:'下载', d:'「下载 Windows 完整安装包」链接换成永久有效的直链——原来的云分享链接因后端关闭已失效（报 404 Not Found），现在重新指向稳定托管的安装包' }
+  ]},
   { v:'W18.4', t:'2026年12月11日 19:25', items:[
     { k:'装备', d:'战术夜视仪现在可以「穿戴」了——新增独立夜视仪装备槽，穿上看黑夜图视野全开；仓库里有夜视仪/热成像也照样生效' },
     { k:'界面', d:'「作战区域」整块现在只显示干员人物立绘，去掉地图名/难度/点击出发等文字；点这块直接打开皮肤面板，挑已有皮肤换装，选图和出发用下方小按钮与快速开始' },
