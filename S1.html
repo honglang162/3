@@ -12797,7 +12797,8 @@ addEventListener('keydown', function(e) {
      裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行
      W17.63：github.com 下载在国内常超时，改为从本站 Pages（同源）分片拉取后合并，兜底再走 GitHub Releases */
   var WIN_DL_URL = 'https://github.com/honglang162/3/releases/download/win-setup-v1/TriangleBreakout_WinSetup.zip';   /* 兜底直链 */
-  var WIN_PARTS = [ 'win/ws00.bin', 'win/ws01.bin', 'win/ws02.bin', 'win/ws03.bin', 'win/ws04.bin', 'win/ws05.bin' ];
+  var WIN_CDN = 'https://cdn.jsdelivr.net/gh/honglang162/3@master/';
+  var WIN_PARTS = [ WIN_CDN+'win/ws00.bin', WIN_CDN+'win/ws01.bin', WIN_CDN+'win/ws02.bin', WIN_CDN+'win/ws03.bin', WIN_CDN+'win/ws04.bin', WIN_CDN+'win/ws05.bin' ];
   function downloadWinZip() {
     try {
       try { showToast('Windows 完整安装包下载中 · 约 103 MB · 请勿关闭页面，下载后先解压再运行'); } catch (_e) {}
@@ -12952,7 +12953,7 @@ addEventListener('keydown', function(e) {
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
   { v:'W17.63', t:'2026年12月12日 10:10', items:[
-    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片托管在本站 Pages（和游戏同域名，国内可访问），点下载自动拉取分片合并成一个 zip；失败才回退 GitHub 直链' }
+    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片走 jsDelivr 国内 CDN（速度比 github.com 快几十倍），点下载自动拉取分片合并成一个 zip；失败才回退 GitHub 直链' }
   ]},
   { v:'W17.62', t:'2026年12月11日 21:10', items:[
     { k:'修复', d:'修复电脑端「点歌模式」搜索框打不出中文字：中文输入法的拼音字母（如「有/一/要」的 y、乙的 yi）被游戏快捷键 i/o/w/a/s 拦截吞掉了。现在输入法拼字时或光标在输入框内，游戏快捷键一律不抢键，中文能正常输入选字' },
