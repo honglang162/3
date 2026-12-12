@@ -11974,10 +11974,9 @@ function giftEligible() {
 }
 function giftSyncUI() {
   var claimed = giftClaimed();
-  var ok = giftEligible();
-  /* 账号已过新手期（玩过 2 局以上）或已领取 → 入口完全隐藏 */
+  /* 入口常驻：无论是否玩过/是否已领，活动面板里始终显示新手福利入口 */
   var btn = document.getElementById('gift-open');
-  if (btn) btn.hidden = !ok;
+  if (btn) { btn.hidden = false; btn.removeAttribute('hidden'); btn.style.display = ''; }
   var st = document.getElementById('gift-stars');
   if (st && !st.childNodes.length) {
     for (var i = 0; i < GIFT_STARS; i++) st.appendChild(document.createElement('i'));
@@ -13745,9 +13744,9 @@ var CHANGELOG = [
 }
 /* ===== W17.65/W18.10/W19.2：真横屏 + 画面整体缩小一号 ===== */
 /* 大按钮再缩一号，横屏一屏看全下方按钮 */
-html.pl-rotated .ls-compact .brand-btns, body.ls-compact .brand-btns { gap:7px; margin-top:8px; }
-html.pl-rotated .ls-compact .lb-big-btn, body.ls-compact .lb-big-btn { padding:6px 11px 6px !important; font-size:11.5px !important; border-radius:7px; }
-html.pl-rotated .ls-compact .lb-big-btn small, body.ls-compact .lb-big-btn small { font-size:8.5px !important; }
+html.pl-rotated .ls-compact .brand-btns, body.ls-compact .brand-btns { gap:5px; margin-top:6px; }
+html.pl-rotated .ls-compact .lb-big-btn, body.ls-compact .lb-big-btn { padding:4px 8px 4px !important; font-size:10px !important; border-radius:6px; }
+html.pl-rotated .ls-compact .lb-big-btn small, body.ls-compact .lb-big-btn small { font-size:7.5px !important; }
 .deploy-map, .deploy-btn {
   box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.30) !important;
   transition:transform .16s ease, box-shadow .16s ease !important;
@@ -14275,6 +14274,8 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 </script>
 <style id="fs-landscape-patch">
 /* ===== 全屏横屏统一补丁：所有面板跟随横屏并铺满整屏 ===== */
+/* 活动/联机子面板内容可上下滑动 */
+#cat-act-overlay .cat-panel, #cat-multi-overlay .cat-panel { overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
 /* 1) 舞台外浮层：假横屏(pl-rotated)时旋转90°铺满，照搬 #mp-overlay 成熟模板 */
 html.pl-rotated #gift-overlay,
 html.pl-rotated #fr-overlay,
@@ -14342,6 +14343,6 @@ html:not(.pl-rotated) #revive-overlay .rv-panel,
 html:not(.pl-rotated) #dl-panel .dl-card {
   width:100%!important; max-width:none!important; margin:0!important;
 }
-</style></style>
+</style>
 </body>
 </html>
