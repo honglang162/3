@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.5 2026-12-11 21:10';   // S2 测试服：修复电脑点歌搜索框中文输入法打不出字（拼音字母 i/o/w/a/s 被游戏快捷键吞掉）；Windows 安装包下载链接改永久直链
+  var BUILD = 'W18.6 2026-12-12 09:30';   // S2 测试服：夜图必须真戴夜视仪才看得清；头盔/护甲/枪械按物品本身样子上色；作战区域标题挪到下缘；主界面瞄准镜跟随指针+枪声；干员立绘朝向指针
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1191,6 +1191,8 @@
   .card-title { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:13px; }
   .card-title h2 { margin:0; color:#dbe6f3; font-size:14px; letter-spacing:.1em; font-weight:600; }
   .card-title span { color:#64748b; font-size:11px; }
+  /* W18.6：选区标题挪到干员展示区下缘，只留很窄一条，上面整块都是皮肤 */
+  .card-title.zone-title { margin:10px 0 0; }
   .deploy-map { position:relative; display:flex; flex-direction:column; justify-content:space-between; gap:16px;
     min-height:178px; flex:1 1 auto; padding:16px 18px; text-align:left; border:1px solid #1f5f6d; border-radius:8px; cursor:pointer;
     background:linear-gradient(140deg,#0f2a33,#0d1a28 58%,#101a2c); color:#e2e8f0; overflow:hidden;
@@ -1802,7 +1804,6 @@
 
     <div class="start-main">
       <section class="start-card">
-        <div class="card-title"><h2>作战区域</h2><span id="map-level-hint">Lv.1 解锁</span></div>
         <button id="map-deploy" class="hero-deploy" type="button" aria-label="干员外观 · 点击更换皮肤">
           <canvas id="hero-portrait-canvas" width="560" height="360" aria-label="干员立绘"></canvas>
           <div class="hero-info">
@@ -1818,6 +1819,8 @@
             <span class="m-ready"></span>
           </div>
         </button>
+        <!-- W18.6：作战区域标题放到下缘，和选图按钮在一起；上面整块只展示干员皮肤 -->
+        <div class="card-title zone-title"><h2>作战区域</h2><span id="map-level-hint">Lv.1 解锁</span></div>
         <div class="map-grid" id="map-grid">
           <button class="map-mini" type="button" data-map="0">山地雷达站<br>低风险</button>
           <button class="map-mini" type="button" data-map="1">废弃工业区<br>中风险</button>
@@ -5978,13 +5981,41 @@ function gearRarityColor(rk, fallback) {
   var r0 = RARITIES[rk];
   return (r0 && r0.color) ? r0.color : (fallback || '#94a3b8');
 }
+/* W18.6：取装备「本身的样子色」——和仓库里物品图标的专属配色一致，
+   不再只按品质上色（例：外骨骼=紫、动力=琥珀、陶瓷=钢、防割=绿、磁轨炮=蓝）。 */
+function itemSignatureColor(it) {
+  if (!it) return null;
+  var n = String(it.name || '');
+  /* 护甲 */
+  if (/外骨骼/.test(n)) return '#a78bfa';
+  if (/动力/.test(n)) return '#f59e0b';
+  if (/陶瓷/.test(n)) return '#a8b4c4';
+  if (/防割/.test(n)) return '#4ade80';
+  /* 头盔 */
+  if (/夜视/.test(n)) return '#86efac';
+  if (/钛合金/.test(n)) return '#cbd5e1';
+  if (/复合防弹/.test(n)) return '#93c5fd';
+  if (/战术头盔/.test(n)) return '#4ade80';
+  /* 武器 */
+  if (/磁轨/.test(n)) return '#60a5fa';
+  if (/精确/.test(n)) return '#93c5fd';
+  if (/突击/.test(n)) return '#c4b5fd';
+  if (/冲锋/.test(n)) return '#86efac';
+  return null;
+}
 function playerLook() {
+  var h = equip.helmet, a = equip.armor, g = equip.rig, p = equip.pack, w = equip.weapon;
   return {
-    helmet: equip.armor ? equip.armor.rarity : '',
-    armor:  equip.armor ? equip.armor.rarity : '',
-    rig:    equip.rig ? equip.rig.rarity : '',
-    pack:   equip.pack ? equip.pack.rarity : '',
-    weapon: equip.weapon ? equip.weapon.rarity : 'none'
+    helmet: h ? h.rarity : '',       /* W18.6修复：头盔用自己的品质，不再跟随护甲 */
+    helmetSig: h ? itemSignatureColor(h) : null,
+    armor:  a ? a.rarity : '',
+    armorSig: a ? itemSignatureColor(a) : null,
+    rig:    g ? g.rarity : '',
+    rigSig: g ? itemSignatureColor(g) : null,
+    pack:   p ? p.rarity : '',
+    packSig: p ? itemSignatureColor(p) : null,
+    weapon: w ? w.rarity : 'none',
+    weaponSig: w ? itemSignatureColor(w) : null
   };
 }
 /* 背包体积：驮包/大包最鼓，挎包最小 */
@@ -6006,13 +6037,13 @@ function gunMuzzleLen(wk) {
     default: return 1.52;
   }
 }
-function drawTrooperHead(c, hy, hr, P, lw, hk) {
+function drawTrooperHead(c, hy, hr, P, lw, hk, hsig) {
   /* 脸：白色大圆 */
   c.beginPath(); c.arc(0, hy, hr, 0, 6.283);
   c.fillStyle = P.skin; c.fill();
   c.strokeStyle = OUT; c.lineWidth = lw; c.stroke();
-  /* 头盔：有护甲时按护甲档次换颜色和造型，没穿护甲保持阵营软帽 */
-  var hc = hk ? gearRarityColor(hk, P.plate) : P.plate;
+  /* 头盔：W18.6 优先用头盔物品本身的样子色（hsig），其次品质色，没穿保持阵营软帽 */
+  var hc = hk ? (hsig || gearRarityColor(hk, P.plate)) : P.plate;
   c.beginPath();
   c.arc(0, hy, hr, Math.PI, Math.PI * 2);
   c.lineTo(hr, hy + hr * 0.08);
@@ -6056,7 +6087,7 @@ function drawTrooperBody(c, r, walk, moving, P, kind, look) {
   if (look && look.pack) {
     var ps = packBodyScale(look.pack);
     var pw = r * (1.06 + ps * 0.34), ph = r * (0.70 + ps * 0.24);
-    box(c, -pw / 2, r * 0.14 - ph * 0.34, pw, ph, r * 0.20, P.pack, lw);
+    box(c, -pw / 2, r * 0.14 - ph * 0.34, pw, ph, r * 0.20, look.packSig || P.pack, lw);
     box(c, -pw * 0.30, r * 0.10, pw * 0.60, ph * 0.40, r * 0.09, P.dark, 0);
     if (ps > 0.8) box(c, -pw * 0.32, r * 0.42, pw * 0.64, r * 0.12, r * 0.05, P.dark, 0);
   }
@@ -6078,8 +6109,8 @@ function drawTrooperBody(c, r, walk, moving, P, kind, look) {
   c.strokeStyle = OUT; c.lineWidth = lw; c.stroke();
 
   if (look && look.armor) {
-    /* 护甲：按品质换色的战术背心 + 肩带 + 中央插板 */
-    var ac = gearRarityColor(look.armor, P.plate);
+    /* 护甲：W18.6 用物品本身的样子色（armorSig），其次品质色 */
+    var ac = look.armorSig || gearRarityColor(look.armor, P.plate);
     box(c, -r * 0.46, -r * 0.26, r * 0.92, r * 0.68, r * 0.16, ac, lw * 0.9);
     box(c, -r * 0.44, -r * 0.40, r * 0.15, r * 0.22, r * 0.05, P.dark, 0);
     box(c, r * 0.29, -r * 0.40, r * 0.15, r * 0.22, r * 0.05, P.dark, 0);
@@ -6090,7 +6121,7 @@ function drawTrooperBody(c, r, walk, moving, P, kind, look) {
 
   if (look && look.rig) {
     /* 胸挂：三个弹匣袋横排（叠在护甲上）+ 挂带横梁 */
-    var rc = gearRarityColor(look.rig, P.dark);
+    var rc = look.rigSig || gearRarityColor(look.rig, P.dark);
     box(c, -r * 0.34, -r * 0.02, r * 0.68, r * 0.06, r * 0.02, 'rgba(15,23,42,.55)', 0);
     for (var pi = 0; pi < 3; pi++) {
       box(c, -r * 0.32 + pi * r * 0.23, r * 0.04, r * 0.16, r * 0.20, r * 0.04, rc, lw * 0.7);
@@ -6103,7 +6134,7 @@ function drawTrooperBody(c, r, walk, moving, P, kind, look) {
   box(c, -r * 0.40, r * 0.24, r * 0.80, r * 0.14, r * 0.06, P.dark, 0);
 
   /* 头：白色大圆脸 + 头盔 */
-  drawTrooperHead(c, -r * 0.55, r * 0.54, P, lw, look && look.helmet);
+  drawTrooperHead(c, -r * 0.55, r * 0.54, P, lw, look && look.helmet, look && look.helmetSig);
 
   c.restore();
 }
@@ -6136,14 +6167,14 @@ function drawTrooperSlide(c, r, k, P, look) {
   c.strokeStyle = OUT; c.lineWidth = lw; c.stroke();
 
   if (look && look.armor) {
-    var ac2 = gearRarityColor(look.armor, P.plate);
+    var ac2 = look.armorSig || gearRarityColor(look.armor, P.plate);
     c.globalAlpha = 0.9;
     box(c, -r * 0.44, -r * 0.24, r * 0.88, r * 0.52, r * 0.14, ac2, lw * 0.9);
     c.globalAlpha = 1;
     box(c, -r * 0.20, -r * 0.10, r * 0.40, r * 0.28, r * 0.08, 'rgba(15,23,42,.32)', 0);
   }
   if (look && look.rig) {
-    var rc2 = gearRarityColor(look.rig, P.dark);
+    var rc2 = look.rigSig || gearRarityColor(look.rig, P.dark);
     box(c, -r * 0.32, -r * 0.02, r * 0.64, r * 0.22, r * 0.06, P.dark, lw * 0.8);
     for (var qi = 0; qi < 3; qi++) box(c, -r * 0.27 + qi * r * 0.19, -r * 0.01, r * 0.13, r * 0.18, r * 0.04, rc2, 0);
   } else if (!look || !look.armor) {
@@ -6151,7 +6182,7 @@ function drawTrooperSlide(c, r, k, P, look) {
   }
 
   /* 头：缩在肩上 */
-  drawTrooperHead(c, -r * 0.42, r * 0.50, P, lw, look && look.helmet);
+  drawTrooperHead(c, -r * 0.42, r * 0.50, P, lw, look && look.helmet, look && look.helmetSig);
 
   c.restore();
 }
@@ -6269,11 +6300,12 @@ function drawSwipeCard(c, cx, cy, cardKey, scale, alpha) {
 }
 
 /* ---- 枪 + 双白圆手：按实际武器换造型，独立转向瞄准角（无手臂） ---- */
-function drawTrooperGun(c, r, angle, P, kind, walk, moving, wk) {
+function drawTrooperGun(c, r, angle, P, kind, walk, moving, wk, wsig) {
   var lw = Math.max(0.9, r * 0.11);
   var isSniper = kind === 'sniper';
   var key = wk || (isSniper ? 'legendary' : '');
-  var accent = (key === 'mythic') ? '#67e8f9' : gearRarityColor(key, P.edge);
+  /* W18.6：武器配色优先取该物品本身的样子色（wsig），其次保留旧逻辑 */
+  var accent = wsig || ((key === 'mythic') ? '#67e8f9' : gearRarityColor(key, P.edge));
   c.save();
   c.rotate(angle);
   c.scale(TROOP_SCALE, TROOP_SCALE);
@@ -7545,7 +7577,7 @@ function render() {
       /* ===== 滑铲姿势：保留同一套小人，只做蹲低 + 前腿伸直（不另起画风） ===== */
       var sk = slideT / SLIDE_TIME;               // 1 → 0
       drawTrooperSlide(ctx, player.r, sk, TROOP_PAL.player, playerLook());
-      drawTrooperGun(ctx, player.r, player.angle, TROOP_PAL.player, 'player', 0, false, playerLook().weapon);
+      drawTrooperGun(ctx, player.r, player.angle, TROOP_PAL.player, 'player', 0, false, playerLook().weapon, (playerLook()||{}).weaponSig);
       if (muzzle > 0) {
         ctx.save(); ctx.rotate(player.angle);
         ctx.fillStyle = '#fde047';
@@ -7563,7 +7595,7 @@ function render() {
       drawTrooperBody(ctx, player.r, player.walk || 0, false, TROOP_PAL.player, 'player', playerLook());
       /* 武器：holster~put 阶段收起（不画），equip 阶段重新出现 */
       var weaponBack = (ph === 'equip');
-      if (weaponBack) drawTrooperGun(ctx, player.r, player.angle, TROOP_PAL.player, 'player', 0, false, playerLook().weapon);
+      if (weaponBack) drawTrooperGun(ctx, player.r, player.angle, TROOP_PAL.player, 'player', 0, false, playerLook().weapon, (playerLook()||{}).weaponSig);
       /* 卡相对玩家中心的位置（局部坐标，已 translate 到玩家） */
       var ddx = sa.door.x + sa.door.w / 2 - player.x, ddy = sa.door.y + sa.door.h / 2 - player.y;
       var dd = Math.hypot(ddx, ddy) || 1, ux = ddx / dd, uy = ddy / dd;
@@ -7598,7 +7630,7 @@ function render() {
     } else {
       /* W16.27：3/4 视角小人 */
       drawTrooperBody(ctx, player.r, player.walk || 0, !!player.moving, TROOP_PAL.player, 'player', playerLook());
-      drawTrooperGun(ctx, player.r, player.angle, TROOP_PAL.player, 'player', 0, false, playerLook().weapon);
+      drawTrooperGun(ctx, player.r, player.angle, TROOP_PAL.player, 'player', 0, false, playerLook().weapon, (playerLook()||{}).weaponSig);
       if (muzzle > 0) {
         ctx.save(); ctx.rotate(player.angle);
         ctx.fillStyle = '#fde047';
@@ -13253,6 +13285,12 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W18.6', t:'2026年12月12日 09:30', items:[
+    { k:'黑夜图', d:'暗夜封锁区必须是「真正戴上」夜视仪/夜视头盔才看得清：光把夜视仪放仓库/背包里、或只是戴金头盔红头盔都不再生效；没戴就是十几米外全黑。遮罩同步加暗、可视圈缩小' },
+    { k:'装备外观', d:'修复头盔颜色一直跟着护甲品质走的 bug——现在头盔用头盔自己的品质；并且人物身上穿的头盔/护甲/胸挂/背包/手里的枪，都改用各物品本身的样子配色（外骨骼紫、动力甲琥珀、陶瓷钢、防割绿、磁轨炮蓝…），和仓库里看到的图标一致' },
+    { k:'界面', d:'「作战区域」文字从干员立绘上方挪到下缘、和小地图选图按钮放在一起；上面一整块只显示干员皮肤，不再有文字压在人物头上' },
+    { k:'主界面互动', d:'主界面/仓库等地方新增跟随指针的瞄准镜（准星指哪打哪），按下指针就会响一声和战局里一样的枪声；大厅干员立绘会一直朝着你的指针转身、枪口跟着指' }
+  ]},
   { v:'W18.5', t:'2026年12月11日 21:10', items:[
     { k:'修复', d:'修复电脑端「点歌模式」搜索框打不出中文字：中文输入法的拼音字母（如「有/一/要」的 y、乙的 yi）被游戏快捷键当成 i/o/w/a/s 拦截吞掉了。现在输入法拼字时或光标在输入框内，游戏快捷键一律不抢键，中文能正常输入选字' },
     { k:'下载', d:'「下载 Windows 完整安装包」链接换成永久有效的直链——原来的云分享链接因后端关闭已失效（报 404 Not Found），现在重新指向稳定托管的安装包' }
@@ -14326,6 +14364,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
+  var heroAimAngle = -0.5;             /* W18.6：主页干员朝向指针的角度 */
 
   /* ---------- 皮肤：改变玩家配色（含大厅立绘与局内角色） ---------- */
   var PLAYER_BASE = JSON.parse(JSON.stringify(TROOP_PAL.player));
@@ -14365,13 +14404,15 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     c.scale(0.5, 0.22);
     c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(0, 0, 92, 0, 6.283); c.fill();
     c.restore();
-    /* 角色：复用现有绘制函数，放大到占满画布高度 */
+    /* 角色：复用现有绘制函数，放大到占满画布高度；W18.6 随指针左右转身 */
     var P = TROOP_PAL.player, r = Math.min(cv.height * 0.44, 165);
     c.save();
     c.translate(cx, cv.height*0.47);
+    c.scale(heroFlip, 1);
     try {
       if (typeof drawTrooperBody === 'function') drawTrooperBody(c, r, 0, false, P, 'player', playerLookForHero());
-      if (typeof drawTrooperGun === 'function') drawTrooperGun(c, r, -0.5, P, 'player', 0, false, (playerLookForHero()||{}).weapon);
+      var heroLook = playerLookForHero();
+      if (typeof drawTrooperGun === 'function') drawTrooperGun(c, r, heroAimAngle, P, 'player', 0, false, (heroLook||{}).weapon, (heroLook||{}).weaponSig);
     } catch (e) {}
     c.restore();
     var nameEl = $('hp-name');
@@ -14384,16 +14425,13 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 
   /* ---------- 黑夜视野遮罩 ---------- */
   function hasNightVision() {
-    /* 夜视仪：穿戴「夜视仪」槽 / 特勤夜视头盔(legendary) / 原型动力头盔(mythic)，或仓库/背包里有夜视仪道具 */
+    /* S2 W18.6：必须是「真正戴上」的夜视装备才生效——
+       1) 穿戴在夜视仪槽的夜视仪/热成像；2) 头上戴的夜视头盔（名字带夜视/热成像）。
+       仓库/背包里光放着夜视仪、或只是金/红头盔，都不再算，没戴就是漆黑一片。 */
     var nv = equip && equip.nv;
-    if (nv && (/夜视/.test(nv.name || '') || /热成像/.test(nv.name || ''))) return true;
+    if (nv && (/夜视|热成像/.test(nv.name || ''))) return true;
     var h = equip && equip.helmet;
-    if (h && (h.rarity === 'legendary' || h.rarity === 'mythic')) return true;
-    var all = (stash || []).concat(bag || []).concat(RUN_BAG || []);
-    for (var i = 0; i < all.length; i++) {
-      var it = all[i];
-      if (it && (/夜视/.test(it.name || '') || /热成像/.test(it.name || ''))) return true;
-    }
+    if (h && (/夜视|热成像/.test(h.name || ''))) return true;
     return false;
   }
   function drawNightOverlay(c) {
@@ -14401,17 +14439,20 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     if (typeof viewW !== 'number') return;
     var nv = hasNightVision();
     var cx = viewW / 2, cy = viewH / 2;
-    var radius = nv ? Math.max(viewW, viewH) * 0.95 : Math.min(viewW, viewH) * 0.30;
-    var grd = c.createRadialGradient(cx, cy, radius * 0.25, cx, cy, radius);
+    /* W18.6：没戴夜视仪时遮罩更狠、可视圈更小——十几米外全黑，逼玩家必须戴夜视装备 */
+    var radius = nv ? Math.max(viewW, viewH) * 0.95 : Math.min(viewW, viewH) * 0.26;
+    var grd = c.createRadialGradient(cx, cy, radius * 0.16, cx, cy, radius);
     if (nv) {
       grd.addColorStop(0, 'rgba(6,20,14,0)');
       grd.addColorStop(0.75, 'rgba(6,20,14,.10)');
       grd.addColorStop(1, 'rgba(4,12,10,.55)');
       c.fillStyle = 'rgba(10,30,22,.12)'; c.fillRect(0, 0, viewW, viewH);
     } else {
-      grd.addColorStop(0, 'rgba(1,3,8,.05)');
-      grd.addColorStop(0.55, 'rgba(1,3,8,.55)');
-      grd.addColorStop(1, 'rgba(0,1,4,.97)');
+      grd.addColorStop(0, 'rgba(1,3,8,.18)');
+      grd.addColorStop(0.42, 'rgba(1,3,8,.70)');
+      grd.addColorStop(1, 'rgba(0,1,4,.99)');
+      /* 圈外整体再压一层，确保远处漆黑 */
+      c.fillStyle = 'rgba(0,1,4,.48)'; c.fillRect(0, 0, viewW, viewH);
     }
     c.fillStyle = grd; c.fillRect(0, 0, viewW, viewH);
     /* 提示 */
@@ -14514,6 +14555,67 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     drawHeroPortrait();
   }
 
+  /* ---------- 主界面瞄准镜 + 指针朝向（W18.6） ---------- */
+  var heroFlip = 1;
+  function updateHeroAimFromPointer(clientX, clientY) {
+    var cv = $('hero-portrait-canvas'); if (!cv || !cv.getBoundingClientRect) return;
+    var rect = cv.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var px = clientX - (rect.left + rect.width / 2);
+    var py = clientY - (rect.top + rect.height / 2);
+    heroFlip = px < 0 ? -1 : 1;
+    /* 人物保持直立，只左右转身 + 枪口指向指针（角度限制避免倒转） */
+    heroAimAngle = Math.atan2(py, Math.abs(px) + 1);
+    heroAimAngle = Math.max(-1.45, Math.min(1.45, heroAimAngle));
+  }
+  function bindMenuAim() {
+    /* 菜单瞄准镜 DOM（跟随指针，不拦截点击） */
+    if (!$('s2-menu-scope')) {
+      var st = document.createElement('style');
+      st.textContent = '.s2-menu-scope{position:fixed;left:0;top:0;width:74px;height:74px;margin:-37px 0 0 -37px;' +
+        'pointer-events:none;z-index:9998;display:none;filter:drop-shadow(0 0 5px rgba(34,211,238,.8));}' +
+        '.s2-menu-scope::before,.s2-menu-scope::after{content:"";position:absolute;left:50%;top:50%;background:rgba(103,232,249,.9);}' +
+        '.s2-menu-scope::before{width:2px;height:100%;transform:translate(-50%,-50%);}' +
+        '.s2-menu-scope::after{width:100%;height:2px;transform:translate(-50%,-50%);}' +
+        '.s2-menu-scope i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;' +
+        'border:2px solid rgba(103,232,249,.92);border-radius:50%;box-sizing:border-box;}' +
+        '.s2-menu-scope i::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;' +
+        'background:#f0fdff;border-radius:50%;box-shadow:0 0 8px #67e8f9;}' +
+        '.s2-menu-scope.kick{animation:s2ScopeKick .14s ease-out;}' +
+        '@keyframes s2ScopeKick{0%{transform:scale(1)}45%{transform:scale(1.22)}100%{transform:scale(1)}}';
+      document.head.appendChild(st);
+      var scope = document.createElement('div'); scope.id = 's2-menu-scope'; scope.className = 's2-menu-scope';
+      scope.appendChild(document.createElement('i'));
+      document.body.appendChild(scope);
+    }
+    var scope = $('s2-menu-scope');
+    var inMenu = function () { return document.body && document.body.classList.contains('in-menu'); };
+    var raf = 0, lastX = 0, lastY = 0;
+    document.addEventListener('pointermove', function (e) {
+      if (!inMenu()) { if (scope) scope.style.display = 'none'; return; }
+      if (scope) { scope.style.display = 'block'; scope.style.left = e.clientX + 'px'; scope.style.top = e.clientY + 'px'; }
+      lastX = e.clientX; lastY = e.clientY;
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; updateHeroAimFromPointer(lastX, lastY); try { drawHeroPortrait(); } catch (err) {} });
+    }, { passive: true });
+    /* 菜单里按下指针 → 对局枪声 */
+    document.addEventListener('pointerdown', function (e) {
+      if (!inMenu()) return;
+      var t = e.target || e.srcElement, tag = t && t.tagName ? String(t.tagName).toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;   /* 输入框内不干扰打字 */
+      if (e.isComposing || e.keyCode === 229) return;
+      try { unlockAudio(); sfx('shoot'); } catch (err) {}
+      if (scope) { scope.classList.remove('kick'); void scope.offsetWidth; scope.classList.add('kick'); }
+      updateHeroAimFromPointer(e.clientX, e.clientY);
+      try { drawHeroPortrait(); } catch (err) {}
+    });
+    /* 离开菜单时收起瞄准镜 */
+    try {
+      var mo = new MutationObserver(function () { if (!inMenu() && scope) scope.style.display = 'none'; });
+      mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    } catch (err) {}
+  }
+
   /* ---------- 面板开关与事件 ---------- */
   function bind() {
     var passOv = $('pass-overlay'), skinOv = $('skin-overlay');
@@ -14538,6 +14640,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
   function init() {
     applySkin();
     bind();
+    bindMenuAim();
     refreshS2UI();
     /* 挂到主菜单刷新链：每次刷新主菜单时同步新 UI（不重复绑定） */
     var orig = window.refreshStartScreen;
