@@ -12803,9 +12803,25 @@ addEventListener('keydown', function(e) {
     try {
       try { showToast('Windows 完整安装包下载中 · 约 103 MB · 请勿关闭页面，下载后先解压再运行'); } catch (_e) {}
       closeDl();
-      if (typeof fetch !== 'function') { window.open(WIN_DL_URL, '_blank', 'noopener'); return; }
+      if (typeof fetch !== 'function' || !WIN_PARTS || !WIN_PARTS.length) {
+        window.open(WIN_DL_URL, '_blank', 'noopener'); return;
+      }
       var chunks = [];
-      function fetchPart(i) {
+      /* 单个分片：jsDelivr 主节点 → jsDelivr 备用节点 → 本站 Pages，各重试 2 次 */
+      function fetchOne(url, triesLeft) {
+        return fetch(url).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.arrayBuffer();
+        }).catch(function (e) {
+          if (triesLeft > 0) return fetchOne(url, triesLeft - 1);
+          throw e;
+        });
+      }
+      function partUrls(i) {
+        var name = WIN_PARTS[i];
+        return [ name, name, name.replace('cdn.jsdelivr.net', 'fastly.jsdelivr.net') ];
+      }
+      function fetchPart(i, urlIdx) {
         if (i >= WIN_PARTS.length) {
           try {
             var blob = new Blob(chunks, { type: 'application/zip' });
@@ -12818,16 +12834,18 @@ addEventListener('keydown', function(e) {
           } catch (e) { window.open(WIN_DL_URL, '_blank', 'noopener'); }
           return;
         }
-        fetch(WIN_PARTS[i]).then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.arrayBuffer();
-        }).then(function (buf) {
+        var urls = partUrls(i);
+        var u = urls[Math.min(urlIdx || 0, urls.length - 1)];
+        fetchOne(u, 1).then(function (buf) {
           chunks.push(buf);
           try { showToast('下载中 ' + Math.round((i + 1) / WIN_PARTS.length * 100) + '%'); } catch (_e) {}
-          fetchPart(i + 1);
-        }).catch(function () { window.open(WIN_DL_URL, '_blank', 'noopener'); });
+          fetchPart(i + 1, 0);
+        }).catch(function () {
+          if ((urlIdx || 0) + 1 < urls.length) fetchPart(i, (urlIdx || 0) + 1);
+          else window.open(WIN_DL_URL, '_blank', 'noopener');
+        });
       }
-      fetchPart(0);
+      fetchPart(0, 0);
     } catch (e) { try { window.open(WIN_DL_URL, '_blank', 'noopener'); } catch (_e) {} }
   }
 
@@ -12953,7 +12971,7 @@ addEventListener('keydown', function(e) {
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
   { v:'W17.63', t:'2026年12月12日 10:10', items:[
-    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片走 jsDelivr 国内 CDN（速度比 github.com 快几十倍），点下载自动拉取分片合并成一个 zip；失败才回退 GitHub 直链' }
+    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片走 jsDelivr 国内 CDN（速度比 github.com 快几十倍），点下载自动拉取分片合并成一个 zip；单个分片失败会自动重试并切换备用节点，全部失败才回退 GitHub 直链' }
   ]},
   { v:'W17.62', t:'2026年12月11日 21:10', items:[
     { k:'修复', d:'修复电脑端「点歌模式」搜索框打不出中文字：中文输入法的拼音字母（如「有/一/要」的 y、乙的 yi）被游戏快捷键 i/o/w/a/s 拦截吞掉了。现在输入法拼字时或光标在输入框内，游戏快捷键一律不抢键，中文能正常输入选字' },
