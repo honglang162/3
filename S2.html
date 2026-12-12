@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.8 2026-12-12 11:40';   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
+  var BUILD = 'W18.9 2026-12-12 11:55';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1201,6 +1201,16 @@
     background:radial-gradient(circle at 34% 30%, #6ee7b7, #059669 62%, #064e3b); }
   .acct-row .ae { font-size:12px; color:#e2e8f0; word-break:break-all; }
   .acct-row .as { font-size:10px; color:#5f8296; margin-top:2px; letter-spacing:.06em; }
+  .acct-row.clickable { cursor:pointer; transition:border-color .2s,background .2s; }
+  .acct-row.clickable:hover { border-color:#3a6b8a; background:rgba(18,36,52,.95); }
+  .acct-row .acct-go { margin-left:auto; flex:0 0 auto; font-size:11px; color:#6aa9c7; letter-spacing:.04em; white-space:nowrap; }
+  .acct-row.clickable:hover .acct-go { color:#a8e2ff; }
+  #acct-panel .acct-section-title { font-size:13px; color:#8fc6dc; letter-spacing:.08em; margin:12px 0 2px; font-weight:700; }
+  #acct-panel .acct-hint { font-size:11px; color:#5f8296; line-height:1.6; margin:2px 0 4px; }
+  .acct-danger { width:100%; margin-top:9px; padding:9px; border-radius:8px; border:1px solid #7f3030;
+    background:rgba(127,29,29,.16); color:#f0a3a3; font-size:12px; letter-spacing:.1em; cursor:pointer; font-family:inherit; }
+  .acct-danger:hover { border-color:#ef4444; background:rgba(153,27,27,.3); color:#fecaca; }
+  .acct-danger:disabled { opacity:.5; cursor:not-allowed; }
   .acct-divider { height:1px; background:#1e2f42; margin:16px 0 4px; }
   .acct-close { float:right; border:none; background:transparent; color:#64809a; font-size:20px;
     cursor:pointer; line-height:1; padding:0 2px; font-family:inherit; }
@@ -1971,13 +1981,41 @@
 
     <!-- 已登录 -->
     <div id="acct-info" style="display:none">
-      <div class="acct-row">
+      <div class="acct-row clickable" id="acct-profile-btn" role="button" tabindex="0" title="点击管理账号">
         <div class="ab" id="acct-avatar">干</div>
         <div><div class="ae" id="acct-email-view">—</div><div class="as" id="acct-status-view">云端已同步</div></div>
+        <div class="acct-go">账号管理 ›</div>
       </div>
       <button class="acct-main" id="acct-sync" type="button">立即同步到云端</button>
       <button class="acct-alt" id="acct-pull" type="button">从云端恢复（覆盖本机）</button>
       <button class="acct-alt" id="acct-logout" type="button">退出登录</button>
+    </div>
+
+    <!-- 账号设置：点账号信息行进入 -->
+    <div id="acct-manage" style="display:none">
+      <button class="acct-alt" id="acct-mgmt-back" type="button" style="margin-top:0">‹ 返回账号信息</button>
+      <div class="acct-section-title">更改昵称</div>
+      <div class="acct-hint">改昵称后下次登录必须用新昵称；云端仓库、金币、战绩都跟着这个账号走。</div>
+      <label for="mgmt-nick">新昵称</label>
+      <input id="mgmt-nick" type="text" maxlength="16" autocomplete="off" placeholder="输入新昵称（2-16字）">
+      <button class="acct-main" id="mgmt-nick-save" type="button">保存昵称</button>
+
+      <div class="acct-divider"></div>
+      <div class="acct-section-title">更改密码</div>
+      <label for="mgmt-pw-old">当前密码</label>
+      <input id="mgmt-pw-old" type="password" autocomplete="current-password" placeholder="当前密码">
+      <label for="mgmt-pw-new">新密码</label>
+      <input id="mgmt-pw-new" type="password" autocomplete="new-password" placeholder="至少 6 位">
+      <label for="mgmt-pw-new2">确认新密码</label>
+      <input id="mgmt-pw-new2" type="password" autocomplete="new-password" placeholder="再输一次新密码">
+      <button class="acct-main" id="mgmt-pw-save" type="button">保存密码</button>
+
+      <div class="acct-divider"></div>
+      <div class="acct-section-title" style="color:#f0a3a3">注销账号</div>
+      <div class="acct-hint">会永久删除云端账号、存档和战绩，不可恢复。请输入当前昵称确认。</div>
+      <label for="mgmt-del-nick">当前昵称</label>
+      <input id="mgmt-del-nick" type="text" autocomplete="off" placeholder="输入当前昵称确认注销">
+      <button class="acct-danger" id="mgmt-del" type="button">永久注销账号</button>
     </div>
 
     <div class="acct-msg" id="acct-msg"></div>
@@ -9307,7 +9345,9 @@ function renderAcctUI() {
   if (btn) btn.className = 'acct-btn' + (logged ? ' on' : '');
   if (txt) txt.textContent = logged ? nick : '游客 · 登录';
   if (form) form.style.display = logged ? 'none' : 'block';
-  if (info) info.style.display = logged ? 'block' : 'none';
+  var mgNow = document.getElementById('acct-manage');
+  var inManage = !!(mgNow && mgNow.style.display === 'block');
+  if (info) info.style.display = (logged && !inManage) ? 'block' : 'none';
   if (logged) {
     document.getElementById('acct-email-view').textContent = nick;
     setAvatarEl(document.getElementById('acct-avatar'), nick);
@@ -9322,9 +9362,128 @@ function renderAcctUI() {
     if (av2) av2.textContent = '干员';
   }
 }
+/* ===== 账号设置：改昵称 / 改密码 / 注销账号（点账号信息行进入） ===== */
+function acctShowManage() {
+  var form = document.getElementById('acct-form'), info = document.getElementById('acct-info'), mg = document.getElementById('acct-manage');
+  if (!sbSess || !sbSess.user) { acctMsg('请先登录', 'err'); return; }
+  if (form) form.style.display = 'none';
+  if (info) info.style.display = 'none';
+  if (mg) mg.style.display = 'block';
+  var ni = document.getElementById('mgmt-nick');
+  if (ni) ni.value = s1BaseNick(nickOf(sbSess.user));
+  ['mgmt-pw-old','mgmt-pw-new','mgmt-pw-new2','mgmt-del-nick'].forEach(function(id){ var e = document.getElementById(id); if (e) e.value = ''; });
+  acctMsg('');
+}
+function acctHideManage() {
+  var mg = document.getElementById('acct-manage');
+  if (mg) mg.style.display = 'none';
+  renderAcctUI();
+  acctMsg('');
+}
+function acctBusyManage(on) {
+  ['mgmt-nick-save','mgmt-pw-save','mgmt-del'].forEach(function(id){ var b = document.getElementById(id); if (b) b.disabled = !!on; });
+}
+function acctChangeNick() {
+  if (!sbSess || !sbSess.user) { acctMsg('请先登录', 'err'); return; }
+  var nick = (document.getElementById('mgmt-nick').value || '').trim();
+  var bad = validNick(nick);
+  if (bad) { acctMsg(bad, 'err'); return; }
+  var uid = sbSess.user.id;
+  acctBusyManage(true); acctMsg('正在检查昵称…');
+  ubFindUser(nick).then(function(rows) {
+    if (rows && rows.length && String(rows[0].uid) !== String(uid)) throw new Error('这个昵称已经被占用，换一个');
+    var store = s1StoreNick(nick), show = s1Nick(nick);
+    var hh = { 'Prefer': 'return=minimal' };
+    return sbApi('/rest/v1/users?uid=eq.' + encodeURIComponent(uid), {
+      method: 'PATCH', headers: hh, body: JSON.stringify({ nick: store })
+    }).then(function() {
+      return sbApi('/rest/v1/user_nicks?uid=eq.' + encodeURIComponent(uid), {
+        method: 'PATCH', headers: hh, body: JSON.stringify({ nick: store })
+      }).catch(function(){});
+    }).then(function() {
+      return sbApi('/rest/v1/leaderboard?user_id=eq.' + encodeURIComponent(uid), {
+        method: 'PATCH', headers: hh, body: JSON.stringify({ nick: show })
+      }).catch(function(){});
+    }).then(function() {
+      ubSetSession(uid, nick);   /* 会话显示名同步（s1Nick 负责测试服后缀） */
+      lbPush();
+      renderAcctUI();
+      acctBusyManage(false);
+      acctMsg('昵称已改为「' + show + '」，下次请用新昵称登录', 'ok');
+    });
+  }).catch(function(e) { acctBusyManage(false); acctMsg('修改失败：' + (e.message || e), 'err'); });
+}
+function acctChangePw() {
+  if (!sbSess || !sbSess.user) { acctMsg('请先登录', 'err'); return; }
+  var oldPw = document.getElementById('mgmt-pw-old').value || '';
+  var p1 = document.getElementById('mgmt-pw-new').value || '';
+  var p2 = document.getElementById('mgmt-pw-new2').value || '';
+  if (!oldPw) { acctMsg('请输入当前密码', 'err'); return; }
+  if (p1.length < 6) { acctMsg('新密码至少 6 位', 'err'); return; }
+  if (p1 !== p2) { acctMsg('两次输入的新密码不一致', 'err'); return; }
+  var uid = sbSess.user.id, cur = nickOf(sbSess.user);
+  acctBusyManage(true); acctMsg('正在验证当前密码…');
+  ubFindUser(cur).then(function(rows) {
+    if (!rows || !rows.length) throw new Error('账号不存在，请重新登录');
+    var u = rows[0];
+    return ubHash(oldPw, u.salt).then(function(h) {
+      if (h !== u.hash) throw new Error('当前密码错误');
+      var salt = ubSalt();
+      return ubHash(p1, salt).then(function(nh) {
+        return sbApi('/rest/v1/users?uid=eq.' + encodeURIComponent(uid), {
+          method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
+          body: JSON.stringify({ salt: salt, hash: nh })
+        });
+      });
+    });
+  }).then(function() {
+    acctBusyManage(false);
+    ['mgmt-pw-old','mgmt-pw-new','mgmt-pw-new2'].forEach(function(id){ var e = document.getElementById(id); if (e) e.value = ''; });
+    acctMsg('密码已修改，下次请用新密码登录', 'ok');
+  }).catch(function(e) { acctBusyManage(false); acctMsg('修改失败：' + (e.message || e), 'err'); });
+}
+function acctDeleteAccount() {
+  if (!sbSess || !sbSess.user) { acctMsg('请先登录', 'err'); return; }
+  var cur = nickOf(sbSess.user);
+  var input = (document.getElementById('mgmt-del-nick').value || '').trim();
+  if (input !== cur && input !== s1BaseNick(cur)) { acctMsg('昵称输入不正确，请输入「' + cur + '」', 'err'); return; }
+  if (!window.confirm('确定永久注销账号「' + cur + '」吗？\\n云端存档、金币、仓库、战绩会被全部删除，无法恢复！')) return;
+  var uid = sbSess.user.id, q = encodeURIComponent(uid);
+  acctBusyManage(true); acctMsg('正在注销账号…');
+  var del = function(path) { return sbApi(path, { method: 'DELETE', headers: { 'Prefer': 'return=minimal' } }).catch(function(){}); };
+  Promise.all([
+    del('/rest/v1/users?uid=eq.' + q),
+    del('/rest/v1/user_nicks?uid=eq.' + q),
+    del('/rest/v1/saves?user_id=eq.' + q),
+    del('/rest/v1/leaderboard?user_id=eq.' + q),
+    del('/rest/v1/friends?owner=eq.' + q),
+    del('/rest/v1/friends?friend=eq.' + q),
+    del('/rest/v1/messages?sender=eq.' + q),
+    del('/rest/v1/messages?receiver=eq.' + q)
+  ]).then(function() {
+    clearTimeout(cloudTimer); cloudTimer = 0; cloudPending = null;
+    sbStoreSess(null);
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    acctBusyManage(false);
+    acctHideManage();
+    try { refreshAllUI(); } catch (e) {}
+    acctMsg('账号「' + cur + '」已注销，云端数据已删除', 'ok');
+    setTimeout(function(){ location.reload(); }, 1500);   /* 彻底回到未登录初始态 */
+  }).catch(function(e) { acctBusyManage(false); acctMsg('注销失败：' + (e.message || e), 'err'); });
+}
+function acctMgmtEnter(id, fn) {
+  var e = document.getElementById(id);
+  if (!e) return;
+  e.addEventListener('keydown', function(ev) {
+    if (ev.isComposing || ev.keyCode === 229) return;   /* 中文输入法组词时不触发 */
+    if (ev.key === 'Enter') { ev.preventDefault(); fn(); }
+  });
+}
 function openAcct() {
   var ov = document.getElementById('acct-overlay');
   if (!ov) return;
+  var mgReset = document.getElementById('acct-manage');
+  if (mgReset) mgReset.style.display = 'none';
   renderAcctUI();
   acctMsg('');
   ov.classList.add('show');
@@ -9374,6 +9533,25 @@ function afterAcctReady() {
   if (pl) pl.addEventListener('click', acctPullForce);
   var lo = document.getElementById('acct-logout');
   if (lo) lo.addEventListener('click', acctSignOut);
+  /* 账号设置入口：点账号信息行 → 改昵称/改密码/注销 */
+  var pf = document.getElementById('acct-profile-btn');
+  if (pf) {
+    pf.addEventListener('click', acctShowManage);
+    pf.addEventListener('keydown', function(e){ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); acctShowManage(); } });
+  }
+  var mb = document.getElementById('acct-mgmt-back');
+  if (mb) mb.addEventListener('click', acctHideManage);
+  var ns = document.getElementById('mgmt-nick-save');
+  if (ns) ns.addEventListener('click', acctChangeNick);
+  var ps = document.getElementById('mgmt-pw-save');
+  if (ps) ps.addEventListener('click', acctChangePw);
+  var dl = document.getElementById('mgmt-del');
+  if (dl) dl.addEventListener('click', acctDeleteAccount);
+  acctMgmtEnter('mgmt-nick', acctChangeNick);
+  acctMgmtEnter('mgmt-pw-old', acctChangePw);
+  acctMgmtEnter('mgmt-pw-new', acctChangePw);
+  acctMgmtEnter('mgmt-pw-new2', acctChangePw);
+  acctMgmtEnter('mgmt-del-nick', acctDeleteAccount);
   var pw = document.getElementById('acct-pw');
   if (pw) pw.addEventListener('keydown', function(e) { if (e.key === 'Enter') acctSignIn(); });
   var em = document.getElementById('acct-email');
