@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.62 2026-12-11 21:10';   // 修复电脑点歌搜索框中文输入法打不出字（拼音字母被游戏快捷键吞掉）；Windows 安装包下载链接改永久直链
+  var BUILD = 'W17.63 2026-12-12 10:10';   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -12794,17 +12794,40 @@ addEventListener('keydown', function(e) {
   }
 
   /* W17.37：Windows 完整安装包 —— 整个游戏文件夹的 zip（EXE + 全部依赖 dll/pak/app.asar），
-     裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行 */
-  var WIN_DL_URL = 'https://github.com/honglang162/3/releases/download/win-setup-v1/TriangleBreakout_WinSetup.zip';   /* W17.62：原云分享链接失效(404 Not Found)，改用 GitHub Releases 永久直链 */
+     裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行
+     W17.63：github.com 下载在国内常超时，改为从本站 Pages（同源）分片拉取后合并，兜底再走 GitHub Releases */
+  var WIN_DL_URL = 'https://github.com/honglang162/3/releases/download/win-setup-v1/TriangleBreakout_WinSetup.zip';   /* 兜底直链 */
+  var WIN_PARTS = [ 'win/ws00.bin', 'win/ws01.bin', 'win/ws02.bin', 'win/ws03.bin', 'win/ws04.bin', 'win/ws05.bin' ];
   function downloadWinZip() {
     try {
-      try { showToast('Windows 完整安装包下载中 · 约 103 MB · 下载后先解压，再进文件夹双击「三角形突围.exe」运行'); } catch (_e) {}
-      var a = document.createElement('a');
-      a.href = WIN_DL_URL;
-      a.rel = 'noopener';
-      document.body.appendChild(a); a.click(); a.remove();
+      try { showToast('Windows 完整安装包下载中 · 约 103 MB · 请勿关闭页面，下载后先解压再运行'); } catch (_e) {}
       closeDl();
-    } catch (e) { try { showToast('下载失败，请稍后重试'); } catch (_e) {} }
+      if (typeof fetch !== 'function') { window.open(WIN_DL_URL, '_blank', 'noopener'); return; }
+      var chunks = [];
+      function fetchPart(i) {
+        if (i >= WIN_PARTS.length) {
+          try {
+            var blob = new Blob(chunks, { type: 'application/zip' });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url; a.download = 'TriangleBreakout_WinSetup.zip';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+            try { showToast('下载完成 · 解压后双击「三角形突围.exe」运行'); } catch (_e) {}
+          } catch (e) { window.open(WIN_DL_URL, '_blank', 'noopener'); }
+          return;
+        }
+        fetch(WIN_PARTS[i]).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.arrayBuffer();
+        }).then(function (buf) {
+          chunks.push(buf);
+          try { showToast('下载中 ' + Math.round((i + 1) / WIN_PARTS.length * 100) + '%'); } catch (_e) {}
+          fetchPart(i + 1);
+        }).catch(function () { window.open(WIN_DL_URL, '_blank', 'noopener'); });
+      }
+      fetchPart(0);
+    } catch (e) { try { window.open(WIN_DL_URL, '_blank', 'noopener'); } catch (_e) {} }
   }
 
   btn.addEventListener('click', openDl);
@@ -12928,6 +12951,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W17.63', t:'2026年12月12日 10:10', items:[
+    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片托管在本站 Pages（和游戏同域名，国内可访问），点下载自动拉取分片合并成一个 zip；失败才回退 GitHub 直链' }
+  ]},
   { v:'W17.62', t:'2026年12月11日 21:10', items:[
     { k:'修复', d:'修复电脑端「点歌模式」搜索框打不出中文字：中文输入法的拼音字母（如「有/一/要」的 y、乙的 yi）被游戏快捷键 i/o/w/a/s 拦截吞掉了。现在输入法拼字时或光标在输入框内，游戏快捷键一律不抢键，中文能正常输入选字' },
     { k:'下载', d:'「下载 Windows 完整安装包」链接换成永久有效的直链——原来的云分享链接因后端关闭已失效（报 404 Not Found）' }
