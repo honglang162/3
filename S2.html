@@ -13154,9 +13154,10 @@ addEventListener('keydown', function(e) {
      裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行
      W18.7：github.com 下载在国内常超时，改为从本站 Pages（同源）分片拉取后合并，兜底再走 GitHub Releases */
   var WIN_DL_URL = 'https://github.com/honglang162/3/releases/download/win-setup-v1/TriangleBreakout_WinSetup.zip';   /* 兜底直链 */
+  var WIN_CDN = 'https://cdn.jsdelivr.net/gh/honglang162/3@master/';
   var WIN_PARTS = [
-    'win/ws00.bin', 'win/ws01.bin', 'win/ws02.bin',
-    'win/ws03.bin', 'win/ws04.bin', 'win/ws05.bin'
+    WIN_CDN+'win/ws00.bin', WIN_CDN+'win/ws01.bin', WIN_CDN+'win/ws02.bin',
+    WIN_CDN+'win/ws03.bin', WIN_CDN+'win/ws04.bin', WIN_CDN+'win/ws05.bin'
   ];
   function downloadWinZip() {
     try {
@@ -13315,7 +13316,7 @@ addEventListener('keydown', function(e) {
 var CHANGELOG = [
   { v:'W18.7', t:'2026年12月12日 10:10', items:[
     { k:'移除互动', d:'按反馈删除主界面那套跟随指针的瞄准镜、点一下响枪声、干员立绘跟着指针转身/枪口瞄准指针的互动；主界面恢复干净的静态展示，夜视仪/装备外观/作战区域标题下移等改动保留' },
-    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片托管在本站 Pages（和游戏同域名，国内可访问），点下载自动拉取分片合并成一个 zip；失败才回退 GitHub 直链' }
+    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片走 jsDelivr 国内 CDN（速度比 github.com 快几十倍），点下载自动拉取分片合并成一个 zip；失败才回退 GitHub 直链' }
   ]},
   { v:'W18.6', t:'2026年12月12日 09:30', items:[
     { k:'黑夜图', d:'暗夜封锁区必须是「真正戴上」夜视仪/夜视头盔才看得清：光把夜视仪放仓库/背包里、或只是戴金头盔红头盔都不再生效；没戴就是十几米外全黑。遮罩同步加暗、可视圈缩小' },
