@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.64 2026-12-12 11:55';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
+  var BUILD = 'W17.65 2026-12-12 12:17';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1714,14 +1714,12 @@
   </div>
 </div>
 
-<div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="brand-name">
+<div id="start-screen" role="dialog" aria-modal="true" aria-label="游戏主菜单">
   <div class="start-wrap">
     <div class="brand-row">
       <div class="brand">
-        <h1 id="brand-name">三角形突围</h1>
+        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><linearGradient id="bmg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#0e7490"/></linearGradient></defs><path d="M32 6 L60 56 L4 56 Z" fill="none" stroke="url(#bmg)" stroke-width="4" stroke-linejoin="round"/><path d="M32 24 L45 49 L19 49 Z" fill="url(#bmg)" opacity=".9"/></svg></div>
         <h2 class="brand-season">S1 赛季 · 源头</h2>
-        <p class="brand-sub">Extraction Protocol · 交战 · 搜索 · 撤离</p>
-        <p id="game-version" style="margin:4px 0 0;color:#fbbf24;font-size:11px;font-family:ui-monospace,monospace;">版本加载中…</p>
         <div class="brand-btns">
           <button id="set-open-big" class="lb-big-btn cfg" type="button">⚙️ 设置<small>画质 · 操作 · 布局</small></button>
           <button id="mp-open" class="lb-big-btn mp" type="button">🤝 组队开黑<small>2~4 人一起打 · 倒地可互救</small></button>
@@ -1783,7 +1781,7 @@
 
     <div class="start-foot">
       <span class="keys">局内操作：<i>WASD</i> 移动 · <i>鼠标</i> 射击 · <i>R</i> 装填 · <i>C</i> 滑铲 · <i>F</i> 搜刮/撤离 · <i>I</i> 背包 · <i>H</i> 治疗 · <i>O</i> 地图 · <i>M</i> 音效</span>
-      <span>进度保存在本机浏览器 · <button id="sfx-toggle" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">音效：开</button> · <button id="music-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">音乐：关</button> · <button id="tut-mode-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">教程：手游</button> · <button id="start-settings" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">设置</button> · <button id="start-check-update" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">检测更新</button> · <button id="start-changelog" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">更新日记</button> · <button id="start-reset" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">清空存档</button></span>
+      <span>进度保存在本机浏览器 · <button id="sfx-toggle" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">音效：开</button> · <button id="music-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">音乐：关</button> · <button id="tut-mode-btn" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">教程：手游</button> · <button id="start-settings" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">设置</button> · <button id="start-check-update" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">检测更新</button> · <button id="start-changelog" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">更新日志</button> · <button id="start-reset" class="ghost-btn" type="button" style="min-height:24px;padding:2px 8px;font-size:10px">清空存档</button></span>
     </div>
   </div>
 </div>
@@ -2025,6 +2023,7 @@ async function tryLockLandscape() {
 /* 2) 兜底：整页旋转 90°（body 一起转，按钮和面板跟着横过来）
    W16.60：恢复强制横屏 —— 竖屏手机打开游戏主体自动转横 */
 function applyCssRotate(on) {
+  if (on && trueLandscapeLocked && document.fullscreenElement) return;   /* 系统真横屏+全屏生效中，不再用 CSS 假旋转；退出全屏则允许兜底 */
   cssFlipped = !!on;
   document.documentElement.classList.toggle('pl-rotated', !!on);
   root.classList.remove('rotated');      // 不再只转 canvas
@@ -2115,12 +2114,43 @@ function fitStartScreen() {
     if (scale > 1.06) scale = 1.06;
     if (scale < 0.5) scale = 0.5;
   }
+  /* 强制横屏整体缩小一号，避免屏幕高度不够看不到底部按钮 */
+  if (rotated || compact || wide) scale = scale * 0.9;
   wrap.style.setProperty('--ls-fit', scale.toFixed(4));
 }
 function unlockOrientation() {
   try { screen.orientation.unlock(); } catch (e) {}
   if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen();
 }
+/* ===== W17.65/W18.10/W19.2：真正横屏（全屏 + 系统锁横屏）=====
+   浏览器要求「全屏 / 锁方向」必须在用户手势里发起，所以只在真实点击时调用。
+   成功：手机物理横屏、状态栏横杠移到侧边、进入全屏，并取消 CSS 假旋转；
+   失败（如 iOS Safari 不支持）：继续用原来的 CSS 假旋转兜底，不影响可玩性。 */
+var trueLandscapeLocked = false, trueLandscapePending = false;
+async function requestTrueLandscape() {
+  if (trueLandscapeLocked || trueLandscapePending || !isPortraitMobile()) return false;
+  trueLandscapePending = true;
+  var ok = false;
+  try { ok = await tryLockLandscape(); } catch (e) { ok = false; }
+  trueLandscapePending = false;
+  if (ok) {
+    trueLandscapeLocked = true;
+    landscapeWanted = true; flipped = true;
+    if (cssFlipped) applyCssRotate(false);
+    setTimeout(function(){ resize(); if (typeof fitStartScreen === 'function') fitStartScreen(); }, 120);
+    setTimeout(function(){ resize(); }, 420);
+  }
+  return ok;
+}
+/* 首次任意触摸也尝试（玩家可能不点开场按钮直接进游戏） */
+(function(){
+  function firstGesture(){
+    if (!trueLandscapeLocked && isPortraitMobile() && landscapeWanted) requestTrueLandscape();
+    document.removeEventListener('pointerdown', firstGesture, true);
+  }
+  document.addEventListener('pointerdown', firstGesture, true);
+})();
+
 /* 统一入口：wanted=true 进横屏，false 退出 */
 async function setLandscape(wanted) {
   landscapeWanted = wanted;
@@ -2138,6 +2168,10 @@ async function setLandscape(wanted) {
   setTimeout(resize, 80);
 }
 async function doFlip() {
+  if (!flipped && typeof requestTrueLandscape === 'function') {
+    var tok = await requestTrueLandscape();
+    if (tok) return;
+  }
   await setLandscape(!flipped);
 }
 
@@ -12153,11 +12187,15 @@ function startIntro(withGesture) {
 /* W17.48：不再自动播放——打开停在开场界面，必须玩家点「开始游戏」才播放启动动画 */
 /* 启动按钮 / 键盘：真实手势，保证有声 */
 document.getElementById('intro-start').addEventListener('click', function(e) {
-  e.stopPropagation(); startIntro(true);
+  e.stopPropagation();
+  if (typeof requestTrueLandscape === 'function') requestTrueLandscape();   /* 真实手势：请求真正横屏+全屏 */
+  startIntro(true);
 });
 document.getElementById('intro-launch').addEventListener('click', function() { startIntro(true); });
 document.getElementById('intro-skip').addEventListener('click', function(e) {
-  e.stopPropagation(); endIntro(true);
+  e.stopPropagation();
+  if (typeof requestTrueLandscape === 'function') requestTrueLandscape();
+  endIntro(true);
 });
 introVid.addEventListener('ended', function(){ endIntro(false); });
 introVid.addEventListener('error', function(){ endIntro(false); });   // 视频加载失败时直接进主菜单
@@ -13112,10 +13150,10 @@ addEventListener('keydown', function(e) {
 </style>
 
 <!-- W16.20：更新日记面板（与点歌面板同款：手机竖屏全屏、电脑居中窗） -->
-<div id="log-panel" role="dialog" aria-modal="true" aria-label="更新日记" style="position:fixed;inset:0;background:rgba(4,8,16,.72);z-index:1500;display:none;align-items:center;justify-content:center">
+<div id="log-panel" role="dialog" aria-modal="true" aria-label="更新日志" style="position:fixed;inset:0;background:rgba(4,8,16,.72);z-index:1500;display:none;align-items:center;justify-content:center">
   <div class="mp-card cl-card">
     <div class="mp-head">
-      <h2>更新日记</h2>
+      <h2>更新日志</h2>
       <button id="log-close-x" class="mp-x" type="button" aria-label="关闭">×</button>
     </div>
     <p id="log-meta" class="mp-now">加载中…</p>
@@ -13701,6 +13739,16 @@ var CHANGELOG = [
   box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 8px 22px rgba(56,189,248,.20) !important;
   filter:brightness(1.10);
 }
+/* ===== W17.65/W18.10/W19.2：真横屏 + 画面整体缩小一号 ===== */
+.brand .brand-mark { width:62px; height:62px; margin:0 auto 2px; }
+.brand .brand-mark svg { width:100%; height:100%; display:block; filter:drop-shadow(0 0 12px rgba(56,189,248,.45)); }
+.brand .brand-season { text-align:center; margin:4px 0 0; }
+html.pl-rotated .ls-compact .brand .brand-mark, body.ls-compact .brand .brand-mark { width:44px; height:44px; }
+html.pl-rotated .ls-compact .brand .brand-season, body.ls-compact .brand .brand-season { font-size:13px; margin-top:3px; }
+/* 大按钮再缩一号，横屏一屏看全下方按钮 */
+html.pl-rotated .ls-compact .brand-btns, body.ls-compact .brand-btns { gap:7px; margin-top:8px; }
+html.pl-rotated .ls-compact .lb-big-btn, body.ls-compact .lb-big-btn { padding:6px 11px 6px !important; font-size:11.5px !important; border-radius:7px; }
+html.pl-rotated .ls-compact .lb-big-btn small, body.ls-compact .lb-big-btn small { font-size:8.5px !important; }
 .deploy-map, .deploy-btn {
   box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.30) !important;
   transition:transform .16s ease, box-shadow .16s ease !important;
