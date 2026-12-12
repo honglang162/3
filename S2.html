@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.15 2026-12-12 12:58';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
+  var BUILD = 'W18.16 2026-12-12 18:50';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15029,5 +15029,75 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>
+<style id="fs-landscape-patch">
+/* ===== 全屏横屏统一补丁：所有面板跟随横屏并铺满整屏 ===== */
+/* 1) 舞台外浮层：假横屏(pl-rotated)时旋转90°铺满，照搬 #mp-overlay 成熟模板 */
+html.pl-rotated #gift-overlay,
+html.pl-rotated #fr-overlay,
+html.pl-rotated #music-panel,
+html.pl-rotated #cat-act-overlay,
+html.pl-rotated #cat-multi-overlay,
+html.pl-rotated #log-panel,
+html.pl-rotated #dl-panel {
+  left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:100dvh!important; height:100vw!important; padding:6px!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important;
+}
+/* 2a) 大面板：横向+纵向都铺满（列表/网格类） */
+html.pl-rotated #music-panel .mp-card,
+html.pl-rotated #log-panel .cl-card,
+html.pl-rotated #cat-act-overlay .cat-panel,
+html.pl-rotated #cat-multi-overlay .cat-panel,
+html.pl-rotated #fr-overlay #fr-panel,
+html.pl-rotated #lb-overlay #lb-panel,
+html.pl-rotated #mp-overlay #mp-panel,
+html.pl-rotated #set-overlay #set-panel,
+html.pl-rotated #pass-overlay .s2-panel,
+html.pl-rotated #skin-overlay .s2-panel,
+html.pl-rotated #event-overlay .s2-panel,
+html.pl-rotated #stash-overlay .stash-window,
+html.pl-rotated #loot-overlay .loot-window,
+html.pl-rotated #settlement-overlay .settlement-window,
+html.pl-rotated #credits-overlay #credits-panel {
+  width:100%!important; max-width:none!important; height:100%!important;
+  max-height:100%!important; margin:0!important; border-radius:10px!important;
+}
+/* 2b) 小对话框：横向铺满(消除两边留白)，高度按内容自适应 */
+html.pl-rotated #gift-overlay #gift-panel,
+html.pl-rotated #acct-overlay #acct-panel,
+html.pl-rotated #recharge-overlay .rc-panel,
+html.pl-rotated #revive-overlay .rv-panel,
+html.pl-rotated #dl-panel .dl-card {
+  width:100%!important; max-width:none!important; height:100%!important;
+  max-height:100%!important; margin:0!important; border-radius:10px!important;
+}
+/* 3) fr-panel 竖屏媒体查询给了固定高度/inset，旋转后必须清掉 */
+html.pl-rotated #fr-overlay #fr-panel {
+  height:100%!important; inset:auto!important; position:relative!important;
+}
+/* 4) 桌面/物理横屏(非假旋转)：面板同样横向铺满，消除两边留白 */
+html:not(.pl-rotated) #music-panel .mp-card,
+html:not(.pl-rotated) #log-panel .cl-card,
+html:not(.pl-rotated) #cat-act-overlay .cat-panel,
+html:not(.pl-rotated) #cat-multi-overlay .cat-panel,
+html:not(.pl-rotated) #fr-overlay #fr-panel,
+html:not(.pl-rotated) #lb-overlay #lb-panel,
+html:not(.pl-rotated) #mp-overlay #mp-panel,
+html:not(.pl-rotated) #set-overlay #set-panel,
+html:not(.pl-rotated) #pass-overlay .s2-panel,
+html:not(.pl-rotated) #skin-overlay .s2-panel,
+html:not(.pl-rotated) #event-overlay .s2-panel,
+html:not(.pl-rotated) #stash-overlay .stash-window,
+html:not(.pl-rotated) #loot-overlay .loot-window,
+html:not(.pl-rotated) #settlement-overlay .settlement-window,
+html:not(.pl-rotated) #credits-overlay #credits-panel,
+html:not(.pl-rotated) #gift-overlay #gift-panel,
+html:not(.pl-rotated) #acct-overlay #acct-panel,
+html:not(.pl-rotated) #recharge-overlay .rc-panel,
+html:not(.pl-rotated) #revive-overlay .rv-panel,
+html:not(.pl-rotated) #dl-panel .dl-card {
+  width:100%!important; max-width:none!important; margin:0!important;
+}
+</style></style>
 </body>
 </html>
