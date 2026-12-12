@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W19.2 2026-12-12 12:17';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
+  var BUILD = 'W19.3 2026-12-12 12:35';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1802,11 +1802,11 @@
   </div>
 </div>
 
-<div id="start-screen" role="dialog" aria-modal="true" aria-label="游戏主菜单">
+<div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="brand-name">
   <div class="start-wrap">
     <div class="brand-row">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><defs><linearGradient id="bmg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#0e7490"/></linearGradient></defs><path d="M32 6 L60 56 L4 56 Z" fill="none" stroke="url(#bmg)" stroke-width="4" stroke-linejoin="round"/><path d="M32 24 L45 49 L19 49 Z" fill="url(#bmg)" opacity=".9"/></svg></div>
+        <h1 id="brand-name">三角形突围</h1>
         <h2 class="brand-season">S3 赛季 · 聚金 · 测试服</h2>
         <div class="brand-btns">
           <button id="set-open-big" class="lb-big-btn cfg" type="button">⚙️ 设置<small>画质 · 操作 · 布局</small></button>
