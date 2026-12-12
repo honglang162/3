@@ -2178,17 +2178,8 @@ function applyCssRotate(on) {
    整页自动转回竖屏正立显示；关闭后回到横屏（仅菜单内生效）
    W16.65：组队面板改为横屏版式，不再参与竖屏联动 */
 function portraitPanelOpen() {
-  var mu = document.getElementById('music-panel');
-  var dl = document.getElementById('dl-panel');
-  /* W17.34：充值商店 / 战术重生面板也走竖屏正立 —— 方便竖屏扫码付款、看商品 */
-  return !!(document.querySelector('#fr-overlay.show') ||
-    document.querySelector('#credits-overlay.show') ||
-    document.querySelector('#recharge-overlay.show') ||
-    document.querySelector('#revive-overlay.show') ||
-    document.querySelector('#pass-overlay.show') ||
-    document.querySelector('#skin-overlay.show') ||
-    (mu && mu.style.display === 'flex') ||
-    (dl && dl.style.display === 'flex'));
+  /* W19.x：用户要求所有面板强制横屏铺满，不再转回竖屏正立 */
+  return false;
 }
 function syncPortraitPanels() {
   if (!isPortraitMobile()) return;
@@ -9719,16 +9710,20 @@ function lbClose() {
   if (ov) ov.classList.remove('show');
 }
 (function initLb() {
-  var o = document.getElementById('lb-open');
-  if (o) o.addEventListener('click', lbOpen);
-  var c = document.getElementById('lb-close');
-  if (c) c.addEventListener('click', lbClose);
-  var k = document.getElementById('lb-ok');
-  if (k) k.addEventListener('click', lbClose);
-  var r = document.getElementById('lb-refresh');
-  if (r) r.addEventListener('click', lbOpen);
-  var ov = document.getElementById('lb-overlay');
-  if (ov) ov.addEventListener('click', function(e) { if (e.target === ov) lbClose(); });
+  function run() {
+    var o = document.getElementById('lb-open');
+    if (o) o.addEventListener('click', lbOpen);
+    var c = document.getElementById('lb-close');
+    if (c) c.addEventListener('click', lbClose);
+    var k = document.getElementById('lb-ok');
+    if (k) k.addEventListener('click', lbClose);
+    var r = document.getElementById('lb-refresh');
+    if (r) r.addEventListener('click', lbOpen);
+    var ov = document.getElementById('lb-overlay');
+    if (ov) ov.addEventListener('click', function(e) { if (e.target === ov) lbClose(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
 })();
 /* W16.92 创作人员面板 —— 红狼展示 + 联系我们（mailto 拉起邮箱 App） */
 (function initCredits() {
