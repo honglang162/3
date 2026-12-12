@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W18.7 2026-12-12 10:10';   // S2 测试服：移除主界面瞄准镜/指针枪声/干员朝向指针互动；Windows 安装包改本站分片下载，解决 github.com 国内超时
+  var BUILD = 'W18.8 2026-12-12 11:40';   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -542,6 +542,27 @@
   .skin-card button { margin-top:7px; width:100%; min-height:28px; border:1px solid #6d28d9; border-radius:6px;
     background:#5b21b6; color:#fff; font-size:11px; cursor:pointer; }
   .skin-card button:disabled { background:#1a2637; border-color:#334155; color:#64748b; cursor:default; }
+  /* W18.8：赛季活动面板 */
+  #event-overlay { position:fixed; inset:0; z-index:1300; display:none; align-items:center; justify-content:center;
+    background:rgba(3,7,13,.82); padding:14px; }
+  #event-overlay.show { display:flex; }
+  .ev-banner { border:1px solid #7c3aed; border-radius:9px; padding:12px 14px; margin-bottom:14px;
+    background:linear-gradient(135deg,#2b1252,#0e1a30); }
+  .ev-banner h3 { margin:0 0 5px; color:#d8b4fe; font-size:15px; }
+  .ev-banner p { margin:0; font-size:11.5px; color:#a78bfa; line-height:1.6; }
+  .ev-progress { font-size:12px; color:#cbd5e1; margin:10px 0; }
+  .ev-progress b { color:#fbbf24; }
+  .ev-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:9px; margin:10px 0 14px; }
+  .ev-cell { border:1px solid #3b2f5e; border-radius:8px; padding:10px 6px; background:#12102a; text-align:center; }
+  .ev-cell.got { border-color:#a855f7; background:#241544; box-shadow:0 0 0 1px #a855f766 inset; }
+  .ev-cell .ic { font-size:22px; line-height:1.2; }
+  .ev-cell .nm { font-size:10.5px; color:#c4b5fd; margin-top:5px; }
+  .ev-cell .st { font-size:9.5px; margin-top:4px; color:#64748b; }
+  .ev-cell.got .st { color:#c084fc; }
+  .ev-act { width:100%; min-height:38px; border:1px solid #7c3aed; border-radius:8px; cursor:pointer;
+    background:linear-gradient(90deg,#6d28d9,#9333ea); color:#fff; font-size:13px; font-weight:700; }
+  .ev-act:disabled { background:#1a2637; border-color:#334155; color:#64748b; cursor:default; }
+  .ev-note { font-size:10.5px; color:#7c8ea3; line-height:1.6; margin-top:10px; }
   .stash-panel { display:none; padding:14px 18px 6px; border-top:1px solid #22d3ee33; }
   .stash-panel.active { display:block; }
   .loadout { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:18px; }
@@ -1776,7 +1797,7 @@
     <div class="brand-row">
       <div class="brand">
         <h1 id="brand-name">三角形突围</h1>
-        <h2 class="brand-season">S2 赛季 · 测试服</h2>
+        <h2 class="brand-season">S2 赛季 · 破阵 · 测试服</h2>
         <p class="brand-sub">Extraction Protocol · 交战 · 搜索 · 撤离</p>
         <p id="game-version" style="margin:4px 0 0;color:#fbbf24;font-size:11px;font-family:ui-monospace,monospace;">版本加载中…</p>
         <div class="brand-btns">
@@ -1786,6 +1807,7 @@
           <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
           <button id="gift-open" class="lb-big-btn" type="button">🎁 新手福利<small>领取 10 颗东洲之星</small></button>
           <button id="pass-open" class="lb-big-btn" type="button">🎖️ 赛季通行证<small id="pass-open-sub">Lv.0 · 击杀/带出升级领奖</small></button>
+          <button id="event-open" class="lb-big-btn ev" type="button">🎊 赛季活动<small id="event-open-sub">寻找 AR 眼镜 · 集齐换大红</small></button>
           <button id="skin-open" class="lb-big-btn" type="button">🎨 图形币 · 皮肤<small id="skin-open-sub">图形币 0 · 购买外观</small></button>
           <button id="music-open" class="lb-big-btn mu" type="button">🎵 点歌模式<small id="music-open-sub">全网搜歌 · 选背景音乐</small></button>
           <button id="apk-dl" class="lb-big-btn apk" type="button">📱 下载安装包<small id="apk-dl-sub">安卓安装包 · 点击直接下载</small></button>
@@ -1879,6 +1901,15 @@
     <div class="pass-bar"><i id="pass-bar-fill"></i></div>
     <p class="pass-tip">获取：每击杀 20 名小兵 +100xp · 带出单件价值 ≥10万 +100xp · 每 100xp 升 1 级</p>
     <div id="pass-rewards" class="pass-rewards"></div>
+  </div>
+</div>
+
+<!-- S2 W18.8：赛季活动面板（S2寻找AR眼镜 / S3新春聚金） -->
+<div id="event-overlay" role="dialog" aria-modal="true" aria-labelledby="event-title">
+  <div class="s2-panel">
+    <button class="acct-close" id="event-close" type="button" aria-label="关闭">×</button>
+    <h2 id="event-title">🎊 赛季活动</h2>
+    <div id="event-body"></div>
   </div>
 </div>
 
@@ -2566,7 +2597,15 @@ var ITEM_DEFS = [
   { name:'战术胸挂', short:'战挂', rarity:'rare', value:1600, kind:'胸挂', equip:'rig', slotBonus:12, sources:['supply','ai'] },
   { name:'重型胸挂', short:'重挂', rarity:'epic', value:3400, kind:'胸挂', equip:'rig', slotBonus:20, sources:['safe','ai'] },
   { name:'特勤携行具', short:'特勤挂', rarity:'legendary', value:6600, kind:'胸挂', equip:'rig', slotBonus:26, sources:['safe','ai'] },
-  { name:'原型智能携行具', short:'智能挂', rarity:'mythic', value:13800, kind:'胸挂', equip:'rig', slotBonus:32, sources:['safe'] }
+  { name:'原型智能携行具', short:'智能挂', rarity:'mythic', value:13800, kind:'胸挂', equip:'rig', slotBonus:32, sources:['safe'] },
+  /* S2 W18.8：赛季活动「寻找 AR 眼镜」—— AR眼镜-1~6 全部紫色，集齐兑换大红 AR眼镜 */
+  { name:'AR眼镜-1', short:'AR镜1', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true },
+  { name:'AR眼镜-2', short:'AR镜2', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true },
+  { name:'AR眼镜-3', short:'AR镜3', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true },
+  { name:'AR眼镜-4', short:'AR镜4', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true },
+  { name:'AR眼镜-5', short:'AR镜5', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true },
+  { name:'AR眼镜-6', short:'AR镜6', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true },
+  { name:'大红AR眼镜', short:'大红AR', rarity:'mythic', value:88888, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true }
 ];
 var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数量 +1 */
   supply: { name:'补给箱', size:12, min:6, max:9, weights:{common:52,uncommon:30,rare:14,epic:3,legendary:1,mythic:0.2} },
@@ -3368,6 +3407,8 @@ var ownedAmmo = [1];                 /* 已解锁的子弹等级 */
 var ownedSkins = ['default'];        /* 已拥有的皮肤 id */
 var activeSkin = 'default';          /* 当前使用皮肤 */
 var shopCat = 'all';                 /* 商店当前分类 */
+/* W18.8：赛季活动进度（S2 寻找AR眼镜 / S3 新春聚金）；S2.html/S3.html 各自实现活动逻辑 */
+var S2_EV = { claimed:0, riddleDone:0, eggDone:0 };
 /* W6：安全箱走「升级」流程，不占用商店货架 */
 var gearDefs = ITEM_DEFS.filter(function(d) { return d.equip && d.equip !== 'safebox'; });
 var kindMap = {};
@@ -3498,7 +3539,10 @@ function saveGame() {
       kindStats:kindStats,
       /* S2 新功能存档 */
       s2x:{ gcoin:gcoin, passXp:passXp, passClaimed:passClaimed, ammoLevel:ammoLevel,
-            ownedAmmo:ownedAmmo, ownedSkins:ownedSkins, activeSkin:activeSkin },
+            ownedAmmo:ownedAmmo, ownedSkins:ownedSkins, activeSkin:activeSkin,
+            evClaimed:(typeof S2_EV !== 'undefined' ? S2_EV.claimed : 0),
+            evRiddle:(typeof S2_EV !== 'undefined' ? S2_EV.riddleDone : 0),
+            evEgg:(typeof S2_EV !== 'undefined' ? S2_EV.eggDone : 0) },
       ts:Date.now()
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -3571,6 +3615,12 @@ function readS2x(data) {
   if (ownedSkins.indexOf('default') < 0) ownedSkins.push('default');
   activeSkin = x.activeSkin || 'default';
   if (ownedSkins.indexOf(activeSkin) < 0) activeSkin = 'default';
+  /* W18.8：活动进度 */
+  if (typeof S2_EV !== 'undefined' && S2_EV) {
+    S2_EV.claimed = Number(x.evClaimed) || 0;
+    S2_EV.riddleDone = Number(x.evRiddle) || 0;
+    S2_EV.eggDone = Number(x.evEgg) || 0;
+  }
 }
 function newSave() {
   money = 4500; totalRuns = 0; totalExtracts = 0; totalKills = 0; kindStats = {};
@@ -13330,6 +13380,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W18.8', t:'2026年12月12日 11:40', items:[
+    { k:'赛季名', d:'按文档给 S2 赛季定名「破阵」，主界面赛季标识显示为「S2 赛季 · 破阵 · 测试服」' },
+    { k:'主页面活动', d:'主界面新增「赛季活动」入口按钮，点开查看当前赛季活动进度与奖励' },
+    { k:'S2活动·寻找AR眼镜', d:'战局加密保险箱/搜索容器里可摸到 AR眼镜-1 至 AR眼镜-6（全部紫色史诗），带出成功撤离即计入进度；集齐 6 件在活动面板兑换赛季大红「大红 AR 眼镜」（价值 $88,888）' }
+  ]},
   { v:'W18.7', t:'2026年12月12日 10:10', items:[
     { k:'移除互动', d:'按反馈删除主界面那套跟随指针的瞄准镜、点一下响枪声、干员立绘跟着指针转身/枪口瞄准指针的互动；主界面恢复干净的静态展示，夜视仪/装备外观/作战区域标题下移等改动保留' },
     { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片走 jsDelivr 国内 CDN（速度比 github.com 快几十倍），点下载自动拉取分片合并成一个 zip；单个分片失败会自动重试并切换备用节点，全部失败才回退 GitHub 直链' }
@@ -14602,9 +14657,66 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     drawHeroPortrait();
   }
 
+  /* ---------- W18.8：赛季活动（S2 寻找 AR 眼镜） ---------- */
+  var EV_GLASSES = ['AR眼镜-1','AR眼镜-2','AR眼镜-3','AR眼镜-4','AR眼镜-5','AR眼镜-6'];
+  var EV_ICONS = ['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣'];
+  function countStash(name) {
+    var n = 0;
+    for (var i = 0; i < stash.length; i++) if (stash[i] && stash[i].name === name) n++;
+    /* 局内背包也算（活动物品可带进局） */
+    for (var j = 0; j < (RUN_BAG || []).length; j++) if (RUN_BAG[j] && RUN_BAG[j].name === name) n++;
+    return n;
+  }
+  function renderEvent() {
+    var body = $('event-body'); if (!body) return;
+    var got = 0, cells = '';
+    for (var i = 0; i < EV_GLASSES.length; i++) {
+      var has = countStash(EV_GLASSES[i]) > 0;
+      if (has) got++;
+      cells += '<div class="ev-cell' + (has ? ' got' : '') + '">' +
+        '<div class="ic">' + (has ? EV_ICONS[i] : '🔒') + '</div>' +
+        '<div class="nm">' + EV_GLASSES[i] + '</div>' +
+        '<div class="st">' + (has ? '✓ 已找到' : '未找到') + '</div></div>';
+    }
+    var claimed = S2_EV.claimed > 0;
+    var canClaim = got >= EV_GLASSES.length && !claimed;
+    var btn = claimed
+      ? '<button class="ev-act" disabled>已完成 · 大红 AR 眼镜已兑换</button>'
+      : (canClaim
+        ? '<button class="ev-act" id="ev-claim" type="button">🎁 集齐 6 件 · 兑换大红 AR 眼镜</button>'
+        : '<button class="ev-act" disabled>还需 ' + (EV_GLASSES.length - got) + ' 件 AR 眼镜</button>');
+    body.innerHTML =
+      '<div class="ev-banner"><h3>🔍 寻找 AR 眼镜 · 破阵</h3>' +
+      '<p>在战局的加密保险箱与搜索容器里寻找 AR眼镜-1 至 AR眼镜-6（全部紫色史诗）。' +
+      '将它们带出成功撤离即可计入进度；集齐 6 件可兑换赛季大红 <b style="color:#f87171">大红 AR 眼镜</b>。</p></div>' +
+      '<div class="ev-progress">收集进度：<b>' + got + ' / 6</b></div>' +
+      '<div class="ev-grid">' + cells + '</div>' +
+      btn +
+      '<p class="ev-note">提示：活动物品放在仓库或背包里都算数。带进战局时注意别阵亡丢失，成功撤离才算真正到手。兑换后消耗 6 件 AR 眼镜，获得 1 件大红 AR 眼镜（价值 $88,888）。</p>';
+    var cb = $('ev-claim');
+    if (cb) cb.addEventListener('click', function () {
+      for (var i = 0; i < EV_GLASSES.length; i++) {
+        var removed = takeFromStash(EV_GLASSES[i]);
+        if (!removed) { showToast('缺少 ' + EV_GLASSES[i] + '，无法兑换'); return; }
+      }
+      var def = ITEM_DEFS.filter(function (d) { return d.name === '大红AR眼镜'; })[0];
+      if (def) stash.push(createItem(def));
+      S2_EV.claimed = 1;
+      saveGame(); cloudAutoSync('event-claim');
+      renderEvent(); refreshStartScreen();
+      try { renderStash(); renderLoadout(); } catch (e) {}
+      showToast('兑换成功！获得 大红 AR 眼镜，可在仓库查看');
+    });
+  }
+  function takeFromStash(name) {
+    for (var i = 0; i < stash.length; i++) if (stash[i] && stash[i].name === name) { stash.splice(i, 1); return true; }
+    for (var j = 0; j < (RUN_BAG || []).length; j++) if (RUN_BAG[j] && RUN_BAG[j].name === name) { RUN_BAG.splice(j, 1); return true; }
+    return false;
+  }
+
   /* ---------- 面板开关与事件 ---------- */
   function bind() {
-    var passOv = $('pass-overlay'), skinOv = $('skin-overlay');
+    var passOv = $('pass-overlay'), skinOv = $('skin-overlay'), eventOv = $('event-overlay');
     function open(ov) { if (ov) { ov.classList.add('show'); if (typeof syncPortraitPanels === 'function') syncPortraitPanels(); } }
     function close(ov) { if (ov) { ov.classList.remove('show'); if (typeof syncPortraitPanels === 'function') syncPortraitPanels(); } }
     var po = $('pass-open'); if (po) po.addEventListener('click', function() { renderPass(); open(passOv); });
@@ -14615,10 +14727,16 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     window.__s2OpenSkins = function() { renderSkins(); open(skinOv); };
     var sc = $('skin-close'); if (sc) sc.addEventListener('click', function() { close(skinOv); });
     if (skinOv) skinOv.addEventListener('click', function(e) { if (e.target === skinOv) close(skinOv); });
+    /* W18.8：赛季活动 */
+    var eo = $('event-open'); if (eo) eo.addEventListener('click', function() { renderEvent(); open(eventOv); });
+    var ec = $('event-close'); if (ec) ec.addEventListener('click', function() { close(eventOv); });
+    if (eventOv) eventOv.addEventListener('click', function(e) { if (e.target === eventOv) close(eventOv); });
+    window.__s2OpenEvent = function() { renderEvent(); open(eventOv); };
     /* ESC 关闭 */
     document.addEventListener('keydown', function(e) {
       if (e.key === 'Escape') { if (passOv && passOv.classList.contains('show')) close(passOv);
-        if (skinOv && skinOv.classList.contains('show')) close(skinOv); }
+        if (skinOv && skinOv.classList.contains('show')) close(skinOv);
+        if (eventOv && eventOv.classList.contains('show')) close(eventOv); }
     });
   }
 
