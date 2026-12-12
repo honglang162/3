@@ -13167,7 +13167,21 @@ addEventListener('keydown', function(e) {
         window.open(WIN_DL_URL, '_blank', 'noopener'); return;
       }
       var chunks = [];
-      function fetchPart(i) {
+      /* 单个分片：jsDelivr 主节点 → jsDelivr 备用节点 → 本站 Pages，各重试 2 次 */
+      function fetchOne(url, triesLeft) {
+        return fetch(url).then(function (r) {
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return r.arrayBuffer();
+        }).catch(function (e) {
+          if (triesLeft > 0) return fetchOne(url, triesLeft - 1);
+          throw e;
+        });
+      }
+      function partUrls(i) {
+        var name = WIN_PARTS[i];
+        return [ name, name, name.replace('cdn.jsdelivr.net', 'fastly.jsdelivr.net') ];
+      }
+      function fetchPart(i, urlIdx) {
         if (i >= WIN_PARTS.length) {
           try {
             var blob = new Blob(chunks, { type: 'application/zip' });
@@ -13180,16 +13194,18 @@ addEventListener('keydown', function(e) {
           } catch (e) { window.open(WIN_DL_URL, '_blank', 'noopener'); }
           return;
         }
-        fetch(WIN_PARTS[i]).then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.arrayBuffer();
-        }).then(function (buf) {
+        var urls = partUrls(i);
+        var u = urls[Math.min(urlIdx || 0, urls.length - 1)];
+        fetchOne(u, 1).then(function (buf) {
           chunks.push(buf);
           try { showToast('下载中 ' + Math.round((i + 1) / WIN_PARTS.length * 100) + '%'); } catch (_e) {}
-          fetchPart(i + 1);
-        }).catch(function () { window.open(WIN_DL_URL, '_blank', 'noopener'); });
+          fetchPart(i + 1, 0);
+        }).catch(function () {
+          if ((urlIdx || 0) + 1 < urls.length) fetchPart(i, (urlIdx || 0) + 1);
+          else window.open(WIN_DL_URL, '_blank', 'noopener');
+        });
       }
-      fetchPart(0);
+      fetchPart(0, 0);
     } catch (e) { try { window.open(WIN_DL_URL, '_blank', 'noopener'); } catch (_e) {} }
   }
 
@@ -13316,7 +13332,7 @@ addEventListener('keydown', function(e) {
 var CHANGELOG = [
   { v:'W18.7', t:'2026年12月12日 10:10', items:[
     { k:'移除互动', d:'按反馈删除主界面那套跟随指针的瞄准镜、点一下响枪声、干员立绘跟着指针转身/枪口瞄准指针的互动；主界面恢复干净的静态展示，夜视仪/装备外观/作战区域标题下移等改动保留' },
-    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片走 jsDelivr 国内 CDN（速度比 github.com 快几十倍），点下载自动拉取分片合并成一个 zip；失败才回退 GitHub 直链' }
+    { k:'下载', d:'修复 Windows 安装包下载：github.com 直链在国内经常超时打不开。现在安装包分片走 jsDelivr 国内 CDN（速度比 github.com 快几十倍），点下载自动拉取分片合并成一个 zip；单个分片失败会自动重试并切换备用节点，全部失败才回退 GitHub 直链' }
   ]},
   { v:'W18.6', t:'2026年12月12日 09:30', items:[
     { k:'黑夜图', d:'暗夜封锁区必须是「真正戴上」夜视仪/夜视头盔才看得清：光把夜视仪放仓库/背包里、或只是戴金头盔红头盔都不再生效；没戴就是十几米外全黑。遮罩同步加暗、可视圈缩小' },
