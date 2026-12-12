@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W17.68 2026-12-12 12:43';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
+  var BUILD = 'W17.70 2026-12-12 12:58';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1563,6 +1563,21 @@
     .brand-btns { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
     .brand-btns .lb-big-btn { margin:0; }
   }
+
+/* ===== 大按钮分类：联机 / 活动 子面板 ===== */
+.cat-overlay { position:fixed; inset:0; z-index:1180; display:none; align-items:center; justify-content:center;
+  background:rgba(2,6,12,.9); padding:16px; backdrop-filter:blur(4px); }
+.cat-overlay.show { display:flex; }
+.cat-panel { position:relative; width:min(580px,100%); max-height:86vh; overflow:auto; padding:22px 18px 18px;
+  border:1px solid #2a4a6a; border-radius:14px; background:linear-gradient(180deg,#0e1a2c,#0a1120);
+  box-shadow:0 0 44px rgba(56,189,248,.22); }
+.cat-panel h3 { margin:0 0 4px; color:#9fd8ff; font-size:19px; letter-spacing:.12em; text-align:center; }
+.cat-panel .cat-sub { margin:0 0 16px; color:#6f8299; font-size:12px; text-align:center; }
+.cat-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; }
+.cat-grid .lb-big-btn { margin:0; width:100%; }
+.cat-close { display:block; margin:18px auto 0; padding:8px 30px; background:#16233a; color:#cbd5e1;
+  border:1px solid #334155; border-radius:8px; cursor:pointer; font-size:14px; }
+.cat-close:hover { background:#1e293b; border-color:#4a7fa8; }
 </style>
 </head>
 <body>
@@ -1722,10 +1737,8 @@
         <h2 class="brand-season">S1 赛季 · 源头</h2>
         <div class="brand-btns">
           <button id="set-open-big" class="lb-big-btn cfg" type="button">⚙️ 设置<small>画质 · 操作 · 布局</small></button>
-          <button id="mp-open" class="lb-big-btn mp" type="button">🤝 组队开黑<small>2~4 人一起打 · 倒地可互救</small></button>
-          <button id="lb-open" class="lb-big-btn" type="button">🏆 干员财富榜<small>全区总价值排名 · 点开围观</small></button>
-          <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
-          <button id="gift-open" class="lb-big-btn" type="button">🎁 新手福利<small>领取 10 颗东洲之星</small></button>
+          <button id="cat-act-open" class="lb-big-btn cat" type="button">🎁 活动<small>新手福利 · 赛季活动</small></button>
+          <button id="cat-multi-open" class="lb-big-btn cat" type="button">🌐 联机<small>好友 · 组队 · 财富榜</small></button>
           <button id="music-open" class="lb-big-btn mu" type="button">🎵 点歌模式<small id="music-open-sub">全网搜歌 · 选背景音乐</small></button>
           <button id="apk-dl" class="lb-big-btn apk" type="button">📱 下载安装包<small id="apk-dl-sub">安卓安装包 · 点击直接下载</small></button>
         </div>
@@ -2006,27 +2019,21 @@ var lockSupported = ('orientation' in screen) && !!screen.orientation.lock;
 function isPortraitMobile() {
   return matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth;
 }
-/* 1) 优先：请求全屏 + 系统级横屏锁定（多次重试，覆盖各浏览器「手势激活期」差异） */
+/* 强制全屏：在用户手势里请求全屏，让游戏铺满整屏、隐藏地址栏/状态栏。
+   不再做系统方向锁定 —— 做不到强制旋转，只保证全屏放大。 */
 async function tryLockLandscape() {
   try {
     if (!document.fullscreenElement) {
       var el = document.documentElement;
-      var req = el.requestFullscreen || el.webkitRequestFullscreen;
-      if (req) await req.call(el, { navigationUI: 'hide' });
+      var req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req) { await req.call(el, { navigationUI: 'hide' }); }
     }
   } catch (e) {}
-  if (!lockSupported) return false;
-  var delays = [0, 180, 450];   /* 手势内立即 + 全屏事件稳定后 + 再兜底 */
-  for (var i = 0; i < delays.length; i++) {
-    if (delays[i]) await new Promise(function(r){ setTimeout(r, delays[i]); });
-    try { await screen.orientation.lock('landscape'); return true; } catch (e) {}
-  }
-  return false;
+  return !!document.fullscreenElement;
 }
 /* 2) 兜底：整页旋转 90°（body 一起转，按钮和面板跟着横过来）
    W16.60：恢复强制横屏 —— 竖屏手机打开游戏主体自动转横 */
 function applyCssRotate(on) {
-  if (on && trueLandscapeLocked && document.fullscreenElement) return;   /* 系统真横屏+全屏生效中，不再用 CSS 假旋转；退出全屏则允许兜底 */
   cssFlipped = !!on;
   document.documentElement.classList.toggle('pl-rotated', !!on);
   root.classList.remove('rotated');      // 不再只转 canvas
@@ -2130,27 +2137,9 @@ function unlockOrientation() {
    成功：手机物理横屏、状态栏横杠移到侧边、进入全屏，并取消 CSS 假旋转；
    失败（如 iOS Safari 不支持）：继续用原来的 CSS 假旋转兜底，不影响可玩性。 */
 var trueLandscapeLocked = false, trueLandscapePending = false;
-/* 系统锁方向失败时的兜底引导：请玩家把手机物理横过来，横过来后按真实横屏显示 */
-function showRotateHint() {
-  if (document.getElementById('rotate-hint')) return;
-  if (window.__rotateHintSkipped) return;
-  var d = document.createElement('div');
-  d.id = 'rotate-hint';
-  d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(4,8,16,.94);display:flex;align-items:center;justify-content:center;text-align:center;';
-  d.innerHTML = '<div style="color:#e2f3ff;font-size:19px;line-height:2;padding:20px;">'
-    + '<div style="font-size:36px;margin-bottom:6px;">📱</div>请把手机横过来'
-    + '<br><span style="font-size:13px;color:#8fb8d8;">横屏后画面完整 · 状态栏横杠自动到侧边</span>'
-    + '<br><button id="rh-skip" style="margin-top:18px;padding:9px 22px;background:#0e7490;color:#fff;border:0;border-radius:8px;font-size:14px;">仍要竖屏游玩</button></div>';
-  document.body.appendChild(d);
-  var skip = document.getElementById('rh-skip');
-  if (skip) skip.onclick = function(){ window.__rotateHintSkipped = true; d.remove(); cleanup(); };
-  function chk(){ if (innerWidth > innerHeight) { d.remove(); applyCssRotate(false); cleanup(); } }
-  function cleanup(){ removeEventListener('resize', chk); removeEventListener('orientationchange', chk); }
-  addEventListener('resize', chk); addEventListener('orientationchange', chk);
-}
+/* 只请求全屏，不再尝试锁方向、不再弹「请横过来」引导 */
 async function requestTrueLandscape() {
-  if (trueLandscapeLocked) return true;
-  if (trueLandscapePending) return false;
+  if (trueLandscapeLocked || trueLandscapePending) return trueLandscapeLocked;
   trueLandscapePending = true;
   var ok = false;
   try { ok = await tryLockLandscape(); } catch (e) { ok = false; }
@@ -2158,19 +2147,15 @@ async function requestTrueLandscape() {
   if (ok) {
     trueLandscapeLocked = true;
     landscapeWanted = true; flipped = true;
-    var rh = document.getElementById('rotate-hint'); if (rh) rh.remove();
-    if (cssFlipped) applyCssRotate(false);
     setTimeout(function(){ resize(); if (typeof fitStartScreen === 'function') fitStartScreen(); }, 120);
-    setTimeout(function(){ resize(); }, 420);
-  } else if (matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth) {
-    showRotateHint();
   }
   return ok;
 }
-/* 触摸持续尝试（锁定成功后自然不再触发），避免第一次失败后再无机会 */
+/* 首次真实手势请求全屏（成功一次即可） */
 (function(){
   function gesture(){
-    if (!trueLandscapeLocked && landscapeWanted && innerHeight > innerWidth) requestTrueLandscape();
+    if (!trueLandscapeLocked && !trueLandscapePending && landscapeWanted) requestTrueLandscape();
+    document.removeEventListener('pointerdown', gesture, true);
   }
   document.addEventListener('pointerdown', gesture, true);
 })();
@@ -12161,11 +12146,6 @@ function forceIntroLandscape() {
   var portrait = innerHeight > innerWidth;
   if (!portrait) { document.documentElement.classList.remove('intro-landscape'); return; }
   document.documentElement.classList.add('intro-landscape');
-  if (typeof tryLockLandscape === 'function') {
-    tryLockLandscape().then(function(ok) {
-      if (ok) document.documentElement.classList.remove('intro-landscape');   // 系统已锁横屏，不用转
-    });
-  }
 }
 forceIntroLandscape();
 addEventListener('resize', function() { if (!introDone) forceIntroLandscape(); });
@@ -14248,5 +14228,50 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 })();
 </script>
 
+<div id="cat-act-overlay" class="cat-overlay" role="dialog" aria-modal="true">
+  <div class="cat-panel">
+    <h3>🎁 活动</h3>
+    <p class="cat-sub">领福利 · 参与赛季活动</p>
+    <div class="cat-grid">
+          <button id="gift-open" class="lb-big-btn" type="button">🎁 新手福利<small>领取 10 颗东洲之星</small></button>
+    </div>
+    <button class="cat-close" type="button">关闭</button>
+  </div>
+</div>
+<div id="cat-multi-overlay" class="cat-overlay" role="dialog" aria-modal="true">
+  <div class="cat-panel">
+    <h3>🌐 联机</h3>
+    <p class="cat-sub">加好友 · 组队开黑 · 财富榜</p>
+    <div class="cat-grid">
+          <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
+          <button id="mp-open" class="lb-big-btn mp" type="button">🤝 组队开黑<small>2~4 人一起打 · 倒地可互救</small></button>
+          <button id="lb-open" class="lb-big-btn" type="button">🏆 干员财富榜<small>全区总价值排名 · 点开围观</small></button>
+    </div>
+    <button class="cat-close" type="button">关闭</button>
+  </div>
+</div>
+
+<script>
+(function(){
+  function openCat(ovId){ var ov=document.getElementById(ovId); if(ov) ov.classList.add('show'); }
+  function closeCat(ov){ if(ov) ov.classList.remove('show'); }
+  function bindBtn(btnId, ovId){
+    var b=document.getElementById(btnId), ov=document.getElementById(ovId);
+    if(!b||!ov) return;
+    b.addEventListener('click', function(e){ e.stopPropagation(); openCat(ovId); });
+    var x=ov.querySelector('.cat-close'); if(x) x.addEventListener('click', function(){ closeCat(ov); });
+    ov.addEventListener('click', function(e){
+      if(e.target===ov){ closeCat(ov); return; }
+      var sub=e.target.closest ? e.target.closest('.cat-grid button') : null;
+      if(sub){ closeCat(ov); /* 原按钮 click 事件照常冒泡触发 */ }
+    });
+  }
+  function init(){
+    bindBtn('cat-act-open','cat-act-overlay');
+    bindBtn('cat-multi-open','cat-multi-overlay');
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
 </body>
 </html>
