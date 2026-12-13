@@ -2494,7 +2494,11 @@ var ITEM_DEFS = [
   { name:'战术胸挂', short:'战挂', rarity:'rare', value:1600, kind:'胸挂', equip:'rig', slotBonus:12, sources:['supply','ai'] },
   { name:'重型胸挂', short:'重挂', rarity:'epic', value:3400, kind:'胸挂', equip:'rig', slotBonus:20, sources:['safe','ai'] },
   { name:'特勤携行具', short:'特勤挂', rarity:'legendary', value:6600, kind:'胸挂', equip:'rig', slotBonus:26, sources:['safe','ai'] },
-  { name:'原型智能携行具', short:'智能挂', rarity:'mythic', value:13800, kind:'胸挂', equip:'rig', slotBonus:32, sources:['safe'] }
+  { name:'原型智能携行具', short:'智能挂', rarity:'mythic', value:13800, kind:'胸挂', equip:'rig', slotBonus:32, sources:['safe'] },
+  /* v3文档：赛季手办 —— 价值58888、红色、爆率极低、特定容器（加密保险箱）摸出 */
+  { name:'S1源头手办', short:'手办', rarity:'mythic', value:58888, kind:'收藏品', sources:[], exclusive:'figure' },
+  /* v3文档：东洲之心 —— 牛魔王的盒子可出，红色稀世宝石（低于东洲之星，保持其全场最贵） */
+  { name:'东洲之心', short:'东洲之心', rarity:'mythic', value:38888, kind:'稀世宝石', sources:[], look:'star-gem', exclusive:'heart' },
 ];
 var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数量 +1 */
   supply: { name:'补给箱', size:12, min:6, max:9, weights:{common:52,uncommon:30,rare:14,epic:3,legendary:1,mythic:0.2} },
@@ -2506,6 +2510,8 @@ var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数�
 };
 /* 东洲之星：对标“非洲之星”，只在加密保险箱里以极低概率出货 */
 var STAR_ITEM = ITEM_DEFS.filter(function(d) { return d.name === '东洲之星'; })[0];
+var FIGURE_ITEM = ITEM_DEFS.filter(function(d) { return d.exclusive === 'figure'; })[0];
+var HEART_ITEM  = ITEM_DEFS.filter(function(d) { return d.name === '东洲之心'; })[0];
 var KEYCARDS = ITEM_DEFS.filter(function(d) { return d.card; });      /* S1 W17.29：七种房卡（含绝密 BOSS 室房卡） */
 var CARD_BY_KEY = {};                                                  /* 门锁键 → 房卡定义 */
 KEYCARDS.forEach(function(d) { CARD_BY_KEY[d.card] = d; });
@@ -2652,7 +2658,9 @@ function randomItem(source, weights) {
   // 除东洲之星（exclusive）与安全箱本体（不可拾取）外，所有物品都能在任意来源出，只是概率不同
   var pool = ITEM_DEFS.filter(function(d) {
     return d.rarity === rarity && !d.exclusive && !d.noSell && d.equip !== 'safebox' &&
-      (source !== 'ai' || d.sources.indexOf('ai') >= 0);
+      (source !== 'ai' || d.sources.indexOf('ai') >= 0) &&
+      (!d.onlySource || d.sources.indexOf(source) >= 0) &&
+      (!d.mapPool || (selectedMap && selectedMap.id) === d.mapPool);
   });
   if (!pool.length) pool = ITEM_DEFS.filter(function(d) { return !d.exclusive && !d.noSell && d.equip !== 'safebox'; });
   return createItem(pool[Math.floor(lootRng() * pool.length)]);
@@ -2672,6 +2680,11 @@ function generateLoot(c) {
     if (c.bossBox) {
       var n = c.boxCount || 10, wts = c.boxWeights || { legendary:78, mythic:22 };
       for (var bn = 0; bn < n && bn < c.slots.length; bn++) c.slots[bn] = randomItem('bossbox', wts);
+      /* v3文档：牛魔王的盒子可出东洲之心（极低概率；联机同种子两端一致） */
+      if (HEART_ITEM && lootRng() < 0.08) {
+        var hIdx = Math.floor(lootRng() * c.slots.length);
+        c.slots[hIdx] = createItem(HEART_ITEM);
+      }
       return;
     }
     var cfg = CONTAINER_TYPES[c.type];
@@ -2693,6 +2706,11 @@ function generateLoot(c) {
       var starIdx = Math.floor(lootRng() * count);
       c.slots[indexes[starIdx]] = createItem(STAR_ITEM);
       c.hasStar = true;
+    }
+    /* v3文档：赛季手办 —— 加密保险箱极低概率摸出（约东洲之星的 1/5） */
+    if (c.type === 'safe' && FIGURE_ITEM && lootRng() < (cur.starChance || 0.0025) * 0.2) {
+      var figIdx = Math.floor(lootRng() * count);
+      c.slots[indexes[figIdx]] = createItem(FIGURE_ITEM);
     }
     /* S1 W17.8：房卡掉落 —— 每种容器单独掷概率、单独卡池，不稀释正常爆率
        （联机时两端同种子、同掷序，结果一致） */
@@ -3734,6 +3752,17 @@ function renderShop() {
   ITEM_DEFS.filter(function(d) { return !d.equip && !d.card && !d.hidden && !d.noSell &&
     (d.kind === '收藏品' || d.kind === '情报' || d.kind === '电子' || d.kind === '稀世宝石' || d.kind === '绝密科技' || d.kind === '绝密图纸'); })
     .forEach(function(d) { list.push(d); });
+  /* v3文档：物品按类别分组（保留原类别顺序），类别内品质从高到低 */
+  var kindRank = {}, kindSeq = 0;
+  list.forEach(function(d) { var k = d.kind || ''; if (!(k in kindRank)) { kindRank[k] = kindSeq++; } });
+  var RARITY_RANK = { mythic:0, legendary:1, epic:2, rare:3, uncommon:4, common:5 };
+  list.sort(function(a, b) {
+    var ka = kindRank[a.kind || ''], kb = kindRank[b.kind || ''];
+    if (ka !== kb) return ka - kb;
+    var ra = RARITY_RANK[a.rarity], rb = RARITY_RANK[b.rarity];
+    if (ra !== rb) return (ra == null ? 9 : ra) - (rb == null ? 9 : rb);
+    return (b.value || 0) - (a.value || 0);
+  });
   list.forEach(function(def) {
     var probe = { name:def.name, value:def.value, rarity:def.rarity };
     var price = buyPrice(probe);

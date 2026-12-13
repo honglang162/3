@@ -2670,11 +2670,15 @@ var ITEM_DEFS = [
   { name:'特勤携行具', short:'特勤挂', rarity:'legendary', value:6600, kind:'胸挂', equip:'rig', slotBonus:26, sources:['safe','ai'] },
   { name:'原型智能携行具', short:'智能挂', rarity:'mythic', value:13800, kind:'胸挂', equip:'rig', slotBonus:32, sources:['safe'] },
   /* S3 W19.0：赛季活动「新春聚金」—— 鱼挂饰/新春红包靠猜对联和彩蛋获得；爆竹局内可摸；合成新春大红 */
-  { name:'鱼挂饰', short:'鱼挂饰', rarity:'epic', value:3200, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
-  { name:'新春红包', short:'红包', rarity:'epic', value:3200, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
-  { name:'普通爆竹', short:'爆竹', rarity:'uncommon', value:280, kind:'活动', sources:['supply','safe','ai'], event:true },
-  { name:'精品爆竹', short:'精品炮', rarity:'legendary', value:6800, kind:'活动', sources:['safe','ai'], event:true },
-  { name:'新春大红·壮志凌云', short:'新春红', rarity:'mythic', value:128888, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true }
+  { name:'鱼挂饰', short:'鱼挂饰', rarity:'mythic', value:3200, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
+  { name:'新春红包', short:'红包', rarity:'mythic', value:3200, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
+  { name:'普通爆竹', short:'爆竹', rarity:'epic', value:280, kind:'活动', sources:['weapon','safe'], event:true, onlySource:true },
+  { name:'精品爆竹', short:'精品炮', rarity:'mythic', value:6800, kind:'活动', sources:['weapon','safe'], event:true, onlySource:true },
+  { name:'新春大红·壮志凌云', short:'新春红', rarity:'mythic', value:128888, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
+  /* v3文档：赛季手办 —— 价值58888、红色、爆率极低、特定容器（加密保险箱）摸出 */
+  { name:'聚金手办', short:'手办', rarity:'mythic', value:58888, kind:'收藏品', sources:[], exclusive:'figure' },
+  /* v3文档：东洲之心 —— 牛魔王的盒子可出，红色稀世宝石（低于东洲之星，保持其全场最贵） */
+  { name:'东洲之心', short:'东洲之心', rarity:'mythic', value:38888, kind:'稀世宝石', sources:[], look:'star-gem', exclusive:'heart' },
 ];
 var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数量 +1 */
   supply: { name:'补给箱', size:12, min:6, max:9, weights:{common:52,uncommon:30,rare:14,epic:3,legendary:1,mythic:0.2} },
@@ -2686,6 +2690,8 @@ var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数�
 };
 /* 东洲之星：对标“非洲之星”，只在加密保险箱里以极低概率出货 */
 var STAR_ITEM = ITEM_DEFS.filter(function(d) { return d.name === '东洲之星'; })[0];
+var FIGURE_ITEM = ITEM_DEFS.filter(function(d) { return d.exclusive === 'figure'; })[0];
+var HEART_ITEM  = ITEM_DEFS.filter(function(d) { return d.name === '东洲之心'; })[0];
 var KEYCARDS = ITEM_DEFS.filter(function(d) { return d.card; });      /* S1 W17.29：七种房卡（含绝密 BOSS 室房卡） */
 var CARD_BY_KEY = {};                                                  /* 门锁键 → 房卡定义 */
 KEYCARDS.forEach(function(d) { CARD_BY_KEY[d.card] = d; });
@@ -2832,7 +2838,9 @@ function randomItem(source, weights) {
   // 除东洲之星（exclusive）与安全箱本体（不可拾取）外，所有物品都能在任意来源出，只是概率不同
   var pool = ITEM_DEFS.filter(function(d) {
     return d.rarity === rarity && !d.exclusive && !d.noSell && d.equip !== 'safebox' &&
-      (source !== 'ai' || d.sources.indexOf('ai') >= 0);
+      (source !== 'ai' || d.sources.indexOf('ai') >= 0) &&
+      (!d.onlySource || d.sources.indexOf(source) >= 0) &&
+      (!d.mapPool || (selectedMap && selectedMap.id) === d.mapPool);
   });
   if (!pool.length) pool = ITEM_DEFS.filter(function(d) { return !d.exclusive && !d.noSell && d.equip !== 'safebox'; });
   return createItem(pool[Math.floor(lootRng() * pool.length)]);
@@ -2852,6 +2860,11 @@ function generateLoot(c) {
     if (c.bossBox) {
       var n = c.boxCount || 10, wts = c.boxWeights || { legendary:78, mythic:22 };
       for (var bn = 0; bn < n && bn < c.slots.length; bn++) c.slots[bn] = randomItem('bossbox', wts);
+      /* v3文档：牛魔王的盒子可出东洲之心（极低概率；联机同种子两端一致） */
+      if (HEART_ITEM && lootRng() < 0.08) {
+        var hIdx = Math.floor(lootRng() * c.slots.length);
+        c.slots[hIdx] = createItem(HEART_ITEM);
+      }
       return;
     }
     var cfg = CONTAINER_TYPES[c.type];
@@ -2873,6 +2886,11 @@ function generateLoot(c) {
       var starIdx = Math.floor(lootRng() * count);
       c.slots[indexes[starIdx]] = createItem(STAR_ITEM);
       c.hasStar = true;
+    }
+    /* v3文档：赛季手办 —— 加密保险箱极低概率摸出（约东洲之星的 1/5） */
+    if (c.type === 'safe' && FIGURE_ITEM && lootRng() < (cur.starChance || 0.0025) * 0.2) {
+      var figIdx = Math.floor(lootRng() * count);
+      c.slots[indexes[figIdx]] = createItem(FIGURE_ITEM);
     }
     /* S1 W17.8：房卡掉落 —— 每种容器单独掷概率、单独卡池，不稀释正常爆率
        （联机时两端同种子、同掷序，结果一致） */
@@ -4000,6 +4018,17 @@ function renderShop() {
   /* S2：1~6 级子弹上架（购买即解锁该等级，可点击切换使用） */
   AMMO_LEVELS.forEach(function(a) {
     list.push({ __s2ammo:a.lv, name:a.name, short:'子弹', rarity:a.rarity, value:a.price, kind:'子弹' });
+  });
+  /* v3文档：物品按类别分组（保留原类别顺序），类别内品质从高到低 */
+  var kindRank = {}, kindSeq = 0;
+  list.forEach(function(d) { var k = d.kind || ''; if (!(k in kindRank)) { kindRank[k] = kindSeq++; } });
+  var RARITY_RANK = { mythic:0, legendary:1, epic:2, rare:3, uncommon:4, common:5 };
+  list.sort(function(a, b) {
+    var ka = kindRank[a.kind || ''], kb = kindRank[b.kind || ''];
+    if (ka !== kb) return ka - kb;
+    var ra = RARITY_RANK[a.rarity], rb = RARITY_RANK[b.rarity];
+    if (ra !== rb) return (ra == null ? 9 : ra) - (rb == null ? 9 : rb);
+    return (b.value || 0) - (a.value || 0);
   });
   /* 按分类过滤 */
   if (shopCat !== 'all') list = list.filter(function(d) { return shopCatOf(d) === shopCat; });
