@@ -2496,7 +2496,7 @@ var ITEM_DEFS = [
   { name:'特勤携行具', short:'特勤挂', rarity:'legendary', value:6600, kind:'胸挂', equip:'rig', slotBonus:26, sources:['safe','ai'] },
   { name:'原型智能携行具', short:'智能挂', rarity:'mythic', value:13800, kind:'胸挂', equip:'rig', slotBonus:32, sources:['safe'] },
   /* v3文档：赛季手办 —— 价值58888、红色、爆率极低、特定容器（加密保险箱）摸出 */
-  { name:'S1源头手办', short:'手办', rarity:'mythic', value:58888, kind:'收藏品', sources:[], exclusive:'figure' },
+  { name:'S1源头手办', short:'手办', rarity:'mythic', value:58888, kind:'收藏品', sources:[], exclusive:'figure', figureSeason:'S1', hidden:true },
   /* v3文档：东洲之心 —— 牛魔王的盒子可出，红色稀世宝石（低于东洲之星，保持其全场最贵） */
   { name:'东洲之心', short:'东洲之心', rarity:'mythic', value:38888, kind:'稀世宝石', sources:[], look:'star-gem', exclusive:'heart' },
 ];
@@ -2510,7 +2510,9 @@ var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数�
 };
 /* 东洲之星：对标“非洲之星”，只在加密保险箱里以极低概率出货 */
 var STAR_ITEM = ITEM_DEFS.filter(function(d) { return d.name === '东洲之星'; })[0];
-var FIGURE_ITEM = ITEM_DEFS.filter(function(d) { return d.exclusive === 'figure'; })[0];
+/* 赛季手办绝版：只掉当前赛季(S1)款；历史赛季手办不再产出，但仓库已有的一直保留 */
+var CUR_FIGURE_SEASON = 'S1';
+var FIGURE_ITEM = ITEM_DEFS.filter(function(d) { return d.exclusive === 'figure' && d.figureSeason === CUR_FIGURE_SEASON; })[0];
 var HEART_ITEM  = ITEM_DEFS.filter(function(d) { return d.name === '东洲之心'; })[0];
 var KEYCARDS = ITEM_DEFS.filter(function(d) { return d.card; });      /* S1 W17.29：七种房卡（含绝密 BOSS 室房卡） */
 var CARD_BY_KEY = {};                                                  /* 门锁键 → 房卡定义 */
@@ -3411,7 +3413,7 @@ function serItem(it) {
 function deItem(o) {
   if (!o) return null;
   var nm = o.n === '加密房卡' ? '情报房卡' : o.n;      /* S1 W17.8：旧版加密房卡自动升级为情报房卡 */
-  var it = { id:itemSerial++, name:nm, short:(ITEM_DEFS.filter(function(d) { return d.name === nm; })[0] || {}).short || nm,
+  var it = { id:itemSerial++, name:nm, short:(/手办$/.test(nm) ? '手办' : ((ITEM_DEFS.filter(function(d) { return d.name === nm; })[0] || {}).short || nm)),
     rarity:o.r, value:o.v, kind:o.k, equip:o.e || null, armor:o.a || 0, slotBonus:o.b || 0,
     heal:o.h || 0, look:o.l || null };
   if (o.s) { it.secure = o.s; it.noSell = true; }
