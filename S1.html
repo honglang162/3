@@ -690,7 +690,7 @@
     font-size:15px; font-weight:800; letter-spacing:.16em; color:#2a0510;
     background:linear-gradient(180deg,#fb7185,#e11d48); transition:filter .2s; }
   .gift-claim:hover { filter:brightness(1.08); }
-  .gift-claim:disabled { background:#334155; color:#94a3b8; cursor:default; }
+  .gift-claim:disabled { background:#334155; color:#64748b; cursor:not-allowed; opacity:.75; border:1px solid #475569; filter:grayscale(1); }
   .gift-close { position:absolute; right:8px; top:4px; background:none; border:0; color:#7f8ea3; font-size:24px; cursor:pointer; }
   #acct-overlay { position:fixed; inset:0; z-index:1400; display:none; align-items:center; justify-content:center;
     background:rgba(2,6,12,.82); padding:16px; backdrop-filter:blur(4px); }
@@ -11981,7 +11981,7 @@ function giftSyncUI() {
   var num = document.getElementById('gift-count');
   if (num) num.textContent = GIFT_STARS;
   var c = document.getElementById('gift-claim');
-  if (c) { c.disabled = claimed; c.textContent = claimed ? '已领取' : ('领取 ' + GIFT_STARS + ' 颗'); }
+  if (c) { var can = giftEligible(); c.disabled = !can; c.textContent = can ? ('领取 ' + GIFT_STARS + ' 颗') : '已领取'; c.title = can ? '' : '该福利每个账号限领一次，当前不可领取'; }
 }
 function openGift() {
   giftSyncUI();
@@ -14273,6 +14273,46 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 /* ===== 全屏横屏统一补丁：所有面板跟随横屏并铺满整屏 ===== */
 /* 活动/联机子面板内容可上下滑动 */
 #cat-act-overlay .cat-panel, #cat-multi-overlay .cat-panel { overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
+/* ===== 用户要求：所有浮层面板内容超出时可滑动（手机/电脑都能看全） ===== */
+html.pl-rotated #music-panel .mp-card,
+html.pl-rotated #gift-overlay #gift-panel,
+html.pl-rotated #log-panel .cl-card,
+html.pl-rotated #fr-overlay #fr-panel,
+html.pl-rotated #lb-overlay #lb-panel,
+html.pl-rotated #mp-overlay #mp-panel,
+html.pl-rotated #set-overlay #set-panel,
+html.pl-rotated #pass-overlay .s2-panel,
+html.pl-rotated #skin-overlay .s2-panel,
+html.pl-rotated #event-overlay .s2-panel,
+html.pl-rotated #stash-overlay .stash-window,
+html.pl-rotated #loot-overlay .loot-window,
+html.pl-rotated #settlement-overlay .settlement-window,
+html.pl-rotated #credits-overlay #credits-panel,
+html.pl-rotated #acct-overlay #acct-panel,
+html.pl-rotated #recharge-overlay .rc-panel,
+html.pl-rotated #revive-overlay .rv-panel,
+html.pl-rotated #dl-panel .dl-card {
+  overflow-y:auto !important; overflow-x:hidden !important;
+  -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+}
+/* 桌面/物理横屏(非假旋转)同样可滑动 */
+html:not(.pl-rotated) #music-panel .mp-card,
+html:not(.pl-rotated) #gift-overlay #gift-panel,
+html:not(.pl-rotated) #fr-overlay #fr-panel,
+html:not(.pl-rotated) #lb-overlay #lb-panel,
+html:not(.pl-rotated) #mp-overlay #mp-panel,
+html:not(.pl-rotated) #set-overlay #set-panel,
+html:not(.pl-rotated) #pass-overlay .s2-panel,
+html:not(.pl-rotated) #skin-overlay .s2-panel,
+html:not(.pl-rotated) #event-overlay .s2-panel,
+html:not(.pl-rotated) #stash-overlay .stash-window,
+html:not(.pl-rotated) #loot-overlay .loot-window,
+html:not(.pl-rotated) #acct-overlay #acct-panel,
+html:not(.pl-rotated) #credits-overlay #credits-panel,
+html:not(.pl-rotated) #dl-panel .dl-card {
+  overflow-y:auto !important; overflow-x:hidden !important;
+  -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+}
 /* 1) 舞台外浮层：假横屏(pl-rotated)时旋转90°铺满，照搬 #mp-overlay 成熟模板 */
 html.pl-rotated #gift-overlay,
 html.pl-rotated #fr-overlay,
