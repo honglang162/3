@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>三角形突围 · 启动音效下载</title>
+<style>
+  :root{
+    --bg:#0b0e14; --panel:#141a24; --line:#263140;
+    --txt:#e8edf5; --sub:#93a1b5; --accent:#4ea8ff; --accent2:#ffb547;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+  body{min-height:100vh;display:flex;align-items:center;justify-content:center;
+    padding:24px 16px calc(24px + env(safe-area-inset-bottom));}
+  .wrap{width:100%;max-width:560px;}
+  .brand{text-align:center;margin-bottom:22px;}
+  .brand h1{font-size:26px;margin:0 0 6px;letter-spacing:2px;
+    background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent;}
+  .brand p{margin:0;color:var(--sub);font-size:14px;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:22px;margin-bottom:16px;}
+  .cover{display:flex;align-items:center;gap:14px;margin-bottom:18px;}
+  .icon{width:54px;height:54px;flex:0 0 54px;border-radius:12px;
+    background:linear-gradient(135deg,#1d2b3a,#2a1f33);
+    display:flex;align-items:center;justify-content:center;font-size:26px;}
+  .meta h2{font-size:17px;margin:0 0 4px;}
+  .meta span{font-size:13px;color:var(--sub);}
+  audio{width:100%;height:42px;display:block;}
+  .dl{display:block;width:100%;text-decoration:none;border-radius:12px;
+    padding:16px 18px;margin-top:12px;font-size:16px;font-weight:600;
+    display:flex;align-items:center;justify-content:space-between;
+    transition:transform .08s ease, filter .15s ease;}
+  .dl:active{transform:scale(.98);filter:brightness(1.15);}
+  .dl .fmt{font-size:12px;font-weight:500;opacity:.85;}
+  .dl.mp3{background:linear-gradient(90deg,#2b7de9,#4ea8ff);color:#fff;}
+  .dl.wav{background:linear-gradient(90deg,#c77a12,#ffb547);color:#241700;}
+  .note{font-size:12px;color:var(--sub);line-height:1.6;text-align:center;margin-top:16px;}
+  .tag{display:inline-block;background:#1b2430;border:1px solid var(--line);
+    border-radius:20px;padding:4px 12px;font-size:12px;color:var(--sub);margin:0 4px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">
+    <h1>三角形突围</h1>
+    <p>启动音效 · 下载页</p>
+  </div>
+
+  <div class="card">
+    <div class="cover">
+      <div class="icon">🎧</div>
+      <div class="meta">
+        <h2>全新启动音效</h2>
+        <span>电流音 · 雷达声 · 炮火声　|　6 秒</span>
+      </div>
+    </div>
+
+    <audio controls preload="metadata" src="sfx_intro.mp3">
+      你的浏览器不支持音频播放。
+    </audio>
+
+    <a class="dl mp3" href="sfx_intro.mp3" download="三角形突围_启动音效.mp3">
+      <span>⬇ 下载 MP3 <span class="fmt">（体积小，方便试听）</span></span>
+      <span class="fmt">142 KB</span>
+    </a>
+    <a class="dl wav" href="sfx_intro.wav" download="三角形突围_启动音效.wav">
+      <span>⬇ 下载 WAV <span class="fmt">（无损，适合裁剪编辑）</span></span>
+      <span class="fmt">517 KB</span>
+    </a>
+
+    <div class="note">
+      手机点上方按钮即可保存；若浏览器直接打开音频，可长按选择"保存到文件"。<br>
+      <span class="tag">电流</span><span class="tag">雷达</span><span class="tag">炮火</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>
