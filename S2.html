@@ -12599,7 +12599,12 @@ function endIntro(skipped) {
   introOv.classList.add('hide');
   setTimeout(function() {
     introOv.style.display = 'none';
-    bootGame();                                  // 开场结束才启动主菜单
+    /* 测试服：动画结束后弹选择面板；带 ts=done 落地页直接进游戏 */
+    if (typeof tsNeedPicker === 'function' && tsNeedPicker()) {
+      setTimeout(function(){ if(typeof tsShowPicker==='function') tsShowPicker(); }, 120);
+    } else {
+      bootGame();                                // 开场结束才启动主菜单
+    }
   }, 650);
 }
 /* 开始播放：withGesture=true 表示来自真实点击（必定有声）；false 表示尝试自动播放 */
@@ -15029,6 +15034,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
           <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
           <button id="mp-open" class="lb-big-btn mp" type="button">🤝 组队开黑<small>2~4 人一起打 · 倒地可互救</small></button>
           <button id="lb-open" class="lb-big-btn" type="button">🏆 干员财富榜<small>全区总价值排名 · 点开围观</small></button>
+          <button id="ts-switch" class="lb-big-btn" type="button">🔀 切换测试服<small>重新选择 S2 / S3 测试服</small></button>
     </div>
     <button class="cat-close" type="button">关闭</button>
   </div>
@@ -15133,5 +15139,78 @@ html:not(.pl-rotated) #dl-panel .dl-card {
   width:100%!important; max-width:none!important; margin:0!important;
 }
 </style>
+
+<!-- ===== 测试服选择面板（启动动画结束后弹出） ===== -->
+<style id="ts-picker-style">
+#ts-picker { position:fixed; inset:0; z-index:2200; display:none; align-items:center; justify-content:center;
+  background:radial-gradient(ellipse at 50% 38%, #14243c 0%, #070d16 72%); padding:14px; }
+#ts-picker.show { display:flex; }
+#ts-picker .ts-card { position:relative; width:min(680px,96%); padding:26px 22px 22px; text-align:center;
+  background:linear-gradient(180deg,#12203a,#0b1523); border:1px solid #2c4f72; border-radius:16px;
+  box-shadow:0 18px 60px rgba(0,0,0,.55), inset 0 0 40px rgba(40,90,140,.12); }
+#ts-picker .ts-card:before { content:''; position:absolute; left:0; right:0; top:0; height:3px;
+  background:linear-gradient(90deg,#e5484d,#ff8a3d 45%,#9fd8ff); border-radius:16px 16px 0 0; }
+#ts-picker .ts-logo { font-size:13px; letter-spacing:.32em; color:#ff8a3d; font-weight:700; margin-bottom:10px; }
+#ts-picker h3 { margin:0 0 6px; color:#eaf4ff; font-size:24px; letter-spacing:.14em; }
+#ts-picker .ts-sub { margin:0 0 20px; color:#8fa6bd; font-size:13px; }
+#ts-picker .ts-grid { display:flex; gap:14px; justify-content:center; flex-wrap:wrap; }
+#ts-picker .ts-btn { position:relative; min-width:180px; padding:20px 18px; cursor:pointer; color:#e6f1ff;
+  background:linear-gradient(180deg,#1b2f4d,#101c2e); border:1px solid #34567a; border-radius:12px;
+  font-size:18px; font-weight:700; letter-spacing:.06em; transition:.15s; }
+#ts-picker .ts-btn:hover { border-color:#67b3ef; background:linear-gradient(180deg,#234069,#14263f); transform:translateY(-2px); }
+#ts-picker .ts-btn.cur:after { content:'当前'; position:absolute; top:8px; right:8px; font-size:10px;
+  color:#9fd8ff; border:1px solid #34567a; border-radius:6px; padding:2px 6px; }
+#ts-picker .ts-btn small { display:block; margin-top:8px; color:#8fa6bd; font-size:12px; font-weight:400; letter-spacing:0; }
+#ts-picker .ts-tip { margin:18px 0 0; color:#5f748b; font-size:11px; }
+html.pl-rotated #ts-picker { left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:100dvh!important; height:100vw!important; padding:8px!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important; }
+html.pl-rotated #ts-picker .ts-card,
+html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none!important; margin:0!important; }
+</style>
+<div id="ts-picker" role="dialog" aria-modal="true">
+  <div class="ts-card">
+    <div class="ts-logo">三 角 形 突 围</div>
+    <h3>选择测试服</h3>
+    <p class="ts-sub">账号与存档全服互通，选一个进入</p>
+    <div class="ts-grid">
+      <button class="ts-btn cur" data-ts="S2" type="button">S2 测试服<small>破阵赛季</small></button>
+      <button class="ts-btn " data-ts="S3" type="button">S3 测试服<small>聚金赛季</small></button>
+    </div>
+    <p class="ts-tip">当前打开：S2 测试服 · 破阵 · 选择后自动跳转</p>
+  </div>
+</div>
+<script>
+(function(){
+  function needPicker(){
+    if (/[?&]ts=done/.test(location.search)) return false;
+    return true;
+  }
+  function showPicker(){ var ov=document.getElementById('ts-picker'); if(ov) ov.classList.add('show'); }
+  window.tsNeedPicker = needPicker;
+  window.tsShowPicker = showPicker;
+  function go(code){
+    var f = (code === 'S2') ? 'S2.html' : 'S3.html';
+    location.href = f + '?ts=done';
+  }
+  function init(){
+    var ov = document.getElementById('ts-picker');
+    if(!ov) return;
+    ov.addEventListener('click', function(e){
+      var b = e.target.closest ? e.target.closest('.ts-btn') : null;
+      if(b) go(b.getAttribute('data-ts'));
+    });
+    var sw = document.getElementById('ts-switch');
+    if(sw) sw.addEventListener('click', function(e){
+      e.stopPropagation();
+      var f = location.pathname.split('/').pop() || 'S2.html';
+      location.href = f;
+    });
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+
 </body>
 </html>
