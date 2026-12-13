@@ -14273,45 +14273,10 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 /* ===== 全屏横屏统一补丁：所有面板跟随横屏并铺满整屏 ===== */
 /* 活动/联机子面板内容可上下滑动 */
 #cat-act-overlay .cat-panel, #cat-multi-overlay .cat-panel { overflow-y:auto !important; -webkit-overflow-scrolling:touch; }
-/* ===== 用户要求：所有浮层面板内容超出时可滑动（手机/电脑都能看全） ===== */
+/* ===== 点歌面板内容可滑动（音乐列表较长，仅修这一处） ===== */
 html.pl-rotated #music-panel .mp-card,
-html.pl-rotated #gift-overlay #gift-panel,
-html.pl-rotated #log-panel .cl-card,
-html.pl-rotated #fr-overlay #fr-panel,
-html.pl-rotated #lb-overlay #lb-panel,
-html.pl-rotated #mp-overlay #mp-panel,
-html.pl-rotated #set-overlay #set-panel,
-html.pl-rotated #pass-overlay .s2-panel,
-html.pl-rotated #skin-overlay .s2-panel,
-html.pl-rotated #event-overlay .s2-panel,
-html.pl-rotated #stash-overlay .stash-window,
-html.pl-rotated #loot-overlay .loot-window,
-html.pl-rotated #settlement-overlay .settlement-window,
-html.pl-rotated #credits-overlay #credits-panel,
-html.pl-rotated #acct-overlay #acct-panel,
-html.pl-rotated #recharge-overlay .rc-panel,
-html.pl-rotated #revive-overlay .rv-panel,
-html.pl-rotated #dl-panel .dl-card {
-  overflow-y:auto !important; overflow-x:hidden !important;
-  -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
-}
-/* 桌面/物理横屏(非假旋转)同样可滑动 */
-html:not(.pl-rotated) #music-panel .mp-card,
-html:not(.pl-rotated) #gift-overlay #gift-panel,
-html:not(.pl-rotated) #fr-overlay #fr-panel,
-html:not(.pl-rotated) #lb-overlay #lb-panel,
-html:not(.pl-rotated) #mp-overlay #mp-panel,
-html:not(.pl-rotated) #set-overlay #set-panel,
-html:not(.pl-rotated) #pass-overlay .s2-panel,
-html:not(.pl-rotated) #skin-overlay .s2-panel,
-html:not(.pl-rotated) #event-overlay .s2-panel,
-html:not(.pl-rotated) #stash-overlay .stash-window,
-html:not(.pl-rotated) #loot-overlay .loot-window,
-html:not(.pl-rotated) #acct-overlay #acct-panel,
-html:not(.pl-rotated) #credits-overlay #credits-panel,
-html:not(.pl-rotated) #dl-panel .dl-card {
-  overflow-y:auto !important; overflow-x:hidden !important;
-  -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+html:not(.pl-rotated) #music-panel .mp-card {
+  overflow:auto !important; -webkit-overflow-scrolling:touch;
 }
 /* 1) 舞台外浮层：假横屏(pl-rotated)时旋转90°铺满，照搬 #mp-overlay 成熟模板 */
 html.pl-rotated #gift-overlay,
