@@ -1723,6 +1723,7 @@
     <div class="item-detail"><div id="item-detail">将鼠标移到物品上，或点击物品查看详情。</div>
       <div class="detail-actions">
         <button id="equip-btn" class="mini-btn" type="button" disabled>装备</button>
+        <button id="ammo-btn" class="mini-btn" type="button" disabled>装备此子弹</button>
         <button id="secure-btn" class="mini-btn" type="button" disabled>放入安全箱</button>
         <button id="drop-btn" class="mini-btn" type="button" disabled>丢弃选中</button>
       </div>
@@ -2548,6 +2549,15 @@ var AMMO_LEVELS = [
 ];
 function ammoDef(lv) { return AMMO_LEVELS[Math.max(0, Math.min(5, (lv | 0) - 1))]; }
 function ammoDmgMul() { return ammoDef(ammoLevel).dmgMul; }
+function tryUnlockAmmo(it){
+  if (!it || !it.ammoLv) return false;
+  if (ownedAmmo.indexOf(it.ammoLv) < 0) {
+    unlockAmmo(it.ammoLv);
+    if (typeof showToast==='function') showToast('拾取子弹 · ' + it.name + '（伤害 ×' + ammoDef(it.ammoLv).dmgMul.toFixed(2) + '）· 已在背包，点它可装备');
+    return true;
+  }
+  return false;
+}
 
 /* ===== S2 测试服：赛季通行证（每 100xp 一级，满 20 级）=====
    获取：每击杀 20 个小兵 +100xp；带出单件价值 ≥10万 +100xp */
@@ -2691,6 +2701,13 @@ var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数�
   bossbox: { name:'牛魔王的盒子', size:16, min:5, max:10, weights:{common:0,uncommon:0,rare:0,epic:0,legendary:0,mythic:0} }
 };
 /* 东洲之星：对标“非洲之星”，只在加密保险箱里以极低概率出货 */
+
+/* ===== S2/S3：子弹作为可拾取物品加入掉落池（品质=子弹等级，局内摸到即解锁） =====
+   白1/绿2/蓝3/紫4/金5/红6，等级越高越稀有；不占商店实体、仅局内掉落 */
+AMMO_LEVELS.forEach(function(a){
+  ITEM_DEFS.push({ name:a.name, short:'子弹', rarity:a.rarity, value:Math.round(a.price*0.12),
+    kind:'子弹', sources:['supply','weapon','safe','ai'], ammoLv:a.lv });
+});
 var STAR_ITEM = ITEM_DEFS.filter(function(d) { return d.name === '东洲之星'; })[0];
 /* 赛季手办绝版：只掉当前赛季(S3)款；历史赛季手办不再产出，但仓库已有的一直保留 */
 var CUR_FIGURE_SEASON = 'S3';
@@ -2835,6 +2852,7 @@ function createItem(def) {
   if (def.room) it.room = def.room;           // S1 W17.8：房卡对应的房间名
   if (def.noSell) it.noSell = true;
   if (def.level) it.level = def.level;
+  if (def.ammoLv) it.ammoLv = def.ammoLv;   /* 子弹等级：拾取后可解锁/装备 */
   return it;
 }
 function randomItem(source, weights) {
@@ -3595,6 +3613,8 @@ function pullCard(i) {
 }
 function bagValue() { return bag.reduce(function(sum, it) { return sum + (it ? it.value : 0); }, 0); }function firstEquipIt() {
   if (equip.med) return equip.med;
+  /* S2/S3：优先用局内背包里摸到的医疗品（之前只查装备槽和仓库，局内摸的药按H用不了） */
+  if (typeof bag !== 'undefined' && bag) for (var b = 0; b < bag.length; b++) if (bag[b] && bag[b].equip === 'med') return bag[b];
   for (var i = 0; i < stash.length; i++) if (stash[i] && stash[i].equip === 'med') return stash[i];
   return null;
 }
@@ -3814,6 +3834,7 @@ function useMedkit() {
   sfx('heal'); vib(40);
   burst(player.x, player.y - 8, '#4ade80');   // W7：治疗绿色粒子
   if (equip.med === it) equip.med = null;
+  else if (typeof bag !== 'undefined' && bag.indexOf(it) >= 0) bag[bag.indexOf(it)] = null;
   else stash.splice(stash.indexOf(it), 1);
   floaters.push({ x:player.x, y:player.y - 30, txt:'+' + heal + ' HP', t:0.9, color:'#4ade80' });
   showToast('使用 ' + it.name + '，回复 ' + heal + ' 生命');
@@ -4622,12 +4643,29 @@ function updateDropState() {
     equipBtn.textContent = canPack ? (cardpackFree() >= 0 ? '装入卡包' : '卡包已满')
       : (canEquip ? '装备' + slotName[sel.equip] : '装备');
   }
+  /* S2/S3：子弹物品 → 显示「装备此子弹」按钮 */
+  if (ammoBtn) {
+    var canAmmo = !!(sel && sel.ammoLv && ownedAmmo.indexOf(sel.ammoLv) >= 0);
+    ammoBtn.disabled = !canAmmo;
+    ammoBtn.textContent = (canAmmo && ammoLevel === sel.ammoLv) ? '子弹使用中' : '装备此子弹';
+  }
 }
 
+/* S2/S3：装备背包里摸到的子弹 */
+if (ammoBtn) ammoBtn.addEventListener('click', function(){
+  var sel = selectedItem ? slotsFor(selectedItem.source)[selectedItem.index] : null;
+  if (!sel || !sel.ammoLv) return;
+  if (ownedAmmo.indexOf(sel.ammoLv) < 0) unlockAmmo(sel.ammoLv);
+  ammoLevel = sel.ammoLv; saveGame();
+  showToast('已装备子弹：' + sel.name + '（伤害 ×' + ammoDef(sel.ammoLv).dmgMul.toFixed(2) + '）');
+  updateDropState(); renderLoadout();
+});
+
 /* ============ W16.51：局内装备栏（武器 / 护甲 / 背包 / 胸挂可直接更换） ============ */
-var RUN_GEAR_KEYS = ['weapon', 'armor', 'pack', 'rig'];
+var RUN_GEAR_KEYS = ['weapon', 'armor', 'helmet', 'pack', 'rig'];   /* S2/S3：头盔加入局内可更换装备栏 */
 var gearSlotsEl = document.getElementById('gear-slots');
 var equipBtn = document.getElementById('equip-btn');
+var ammoBtn = document.getElementById('ammo-btn');
 
 /* 把背包重排成容量 cap 的数组；超出的（理论上不会）退回仓库兜底 */
 function rebagTo(cap, extra) {
@@ -4796,6 +4834,7 @@ function moveItem(src, srcIndex, dst, dstIndex) {
   }
   var moved = from[srcIndex], tmp = to[dstIndex];
   to[dstIndex] = moved; from[srcIndex] = tmp;
+  if (dst === 'bag') tryUnlockAmmo(moved);   /* 子弹进背包即解锁 */
   if (source2bag(src, dst) && !tmp) itemsLooted++;
   if (source2bag(dst, src) && !tmp) itemsLooted = Math.max(0, itemsLooted - 1);
   selectedItem = {source:dst,index:dstIndex}; showDetail(to[dstIndex]); renderLoot(); saveGame();
@@ -4819,6 +4858,7 @@ function takeAll() {
     var it = activeContainer.slots[i]; if (!it) continue;
     var empty = firstEmpty(bag); if (empty < 0) { full = true; break; }
     bag[empty] = it; activeContainer.slots[i] = null; moved++; itemsLooted++;
+    tryUnlockAmmo(it);
   }
   selectedItem = null; showDetail(null); renderLoot();
   showToast(moved ? '拿取 ' + moved + ' 件物品' + (full ? '，背包已满' : '') : (full ? '背包已满' : '容器是空的'));
@@ -5795,6 +5835,7 @@ addEventListener('pointerup', function(e) { if (e.pointerType === 'mouse') mouse
 /* ============ 战斗资源 ============ */
 var bullets = [], parts = [], floaters = [], pickups = [];
 var mag = 30, MAG_SIZE = 30, reloadT = 0, RELOAD_TIME = 1.2, fireCd = 0, FIRE_GAP = 0.12;
+var shoot_noammo_warned = false;   /* 未装备子弹提示节流 */
 var kills = 0, shake = 0, muzzle = 0, shield = 0;
 /* W16.53：没拿枪时拔刀近战 —— 挥砍计时与状态 */
 var MELEE_SWING_T = 0.26, MELEE_CD = 0.5, MELEE_DMG = 45, MELEE_RANGE = 62, MELEE_ARC = 1.05;
@@ -5942,6 +5983,11 @@ function emitNoise(x, y, radius) {
 }
 
 function shoot() {
+  /* S2/S3：必须先装备子弹才能开火 —— 没装备（或子弹等级异常）直接拒绝 */
+  if (!(ownedAmmo.indexOf(ammoLevel) >= 0)) {
+    if (!shoot_noammo_warned) { shoot_noammo_warned = true; showToast('未装备子弹，无法开火！去商店购买或在局内摸到子弹后装备'); setTimeout(function(){ shoot_noammo_warned=false; }, 2500); }
+    return;
+  }
   /* W16.53：没拿枪 → 拔军刀近战，不再发子弹 */
   if (!equip.weapon) { meleeSwing(); return; }
   if (mag <= 0) { startReload(); return; }
@@ -7202,6 +7248,7 @@ function update(dt) {
           continue;
         }
         bag[bagSlot] = pk.item; itemsLooted++;
+        tryUnlockAmmo(pk.item);
         sfx('pickup');
         floaters.push({ x:player.x, y:player.y - 28, txt:pk.item.short + '  +$' + pk.item.value,
           t:0.8, color:RARITIES[pk.item.rarity].color });
@@ -8591,13 +8638,25 @@ function loadKeyRoom(id) {
   });
 }
 /* S1 W17.8：房卡必须装在「卡包」里才能刷 —— 卡包槽位里找对应这张门的卡 */
-function cardForDoor(door) {
-  if (!door) return -1;
+/* S2/S3：房卡不再限定卡包 —— 卡包槽 + 局内背包里只要有对应卡就能刷
+   返回 {from:'cardpack'|'bag', idx:索引}；保持 cardForDoor 老调用（返回索引/数字）兼容 */
+function findCardForDoor(door){
+  if (!door) return null;
   for (var i = 0; i < CARDPACK_SLOTS.length; i++) {
     var it = CARDPACK_SLOTS[i];
-    if (it && it.card === door.card) return i;
+    if (it && it.card === door.card) return {from:'cardpack', idx:i, item:it};
   }
-  return -1;
+  if (typeof bag !== 'undefined' && bag) {
+    for (var j = 0; j < bag.length; j++) {
+      var b = bag[j];
+      if (b && b.card === door.card) return {from:'bag', idx:j, item:b};
+    }
+  }
+  return null;
+}
+function cardForDoor(door) {
+  var f = findCardForDoor(door);
+  return f ? f.idx : -1;
 }
 /* 房卡改由卡包携带（装备即生效），不再从仓库自动装包 */
 function carryKeycards() { ensureCardpack(); }
@@ -8612,7 +8671,7 @@ function tryOpenKeyRoom(door) {
   var def = CARD_BY_KEY[door.card];
   var ci = cardForDoor(door);
   if (ci < 0) {
-    showToast('「' + door.name + '」需要 ' + (def ? def.name : '房卡') + ' —— 要装进卡包才能刷；地图搜刮有机会摸到，商店 $' +
+    showToast('「' + door.name + '」需要 ' + (def ? def.name : '房卡') + ' —— 卡包或背包里有这张卡就能刷；地图搜刮有机会摸到，商店 $' +
       (def ? Math.round(def.value * BUY_RATE) : '?') + ' 有售');
     return;
   }
@@ -8626,11 +8685,12 @@ function tryOpenKeyRoom(door) {
 /* W17.54：刷卡「滴」瞬间真正执行的开门逻辑（原来 tryOpenKeyRoom 的后半段） */
 function commitKeyOpen(door) {
   if (!door || door.opened) return;
-  var ci = cardForDoor(door);                   /* 再取一次，防止动画期间卡包变动 */
-  if (ci < 0) return;                           /* 卡没了 → 演出照走但门不开 */
+  var found = findCardForDoor(door);             /* 再取一次，防止动画期间卡变动（卡包或背包） */
+  if (!found) return;                            /* 卡没了 → 演出照走但门不开 */
+  var ci = found.idx;
   var def = CARD_BY_KEY[door.card];
   var cost = CARD_SWIPE_COST[(selectedMap && selectedMap.id) || 'radar'] || 1;
-  var cardIt = CARDPACK_SLOTS[ci];
+  var cardIt = found.item;
   var left = cardPts(cardIt) - cost;
   walls = walls.filter(function (w) { return w !== door.wall; });
   door.opened = true;
@@ -8647,7 +8707,8 @@ function commitKeyOpen(door) {
     mpBroadcast('keyopen', { x: door.x, y: door.y, card: door.card });
   }
   if (left <= 0) {
-    CARDPACK_SLOTS[ci] = null;                /* 点数耗尽 → 卡消失 */
+    if (found.from === 'bag' && typeof bag !== 'undefined') bag[ci] = null;   /* 背包里的卡耗尽 */
+    else CARDPACK_SLOTS[ci] = null;            /* 卡包里的卡耗尽 → 卡消失 */
     showToast('刷卡成功 · 「' + door.name + '」已开启（- ' + cost + ' 点 · ' + (cardIt ? cardIt.name : '房卡') + ' 点数耗尽已作废）');
   } else {
     cardIt.pts = left;                        /* 剩余点数留在卡上，带回仓库不清零 */
