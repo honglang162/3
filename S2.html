@@ -5602,7 +5602,6 @@ function tutSeen() {
   try {
     if (localStorage.getItem('tut.done') === '1') return true;
     if (localStorage.getItem('tut.done.' + acctKey()) === '1') return true;
-    if (launchCount() >= 3) return true;
     return false;
   } catch (e) { return false; }
 }
@@ -5627,6 +5626,40 @@ function bumpLaunchCount() {
   var n = launchCount() + 1;
   try { localStorage.setItem('launch.count', String(n)); } catch (e) {}
   return n;
+}
+
+/* ===== 按账号的启动次数表：云端 saves.user_id = lc:<账号uid>，data = {count:N} =====
+   规则：本账号第 1 次启动 → 弹新手教程；第 2 次及以后 → 不再弹。
+   未登录游客无账号，用本机 launch.count 兜底。 */
+function lcLaunchKey() { return 'lc:' + (typeof giftUid === 'function' ? giftUid() : 'guest'); }
+/* 读取本账号此前启动次数（不含本次）。cb(n, cloud)  cloud=true 表示读的是云端账号 */
+function lcLaunchRead(cb) {
+  var uid = (typeof sbSess !== 'undefined' && sbSess && sbSess.user && sbSess.user.id) || '';
+  if (!uid || typeof sbApi !== 'function') { cb(launchCount(), false); return; }
+  sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(lcLaunchKey()), {})
+    .then(function(rows) {
+      var n = 0;
+      try {
+        if (rows && rows.length) {
+          var d = rows[0].data;
+          if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) {} }
+          if (d && typeof d.count === 'number') n = d.count;
+        }
+      } catch (e) {}
+      cb(n, true);
+    })
+    .catch(function() { cb(launchCount(), false); });   /* 网络异常退回本机次数 */
+}
+/* 本次启动后把次数 +1 写回云端（n = 此前次数） */
+function lcLaunchBump(n) {
+  var uid = (typeof sbSess !== 'undefined' && sbSess && sbSess.user && sbSess.user.id) || '';
+  if (!uid || typeof sbApi !== 'function') return;
+  var payload = { user_id: lcLaunchKey(), data: JSON.stringify({ count: (Number(n) || 0) + 1 }) };
+  sbApi('/rest/v1/saves?on_conflict=user_id', {
+    method: 'POST',
+    headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal', 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).catch(function() {});
 }
 function playerPlatform() { try { return localStorage.getItem('tut.platform') || ''; } catch (e) { return ''; } }
 function setTutMode(mode) {
@@ -12598,7 +12631,10 @@ function bootGame() {
   /* 首次游玩：先弹登录/注册（昵称+密码）→ 登录完成后再问端游还是手游 → 选完直接进图
      W16.2：等云端存档判定完成后再决定，老账号换设备/清过存档也不会被当成新手 */
   whenAcctReady(function() {
-    if (acctPlayed() || tutSeen()) return;                 // 已玩过 / 已看过教程 → 不再打扰
+  /* 新手教程改为「按账号启动次数」判定：本账号首次启动才弹，第二次起不弹。
+     先读云端次数 → 决定是否首次 → 再把次数 +1 记账。 */
+  function afterLaunchCount(firstLaunch) {
+    if (!firstLaunch || acctPlayed()) return;        // 非首次 / 老玩家（玩过）→ 不弹
     if (!(sbSess && sbSess.user)) {
       acctFirstGate = true;
       acctReadyCb = function() {
@@ -12614,7 +12650,7 @@ function bootGame() {
         acctMsg('首次进入：注册一个昵称和密码，进度会存到云端', '');
       }, 400);
     } else {
-      /* 已登录的新账号：直接走设备选择 */
+      /* 已登录账号的首次启动：直接走设备选择 */
       askPlatform(function() {
         var radar = MAPS.filter(function(m) { return m.id === 'radar'; })[0] || MAPS[0];
         selectedMap = radar; renderMapCard();
@@ -12622,7 +12658,12 @@ function bootGame() {
         tutIdx = 0; renderTut(); tutEl.classList.add('show');
       });
     }
+  }
+  lcLaunchRead(function(n, cloud) {
+    lcLaunchBump(n);                                // 记账：本次启动 +1
+    afterLaunchCount(n <= 0);                       // 0 次 = 首次
   });
+});
 }
 /* 开场未播放/未跳过时，不进入主菜单（start-screen 由 in-menu 类控制显示） */
 
