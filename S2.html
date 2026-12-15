@@ -2033,7 +2033,7 @@
     <div id="ban-block" style="display:none;text-align:center;padding:18px 6px 8px">
       <div style="font-size:44px;margin-bottom:6px">&#9888;</div>
       <h2 style="color:#ff8f8f;letter-spacing:.05em">账号已被封禁</h2>
-      <div style="color:#ffb3b3;font-size:16px;line-height:1.9;margin:16px 0 22px">
+      <div id="ban-text" style="color:#ffb3b3;font-size:16px;line-height:1.9;margin:16px 0 22px">
         您因惹怒了策划，账号已被封禁，请注意您的在校行为。<br>解封时间：不定时
       </div>
       <button class="acct-main" id="ban-ok" type="button">确 定</button>
@@ -9651,15 +9651,52 @@ function acctMgmtEnter(id, fn) {
   });
 }
 /* ===== W19：账号封禁 + 强制登录门禁 ===== */
-var BAN_UIDS = ['69385d75-2397-45eb-ae08-34573d9b0abf'];  // 板板（uid 精确，改昵称也无法绕过）
-var BAN_NICKS = ['板板'];                                   // 昵称兜底（去测试服后缀）
-function isBannedUser(u) {
-  if (!u) return false;
-  if (BAN_UIDS.indexOf(String(u.id || '')) >= 0) return true;
-  var nk = (typeof s1BaseNick === 'function') ? s1BaseNick(nickOf(u)) : String(nickOf(u));
-  return BAN_NICKS.indexOf(nk) >= 0;
+/* ===== W19：账号封禁（名单云端化 sys:banlist，开发者控制台可配置） =====
+   BAN_LIST 结构：{ <uid>: { until:'permanent'|<毫秒时间戳>, msg:'提示文字', nick, at } }
+   - until='permanent' 永久；否则到期（Date.now()>=until）自动解封
+   - 未登录 / 读取失败时 BAN_LIST 为空，不误伤任何账号 */
+var BAN_LIST = {};
+var BAN_LOADED = false;
+var BAN_DEFAULT_MSG = '您因惹怒了策划，账号已被封禁，请注意您的在校行为。<br>解封时间：不定时';
+function banActive(rec) {
+  if (!rec) return false;
+  if (rec.until === 'permanent' || rec.until == null || rec.until === '') return true;
+  var t = Number(rec.until);
+  if (!t || isNaN(t)) return true;                      // 解析不了视为永久，宁严不误放
+  return Date.now() < t;
 }
-function currentBanned() { return !!(sbSess && isBannedUser(sbSess.user)); }
+function banRecOf(u) {
+  if (!u) return null;
+  var id = String(u.id || '');
+  var rec = BAN_LIST[id];
+  if (rec && banActive(rec)) return rec;
+  // 昵称兜底（去测试服后缀），防止改 uid 绕过；仅当有云端名单时生效
+  if (!BAN_LOADED) return null;
+  var nk = (typeof s1BaseNick === 'function') ? s1BaseNick(nickOf(u)) : String(nickOf(u));
+  for (var k in BAN_LIST) {
+    var r2 = BAN_LIST[k];
+    if (r2 && r2.nick && s1BaseNick(r2.nick) === nk && banActive(r2)) return r2;
+  }
+  return null;
+}
+function currentBanned() { return !!(sbSess && banRecOf(sbSess.user)); }
+function currentBanMsg() {
+  var rec = (sbSess && sbSess.user) ? banRecOf(sbSess.user) : null;
+  return (rec && rec.msg) ? rec.msg : BAN_DEFAULT_MSG;
+}
+/* 从游戏后端加载封禁名单（sys:banlist 存在 saves 表） */
+function banFetch(cb) {
+  sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent('sys:banlist'), {})
+    .then(function(rows) {
+      try {
+        var d = rows && rows[0] && rows[0].data;
+        if (typeof d === 'string') d = JSON.parse(d);
+        BAN_LIST = (d && d.bans) || {};
+      } catch (e) { BAN_LIST = {}; }
+      BAN_LOADED = true;
+      if (cb) cb();
+    }).catch(function() { BAN_LOADED = true; if (cb) cb(); });
+}
 /* 统一门禁：封禁账号→封禁提示（不可关）；未登录→登录界面（隐藏游客/关闭，不可关）；已登录→正常 */
 function applyAcctGate(opts) {
   opts = opts || {};
@@ -9679,6 +9716,8 @@ function applyAcctGate(opts) {
     if (guest) guest.style.display = 'none';
     if (closeBtn) closeBtn.style.display = 'none';
     if (ban) ban.style.display = 'block';
+    var btx = document.getElementById('ban-text');
+    if (btx) btx.innerHTML = currentBanMsg();
     if (msg) msg.textContent = '';
     ov.classList.add('show');
     ov.setAttribute('data-ban', '1');
@@ -9719,7 +9758,8 @@ function closeAcct() {
 /* 首次启动的登录关卡：登录/注册成功后调用，继续走「选设备 → 自动进图」 */
 var acctFirstGate = false, acctReadyCb = null;
 function afterAcctReady() {
-  /* W19：登录成功后先过门禁——封禁账号弹封禁提示（随后由 ban-ok 退出登录） */
+  /* W19：登录成功后先拉封禁名单，再过门禁——封禁账号弹封禁提示（随后由 ban-ok 退出登录） */
+  banFetch(function() {
   applyAcctGate();
   if (currentBanned()) return;
   if (acctFirstGate) {
@@ -9728,6 +9768,7 @@ function afterAcctReady() {
     var cb = acctReadyCb; acctReadyCb = null;
     if (cb) setTimeout(cb, 900);
   }
+  });
 }
 (function initAcct() {
   sbLoadSess();
@@ -12772,7 +12813,8 @@ function endIntro(skipped) {
   setTimeout(function() {
     introOv.style.display = 'none';
     renderAcctUI();
-    applyAcctGate();                             // W19：封禁账号弹封禁提示 / 未登录卡登录界面
+    banFetch(function() {                        // W19：先拉云端封禁名单，再判门禁
+    applyAcctGate();
     var banned = currentBanned();
     /* 测试服：动画结束后弹选择面板；带 ts=done 落地页直接进游戏；封禁账号不弹选择 */
     if (!banned && typeof tsNeedPicker === 'function' && tsNeedPicker()) {
@@ -12780,6 +12822,7 @@ function endIntro(skipped) {
     } else {
       bootGame();                                // 开场结束才启动主菜单
     }
+    });
   }, 650);
 }
 /* 开始播放：withGesture=true 表示来自真实点击（必定有声）；false 表示尝试自动播放 */

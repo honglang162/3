@@ -282,20 +282,30 @@
 (function () {
   'use strict';
   /* 控制台自身版本号 —— 每次改完 dev.html 记得同步改这里，玩家端「检查更新」靠它对比 */
-  var DEV_VERSION = 'W17.0';
+  var DEV_VERSION = 'W19.0';
   /* ---------- 后端（与游戏同一套 anon 通道） ---------- */
   var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
   var SB_SHARE = 'DRZDPQLGJC';
 
   function api(path, opts) {
+    return rawApi(SB_URL, SB_KEY, SB_SHARE, path, opts);
+  }
+  /* W19：游戏后端通道 —— 账号在 dev 后端读，但封禁配置/会话要写进游戏真正读的那套后端 */
+  var GAME_SB_URL = 'https://afdb0df1d7ec04634.app.workbuddy.host';
+  var GAME_SB_KEY = 'srv_xEXkyhfleMaRUsX6n8zUkKCVsOY';
+  var GAME_SB_SHARE = 'KANHHTEB6T';
+  function gapi(path, opts) {
+    return rawApi(GAME_SB_URL, GAME_SB_KEY, GAME_SB_SHARE, path, opts);
+  }
+  function rawApi(base, key, share, path, opts) {
     opts = opts || {};
-    var h = { 'apikey': SB_KEY, 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + SB_KEY };
+    var h = { 'apikey': key, 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key };
     for (var k in (opts.headers || {})) h[k] = opts.headers[k];
-    if (path.indexOf('?') >= 0) path += '&sharecode=' + SB_SHARE; else path += '?sharecode=' + SB_SHARE;
+    if (path.indexOf('?') >= 0) path += '&sharecode=' + share; else path += '?sharecode=' + share;
     var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
     var timer = ctl ? setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 15000) : null;
-    return fetch(SB_URL + path, { method: opts.method || 'GET', headers: h, body: opts.body || undefined, signal: ctl ? ctl.signal : undefined })
+    return fetch(base + path, { method: opts.method || 'GET', headers: h, body: opts.body || undefined, signal: ctl ? ctl.signal : undefined })
       .then(function (r) {
         return r.text().then(function (t) {
           if (timer) clearTimeout(timer);
@@ -304,6 +314,68 @@
           return fixRows(d);
         });
       }).catch(function (e) { if (timer) clearTimeout(timer); throw e; });
+  }
+  /* ---------- 封禁配置（游戏后端 saves.sys:banlist） ---------- */
+  var BAN_KEY = 'sys:banlist';
+  var BAN_CFG = { bans: {} };
+  function banLoad() {
+    return gapi('/rest/v1/saves?select=data&user_id=eq.' + enc(BAN_KEY)).then(function (rows) {
+      var d = rows && rows[0] && rows[0].data;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
+      BAN_CFG = (d && typeof d === 'object' && d.bans) ? d : { bans: {} };
+      return BAN_CFG;
+    }).catch(function () { BAN_CFG = { bans: {} }; return BAN_CFG; });
+  }
+  function banSave() {
+    var data = JSON.stringify(BAN_CFG);
+    return gapi('/rest/v1/saves?user_id=eq.' + enc(BAN_KEY), {
+      method: 'PATCH', headers: { 'Prefer': 'return=representation' }, body: JSON.stringify({ data: data })
+    }).then(function (rows) {
+      if (rows && rows.length) return true;
+      return gapi('/rest/v1/saves', {
+        method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify({ user_id: BAN_KEY, data: data })
+      }).then(function () { return true; });
+    });
+  }
+  function devBanActive(rec) {
+    if (!rec) return false;
+    if (rec.until === 'permanent' || rec.until == null || rec.until === '') return true;
+    var t = Number(rec.until);
+    if (!t || isNaN(t)) return true;
+    return Date.now() < t;
+  }
+  function banUntilLabel(until) {
+    if (until === 'permanent' || until == null || until === '') return '永久封禁';
+    var t = Number(until);
+    if (!t || isNaN(t)) return String(until);
+    return new Date(t).toLocaleString('zh-CN', { hour12: false });
+  }
+  /* datetime-local 需要本地时区的 YYYY-MM-DDTHH:mm */
+  function banLocalValue(ms) {
+    var d = new Date(Number(ms));
+    if (isNaN(d.getTime())) return '';
+    var p2 = function (n) { return n < 10 ? '0' + n : '' + n; };
+    return d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + 'T' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+  }
+  /* 免密登录：构造游戏可识别的 local 会话写进同域 localStorage，再跳测试服 */
+  function devLoginAccount(srv) {
+    if (!sel) return;
+    var p = sel;
+    if (!p.hasAcct) { toast('该玩家没有正式账号，无法登录', 'err'); return; }
+    // uid 与游戏账号体系一致；测试服用带（测试服）后缀的昵称
+    var baseNick = (p.nick || '').replace(/(（测试服）)+$/, '').replace(/^S1·/, '').trim();
+    var storeNick = baseNick + '（测试服）';
+    // 计算 nickToId 用的邮箱（照抄游戏逻辑，保证会话字段完整）
+    var email = storeNick.replace(/[^\w\u4e00-\u9fa5]/g, '') + '@extraction.local';
+    var sess = {
+      access_token: GAME_SB_KEY, refresh_token: 'local',
+      expires_at: Date.now() + 31536000000, local: true,
+      user: { id: p.uid, email: email, user_metadata: { nick: storeNick } }
+    };
+    try { localStorage.setItem('extractionS2.acct.sess', JSON.stringify(sess)); } catch (e) {}
+    var page = (srv === 'S3') ? 'S3.html' : 'S2.html';
+    toast('已登录「' + baseNick + '」→ ' + page + '，正在跳转…', 'ok');
+    setTimeout(function () { location.href = '/' + page + '?ts=done'; }, 700);
   }
   /* unbase 会把 JSON 列以字符串返回 —— 和游戏内 sbFixRows 一样兜底解析 */
   var JSON_COLS = ['data', 'gear_json', 'ai_json'];
@@ -547,6 +619,9 @@
     var lb = p.lb || {};
     var merged = mergeStash(p.stash || []);
     ensureFriends(p);
+    /* W19：封禁状态（读云端 sys:banlist） */
+    var banRec = BAN_CFG.bans[p.uid] || null;
+    var banOn = !!(banRec && devBanActive(banRec));
     /* W16.85：仓库改成游戏风格的物品格子，点选一个物品在下方操作 */
     var itemsHtml = merged.length
       ? '<div class="stash-grid">' + merged.map(function (it) {
@@ -588,9 +663,8 @@
         '<h2>账号与密码</h2>' +
         (p.hasAcct
           ? '<div class="kv">' +
-              '<span>密码存储</span><b>PBKDF2-SHA256 加密</b>' +
-              '<span>密码原文</span><b style="color:var(--warn)">不可查看（加密单向存储）</b>' +
-              '<span>密码哈希</span><b style="word-break:break-all;font-size:11px">' + esc((p.acct && p.acct.hash ? String(p.acct.hash) : '').slice(0, 14)) + '…</b>' +
+              '<span>密码存储</span><b>PBKDF2-SHA256 单向加密（原文无法反查）</b>' +
+              '<span>登录方式</span><b>下方「以此账号登录测试服」可免密进入</b>' +
             '</div>' +
             '<div class="money-edit">' +
               '<input id="npw-in" type="text" autocomplete="off" placeholder="设置新密码（至少 6 位）">' +
@@ -599,8 +673,34 @@
             '<div class="money-edit">' +
               '<input id="nick-in" type="text" autocomplete="off" placeholder="输入新昵称">' +
               '<button class="btn" data-act="rename" type="button">改昵称</button>' +
+            '</div>' +
+            '<div class="lbl-sub">免密登录（开发者专用）</div>' +
+            '<div class="money-edit">' +
+              '<button class="btn pri" data-act="loginacct" data-srv="S2" type="button" style="border-color:#2c6e45;color:#4ade80">🔑 以此账号登录 S2 测试服</button>' +
+              '<button class="btn pri" data-act="loginacct" data-srv="S3" type="button" style="border-color:#7c5a1e;color:#e2c87f">🔑 以此账号登录 S3 测试服</button>' +
             '</div>'
           : '<div class="lbl-sub">该玩家没有注册账号（仅存档），无密码可管理</div>') +
+      '</div>' +
+      '<div class="card" style="border-color:' + (banOn ? '#7f1d1d' : 'var(--line)') + '">' +
+        '<h2 style="color:' + (banOn ? 'var(--err)' : 'var(--cyan)') + '">账号封禁 ' + (banOn ? '· 已封禁' : '· 正常') + '</h2>' +
+        (banOn
+          ? '<div class="kv">' +
+              '<span>解封时间</span><b>' + esc(banUntilLabel(banRec.until)) + '</b>' +
+              '<span>封禁提示</span>' +
+            '</div>' +
+              '<div class="lbl-sub" style="color:#ffb3b3">' + esc(banRec.msg || '') + '</div>'
+          : '') +
+        '<div class="lbl-sub">封禁提示文字（该玩家专属，玩家端弹窗显示）</div>' +
+        '<textarea id="ban-msg" rows="3" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:#0d1420;color:var(--txt);padding:9px 10px;font-size:13px;outline:none" placeholder="您因惹怒了策划，账号已被封禁…">' + esc(banRec && banRec.msg ? banRec.msg : '您因惹怒了策划，账号已被封禁，请注意您的在校行为。<br>解封时间：不定时') + '</textarea>' +
+        '<div class="lbl-sub">解封时间</div>' +
+        '<div class="money-edit">' +
+          '<label style="display:flex;align-items:center;gap:6px;color:var(--sub);font-size:13px"><input type="checkbox" id="ban-perm" ' + (banOn && banRec.until === 'permanent' ? 'checked' : '') + '> 永久封禁</label>' +
+          '<input id="ban-until" type="datetime-local" style="width:210px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#0d1420;color:var(--txt);outline:none"' + (banOn && banRec.until !== 'permanent' ? ' value="' + esc(banLocalValue(banRec.until)) + '"' : '') + '>' +
+        '</div>' +
+        '<div class="money-edit" style="margin-top:12px">' +
+          '<button class="btn danger" data-act="ban" type="button">⛔ 封禁此账号</button>' +
+          (banOn ? '<button class="btn" data-act="unban" type="button" style="border-color:#2c6e45;color:#4ade80">✅ 解除封禁</button>' : '') +
+        '</div>' +
       '</div>' +
       '<div class="card">' +
         '<h2>金币 · $' + gnum(p.money == null ? 0 : p.money) + '</h2>' +
@@ -726,6 +826,43 @@
       pushSave(p, d4).then(function () {
         el.disabled = false; toast('已卸下', 'ok'); renderDetail();
       }).catch(function (e) { el.disabled = false; toast('失败：' + e.message, 'err'); });
+
+    } else if (act === 'loginacct') {
+      devLoginAccount(el.getAttribute('data-srv'));
+
+    } else if (act === 'ban') {
+      if (!p.hasAcct && !(p.save)) { toast('该玩家无账号也无存档', 'err'); return; }
+      var msgEl = document.getElementById('ban-msg');
+      var msgTxt = (msgEl && msgEl.value || '').trim();
+      if (!msgTxt) { toast('请填写封禁提示文字', 'err'); return; }
+      var permEl = document.getElementById('ban-perm');
+      var untilEl = document.getElementById('ban-until');
+      var until;
+      if (permEl && permEl.checked) {
+        until = 'permanent';
+      } else {
+        var lv = (untilEl && untilEl.value || '');
+        if (!lv) { toast('请选择解封日期，或勾选永久封禁', 'err'); return; }
+        var ts = new Date(lv).getTime();
+        if (!ts || isNaN(ts)) { toast('解封日期无效', 'err'); return; }
+        if (ts <= Date.now()) { toast('解封时间必须晚于现在', 'err'); return; }
+        until = ts;
+      }
+      if (!confirm('确认封禁「' + p.nick + '」？\n解封时间：' + banUntilLabel(until))) return;
+      el.disabled = true;
+      BAN_CFG.bans[p.uid] = { until: until, msg: msgTxt, nick: p.nick, at: new Date().toISOString() };
+      banSave().then(function () {
+        el.disabled = false; toast('已封禁「' + p.nick + '」', 'ok'); renderDetail();
+      }).catch(function (e) { el.disabled = false; toast('封禁失败：' + e.message, 'err'); });
+
+    } else if (act === 'unban') {
+      if (!BAN_CFG.bans[p.uid]) { toast('该玩家未被封禁', 'err'); return; }
+      if (!confirm('确认解除「' + p.nick + '」的封禁？')) return;
+      el.disabled = true;
+      delete BAN_CFG.bans[p.uid];
+      banSave().then(function () {
+        el.disabled = false; toast('已解除「' + p.nick + '」的封禁', 'ok'); renderDetail();
+      }).catch(function (e) { el.disabled = false; toast('解封失败：' + e.message, 'err'); });
 
     } else if (act === 'resetpw') {
       var np = (document.getElementById('npw-in').value || '');
@@ -1400,10 +1537,12 @@
   function boot() {
     document.getElementById('hdr-ver').textContent = 'v' + DEV_VERSION;
     loadDefs().then(fetchAll);
+    banLoad().then(function () { if (sel) renderDetail(); });   /* 并行加载封禁配置 */
     setTimeout(function () { checkUpdate(false); }, 2500);   /* 打开后自动查一次新版本 */
   }
   boot();
   window.__devApi = api; window.__devToast = toast;   /* 暴露给发码工具 */
+  window.__devBan = { load: banLoad, save: banSave, cfg: function () { return BAN_CFG; }, gapi: gapi, sel: function (p) { sel = p; renderDetail(); } };  /* 供封禁工具/测试 */
 })();
 
 /* ===== 充值发码工具 ===== */
