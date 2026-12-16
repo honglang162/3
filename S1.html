@@ -5451,7 +5451,7 @@ function startNewRun() {
   document.getElementById('flip-btn').hidden = false;   // 进局恢复局内控件
   renderLoot();
   saveGame();
-  cloudPullFirst();                    // W19.5：开始一局对局，先从云端覆盖一次本机存档
+  cloudPushNow();                      // W19.5：开始一局对局，把本机存档覆盖到云端
   showToast('新一局开始：配装已生效，搜刮、战斗并前往撤离点');
 }
 document.getElementById('settlement-close').addEventListener('click', closeSettlement);
