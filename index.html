@@ -3760,6 +3760,7 @@ function renderStash() {
         stash.splice(idx, 1); money += sellPrice(it);
         showToast('卖出 ' + it.name + '，+' + '$' + sellPrice(it));
         saveGame(); renderStash(); renderLoadout();
+        cloudPushNow();                          // W19.5：卖出后立即覆盖云端
       });
       card.appendChild(sell);
     }
@@ -3830,6 +3831,7 @@ function renderShop() {
       }
       showToast(msg);
       saveGame(); renderStash(); renderLoadout(); renderShop();
+      cloudPushNow();                            // W19.5：购买后立即覆盖云端
     });
     card.appendChild(btn);
     grid.appendChild(card);
@@ -4978,7 +4980,7 @@ function completeExtraction() {
   resetSecureSlots();   /* W17.23：保留格位数量，只清空物品 */
   bag.fill(null); RUN_BAG = [];
   saveGame(); renderStash(); renderLoadout(); renderShop();
-  cloudAutoSync('extract-ok');         // W15.3：撤离成功结算后同步一次
+  cloudPushNow();                       // W19.5：撤离成功——覆盖云端
   renderSettlement(filled, point);
   settlementOverlay.classList.add('open');
   document.getElementById('settlement-close').focus({preventScroll:true});
@@ -5184,7 +5186,7 @@ function settlePlayerDeath() {
   /* W16.21：失败也有少量经验（击杀与坚持时间折算） */
   lastXpResult = addXp(calcRunXp(false, kills, 0, runStart ? (performance.now() - runStart) : 0));
   saveGame();
-  cloudAutoSync('extract-fail');       // W15.3：撤离失败（阵亡）结算后同步一次
+  cloudPushNow();                       // W19.5：撤离失败（阵亡）——覆盖云端
   renderLoot(); renderStash(); renderLoadout(); renderShop();
 
   deathEl.style.display = 'none';
@@ -5236,7 +5238,7 @@ function handleRunTimeout() {
   totalRuns++;
   lastXpResult = addXp(calcRunXp(false, kills, 0, performance.now() - runStart));
   saveGame();
-  cloudAutoSync('extract-fail');
+  cloudPushNow();                       // W19.5：迷失/超时——覆盖云端
   renderLoot(); renderStash(); renderLoadout(); renderShop();
 
   renderSettlement([], null, { failed:true, timedOut:true, lostItems:lostItems, lostGear:lostGear,
@@ -5449,7 +5451,7 @@ function startNewRun() {
   document.getElementById('flip-btn').hidden = false;   // 进局恢复局内控件
   renderLoot();
   saveGame();
-  cloudAutoSync('run-start');          // W15.3：进入对局后同步一次
+  cloudPullFirst();                    // W19.5：开始一局对局，先从云端覆盖一次本机存档
   showToast('新一局开始：配装已生效，搜刮、战斗并前往撤离点');
 }
 document.getElementById('settlement-close').addEventListener('click', closeSettlement);
@@ -8853,6 +8855,18 @@ function ubSetSession(uid, nick) {
 function ubFindUser(nick) {   /* W17.15：直接查正式服账号表（源头与正式服共用） */
   return sbApi(UB_USERS + '?nick=eq.' + encodeURIComponent(s1StoreNick(nick)) + '&select=uid,nick,salt,hash&limit=1', {});
 }
+/* W19.4：昵称查重必须同时查 users 和 user_nicks 两张表——
+   历史上两张表的 nick 曾不一致（改昵称只更新了其一），只查 users 会漏判导致重名。
+   exceptUid：改昵称时排除自己。cb(taken) */
+function ubNickTaken(nick, exceptUid) {
+  var store = s1StoreNick(nick);
+  var q1 = sbApi('/rest/v1/users?select=uid&nick=eq.' + encodeURIComponent(store) + '&limit=5', {}).catch(function(){ return []; });
+  var q2 = sbApi('/rest/v1/user_nicks?select=uid&nick=eq.' + encodeURIComponent(store) + '&limit=5', {}).catch(function(){ return []; });
+  return Promise.all([q1, q2]).then(function(res) {
+    var rows = (res[0] || []).concat(res[1] || []);
+    return rows.some(function(r) { return !exceptUid || String(r.uid) !== String(exceptUid); });
+  }).catch(function(){ return false; });
+}
 function ubCreateUser(nick, pw, uid) {
   var salt = ubSalt();
   return ubHash(pw, salt).then(function(hash) {
@@ -8920,11 +8934,13 @@ function acctSignIn() {
       return ubHash(p, u.salt).then(function(h) {
         if (h !== u.hash) { fail('昵称或密码错误'); return; }
         ubSetSession(u.uid, u.nick);   /* W17.16：直接用正式服身份，仓库/榜单/好友与 S0 完全一致 */
-        acctMsg('登录成功，正在拉取云端存档…', 'ok');
+        /* W19.5：切换账号登录——先清本机存档缓存，再从云端覆盖本机，
+           避免把上一个账号的本地存档带到本账号、或反过来反推上云 */
+        try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+        acctMsg('登录成功，正在从云端载入存档…', 'ok');
         return cloudPullFirst().then(function(r) {
-          if (r === 'pulled') acctMsg('登录成功 · 已载入云端存档', 'ok');
-          else if (r === 'empty') { acctMsg('登录成功 · 云端暂无存档，本机进度将上传', 'ok'); cloudPushNow(); }
-          else acctMsg('登录成功 · 本机进度较新，正在上传', 'ok');
+          if (r === 'pulled') acctMsg('登录成功 · 已从云端覆盖本机存档', 'ok');
+          else { newSave(); acctMsg('登录成功 · 云端暂无存档，已初始化全新存档', 'ok'); }
           acctCloudRuns = totalRuns; acctCloudChecked = true;
           renderAcctUI();
           afterAcctReady();
@@ -8941,17 +8957,22 @@ function acctSignUp() {
   if (bad) { acctMsg(bad, 'err'); return; }
   if (p.length < 6) { acctMsg('密码至少 6 位', 'err'); return; }
   acctBusy(true, '注册中…'); acctMsg('正在创建账号…');
-  ubFindUser(nick).then(function(rows) {
-    if (rows && rows.length) { acctBusy(false); acctMsg('这个昵称已被占用（正式服可能已注册），换一个或直接登录', 'err'); return; }
+  ubNickTaken(nick, null).then(function(taken) {
+    if (taken) { acctBusy(false); acctMsg('这个昵称已被占用（正式服可能已注册），换一个或直接登录', 'err'); return; }
     var uid = ubUuid();
     return ubCreateUser(nick, p, uid).then(function() {
       ubSetSession(uid, nick);
       acctBusy(false);
       acctMsg('注册成功，欢迎回来，' + s1Nick(nick) + '（源头与正式服通用，两边都能用这个账号登录）', 'ok');
       renderAcctUI();
-      lbPush();                                // W16.72：注册完立刻进榜单，别等第一次同步
-      cloudPushNow();                          // 把本机进度作为初始云端存档
-      afterAcctReady();
+      /* W19.5：注册新号——先清空本机旧存档缓存，再从云端覆盖；新号云端为空则初始化全新存档，
+         彻底避免上一个账号的本地缓存存档被带到新号（新号被本机缓存覆盖） */
+      try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+      return cloudPullFirst().then(function(r) {
+        if (r !== 'pulled') newSave();          // 云端无存档/拉取失败 → 全新初始档
+        lbPush();                                // W19.5：榜单也用覆盖后的存档，避免带上旧号数据
+        afterAcctReady();
+      });
     });
   }).catch(function(err) {
     acctBusy(false);
@@ -9017,7 +9038,7 @@ function cloudAutoSync(tag) {
 }
 (function initCloudAuto() {
   /* 1) 进入游戏：等存档与登录态就绪后同步一次（延迟检查，避免脚本初始化顺序问题） */
-  setTimeout(function() { if (sbSess) cloudAutoSync('enter'); }, 3000);
+  setTimeout(function() { if (sbSess) cloudPullFirst(); }, 3000);   // W19.5：进游戏后从云端覆盖本机，不再 push 旧本机数据
   /* 2) 闲置兜底：60 秒一次（只要没在局内） */
   setInterval(function() {
     if (!sbSess) return;
@@ -9146,8 +9167,8 @@ function acctChangeNick() {
   if (bad) { acctMsg(bad, 'err'); return; }
   var uid = sbSess.user.id;
   acctBusyManage(true); acctMsg('正在检查昵称…');
-  ubFindUser(nick).then(function(rows) {
-    if (rows && rows.length && String(rows[0].uid) !== String(uid)) throw new Error('这个昵称已经被占用，换一个');
+  ubNickTaken(nick, uid).then(function(taken) {
+    if (taken) throw new Error('这个昵称已经被占用，换一个');
     var store = s1StoreNick(nick), show = s1Nick(nick);
     var hh = { 'Prefer': 'return=minimal' };
     return sbApi('/rest/v1/users?uid=eq.' + encodeURIComponent(uid), {
@@ -12398,6 +12419,8 @@ function endIntro(skipped) {
 function startIntro(withGesture) {
   if (introDone || introStarted) return;
   introStarted = true;
+  /* W19.5：玩家点「开始游戏」、开始播放启动动画时，先从云端覆盖一次本机存档 */
+  if (sbSess) cloudPullFirst();
   if (withGesture) ac();                        // 手势内创建/恢复 AudioContext（游戏音效同样生效）
   /* W17.48：点开场「开始游戏」→ 启动 5.6s 倒计时；动画期间不播音乐，避免与视频音轨混音 */
   if (withGesture) bgmStartCountdown(5600);
