@@ -282,7 +282,7 @@
 (function () {
   'use strict';
   /* 控制台自身版本号 —— 每次改完 dev.html 记得同步改这里，玩家端「检查更新」靠它对比 */
-  var DEV_VERSION = 'W19.1';
+  var DEV_VERSION = 'W19.2';
   /* ---------- 后端（与游戏同一套 anon 通道） ---------- */
   var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
@@ -1534,15 +1534,38 @@
         if (manual) toast('本地 v' + DEV_VERSION + ' 比线上 v' + remote + ' 还新，无需更新', 'ok');
         return;
       }
-      /* 有新版本：按钮变蓝，再点一下就跳到最新版 */
+      /* W19.2：检测到新版本——直接自动升级，不再等用户手动点 */
       updPending = remote;
       updBtnReset();
-      toast('控制台有新版本 v' + remote + '（当前 v' + DEV_VERSION + '）· 点「⇡ 更新到 ' + remote + '」立即升级', 'ok');
+      autoUpgrade(remote);
     }
     tryNext();
   }
+  /* 自动升级：短暂倒计时提示后立即跳到线上最新版（强制刷新缓存）。
+     用 sessionStorage 记录本次会话已自动升级过的版本，避免重复跳转/死循环。 */
+  function autoUpgrade(remote) {
+    var key = 'devAutoUpgraded';
+    try { if (sessionStorage.getItem(key) === remote) return; } catch (e) {}
+    toast('发现新版本 v' + remote + '，正在自动更新控制台…', 'ok');
+    var b = document.getElementById('btn-upd');
+    var left = 3;
+    b.disabled = true;
+    var tick = setInterval(function () {
+      left--;
+      if (left > 0) b.textContent = '⇡ ' + left + ' 秒后更新';
+    }, 1000);
+    setTimeout(function () {
+      clearInterval(tick);
+      try { sessionStorage.setItem(key, remote); } catch (e) {}
+      location.href = 'https://honglang162.github.io/3/dev.html?upd=' + Date.now();
+    }, 3000);
+  }
   document.getElementById('btn-upd').addEventListener('click', function () {
-    if (updPending) { location.href = 'https://honglang162.github.io/3/dev.html?upd=' + Date.now(); return; }
+    if (updPending) {
+      try { sessionStorage.setItem('devAutoUpgraded', updPending); } catch (e) {}
+      location.href = 'https://honglang162.github.io/3/dev.html?upd=' + Date.now();
+      return;
+    }
     checkUpdate(true);
   });
 
