@@ -8944,6 +8944,8 @@ function acctSignOut() {
 /* ---------- 云端读写 ---------- */
 function cloudPushNow() {
   if (!sbSess) return Promise.resolve(false);
+  /* W19.2：开发者免密登录拉取云端完成前禁止推送，避免本地空档覆盖云端存档 */
+  if (window.__devPullLock) return Promise.resolve(false);
   var snap;
   try { snap = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { snap = null; }
   if (!snap) return Promise.resolve(false);
@@ -9389,11 +9391,18 @@ function afterAcctReady() {
   renderAcctUI();                                  // 恢复上次登录态（刷新后按钮要显示邮箱）
   if (sbSess) {
     setAcctStatus('已登录 · 存档自动同步');
-    if (window.__s1SessionFixed) {
-      /* W17.16：刚从 s1- 测试身份切回正式身份，本地存的是测试期旧档，
-         不比时间戳，无条件拉云端正式档，防止测试档反把正式档盖掉 */
+    /* W19.2：开发者控制台免密登录——无条件以云端存档为准，且拉取完成前禁止自动同步，
+       防止本地空档/旧档把云端真实存档覆盖（同 W17.16 的东洲之星事故） */
+    var devForce = false;
+    try {
+      var _df = sessionStorage.getItem('devForceCloudPull');
+      if (_df && sbSess && sbSess.user && _df === sbSess.user.id) { devForce = true; sessionStorage.removeItem('devForceCloudPull'); }
+    } catch (e) {}
+    if (devForce) window.__devPullLock = true;
+    if (window.__s1SessionFixed || devForce) {
       cloudPullFirst().then(function(r) {
         if (r === 'pulled') refreshAllUI();
+        if (devForce) setTimeout(function(){ window.__devPullLock = false; }, 300);
       });
     } else {
       cloudPullIfNewer();                            // W16.9

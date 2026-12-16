@@ -382,6 +382,12 @@
       user: { id: p.uid, email: nickToId(baseNick), user_metadata: { nick: baseNick } }
     };
     try { localStorage.setItem('extractionS1.acct.sess', JSON.stringify(sess)); } catch (e) {}
+    /* 关键：清掉本地旧档/空档，并让正式服无条件以云端存档为准，
+       否则会话恢复时按时间戳比对，本地空档反而会把云端真实存档覆盖掉 */
+    try {
+      localStorage.removeItem('extractionS1.save.v1');
+      sessionStorage.setItem('devForceCloudPull', p.uid);
+    } catch (e) {}
     toast('已登录「' + baseNick + '」→ 正式服，正在跳转…', 'ok');
     setTimeout(function () { location.href = './index.html?ts=done'; }, 700);
   }
