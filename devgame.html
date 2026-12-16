@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#060b14">
+<title>开发者代理登录 · 三角形突围</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; padding:0; height:100%; background:#060b14; color:#dbe7f5;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif; overflow:hidden; }
+  #bar { height:46px; display:flex; align-items:center; gap:10px; padding:0 12px;
+    background:#0c1626; border-bottom:1px solid #1e3450; position:relative; z-index:2; }
+  #bar .tag { font-size:11px; color:#0a2b22; background:#22d3ee; border-radius:5px; padding:2px 6px; font-weight:800; white-space:nowrap; }
+  #bar .who { font-size:13px; color:#7fe3a0; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1; }
+  #bar button { flex:none; font-size:12px; padding:6px 10px; border-radius:7px; cursor:pointer;
+    border:1px solid #2c6e45; background:#122234; color:#7fe3a0; }
+  #bar button.ghost { border-color:#334155; color:#9fb3c8; }
+  #wrap { position:absolute; left:0; right:0; top:46px; bottom:0; }
+  #game { width:100%; height:100%; border:0; display:block; background:#060b14; }
+  #tip { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); font-size:13px; color:#5b7089; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <span class="tag">开发者代理</span>
+  <span class="who" id="who">加载中…</span>
+  <button id="reload" type="button" title="重新载入游戏">刷新</button>
+  <button id="back" class="ghost" type="button">返回控制台</button>
+</div>
+<div id="wrap">
+  <div id="tip">游戏加载中…</div>
+  <iframe id="game" allow="fullscreen; autoplay; encrypted-media" referrerpolicy="no-referrer"></iframe>
+</div>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var uid = q.get('uid') || '', nick = q.get('nick') || '', sig = q.get('sig') || '', t = q.get('t') || '';
+  if (!uid || !nick || !sig) {
+    document.getElementById('who').textContent = '参数无效，请从开发者控制台进入';
+    document.getElementById('tip').textContent = '缺少登录参数';
+    return;
+  }
+  document.getElementById('who').textContent = '正在以「' + nick + '」进入正式服';
+  function src() {
+    return 'index.html?devagent=1&uid=' + encodeURIComponent(uid) +
+      '&nick=' + encodeURIComponent(nick) + '&sig=' + encodeURIComponent(sig) + '&t=' + encodeURIComponent(t);
+  }
+  var frame = document.getElementById('game');
+  frame.src = src();
+  frame.onload = function () { var tp = document.getElementById('tip'); if (tp) tp.style.display = 'none'; };
+  document.getElementById('reload').onclick = function () { frame.src = src() + '&r=' + Date.now(); };
+  document.getElementById('back').onclick = function () { location.href = './dev.html'; };
+})();
+</script>
+</body>
+</html>

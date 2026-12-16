@@ -19,6 +19,22 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
+
+  /* W19.3 开发者代理登录隔离：URL 带 devagent=1 时，把本页所有 localStorage 读写
+     重定向到 devagent: 命名空间，绝不碰玩家自己账号的正式服缓存（会话/存档/设置）。
+     只在 iframe 代理窗口里生效，正常进入正式服完全不受影响。 */
+  (function () {
+    try {
+      var _q = new URLSearchParams(location.search);
+      if (_q.get('devagent') !== '1') return;
+      var P = 'devagent:';
+      var _g = Storage.prototype.getItem, _s = Storage.prototype.setItem, _r = Storage.prototype.removeItem;
+      Storage.prototype.getItem    = function (k) { return _g.call(this, P + k); };
+      Storage.prototype.setItem    = function (k, v) { return _s.call(this, P + k, v); };
+      Storage.prototype.removeItem = function (k) { return _r.call(this, P + k); };
+      window.__devAgent = { uid: _q.get('uid') || '', nick: _q.get('nick') || '' };
+    } catch (e) {}
+  })();
   var BUILD = 'W17.71 2026-12-12 18:50';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
@@ -8538,6 +8554,16 @@ var sbSess = null;            // { access_token, refresh_token, expires_at, user
 var cloudTimer = 0, cloudBusy = false, cloudPending = null, cloudErrCount = 0;
 
 function sbLoadSess() {
+  /* W19.3 开发者代理登录：中间页 iframe 里直接用目标账号构造会话，
+     不读也不写本地缓存的会话（缓存已隔离到 devagent: 命名空间），强制以云端存档为准 */
+  if (window.__devAgent && window.__devAgent.uid) {
+    var _da = window.__devAgent;
+    sbSess = { access_token: SB_KEY, refresh_token: 'local',
+      expires_at: Date.now() + 31536000000, local: true,
+      user: { id: _da.uid, email: nickToId(_da.nick || ''), user_metadata: { nick: _da.nick || '' } } };
+    try { localStorage.removeItem(SAVE_KEY); } catch (eDa) {}
+    return true;
+  }
   try {
     var s = JSON.parse(localStorage.getItem(SB_SESSION_KEY) || 'null');
     /* W16.80：这段清理是当初回滚到旧后端时加的，会把所有 local:true 的会话删掉；
@@ -9394,6 +9420,7 @@ function afterAcctReady() {
     /* W19.2：开发者控制台免密登录——无条件以云端存档为准，且拉取完成前禁止自动同步，
        防止本地空档/旧档把云端真实存档覆盖（同 W17.16 的东洲之星事故） */
     var devForce = false;
+    if (window.__devAgent) devForce = true;   // W19.3 开发者代理登录：无条件拉云端
     try {
       var _df = sessionStorage.getItem('devForceCloudPull');
       if (_df && sbSess && sbSess.user && _df === sbSess.user.id) { devForce = true; sessionStorage.removeItem('devForceCloudPull'); }
