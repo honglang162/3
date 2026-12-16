@@ -383,7 +383,7 @@
     };
     try { localStorage.setItem('extractionS1.acct.sess', JSON.stringify(sess)); } catch (e) {}
     toast('已登录「' + baseNick + '」→ 正式服，正在跳转…', 'ok');
-    setTimeout(function () { location.href = '/index.html?ts=done'; }, 700);
+    setTimeout(function () { location.href = './index.html?ts=done'; }, 700);
   }
   /* unbase 会把 JSON 列以字符串返回 —— 和游戏内 sbFixRows 一样兜底解析 */
   var JSON_COLS = ['data', 'gear_json', 'ai_json'];
