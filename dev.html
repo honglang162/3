@@ -355,18 +355,21 @@
       return DEV_CFG;
     });
   }
-  function devCfgSave() {
-    return gapi('/rest/v1/saves?user_id=eq.' + enc(DEV_ACC_KEY) + '&on_conflict=user_id', {
-      method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ user_id: DEV_ACC_KEY, data: JSON.stringify(DEV_CFG) })
+  /* W19.10：OhBase saves 表无唯一约束，on_conflict=user_id 报 42P10 写不进去。
+     封装 upsert：先 PATCH（带 user_id 过滤）；影响 0 行再普通 INSERT。 */
+  function cfgUpsert(key, cfg) {
+    var body = JSON.stringify({ user_id: key, data: JSON.stringify(cfg) });
+    return gapi('/rest/v1/saves?user_id=eq.' + enc(key), {
+      method: 'PATCH', headers: { 'Prefer': 'return=representation' }, body: body
+    }).then(function (rows) {
+      if (rows && rows.length) return rows;
+      return gapi('/rest/v1/saves', {
+        method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: body
+      });
     });
   }
-  function devBanSave() {
-    return gapi('/rest/v1/saves?user_id=eq.' + enc(DEV_BAN_KEY) + '&on_conflict=user_id', {
-      method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({ user_id: DEV_BAN_KEY, data: JSON.stringify(DEV_BAN_CFG) })
-    });
-  }
+  function devCfgSave() { return cfgUpsert(DEV_ACC_KEY, DEV_CFG); }
+  function devBanSave() { return cfgUpsert(DEV_BAN_KEY, DEV_BAN_CFG); }
   function devBanActive(rec) {
     if (!rec) return false;
     if (rec.until === 'permanent' || rec.until == null || rec.until === '') return true;

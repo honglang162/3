@@ -9758,11 +9758,19 @@ function devFetch(cb) {
 }
 /* 保存设备档案到云端 */
 function devSave(cb) {
+  /* W19.10：OhBase saves 表无唯一约束，on_conflict=user_id 报 42P10 写不进去。
+     改成 upsert：先 PATCH（带 user_id 过滤）；影响 0 行再普通 INSERT。 */
   var data = JSON.stringify(DEV_CFG);
-  return sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent(DEV_ACC_ROW) + '&on_conflict=user_id', {
-    method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
-    body: JSON.stringify({ user_id: DEV_ACC_ROW, data: data })
-  }).then(function(){ if (cb) cb(true); return true; }).catch(function(){ if (cb) cb(false); return false; });
+  var body = JSON.stringify({ user_id: DEV_ACC_ROW, data: data });
+  var done = function(ok){ if (cb) cb(ok); return ok; };
+  return sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent(DEV_ACC_ROW), {
+    method: 'PATCH', headers: { 'Prefer': 'return=representation' }, body: body
+  }).then(function(rows) {
+    if (rows && rows.length) return done(true);              // 已有行，更新成功
+    return sbApi('/rest/v1/saves', {                          // 行不存在，插入新行
+      method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: body
+    }).then(function(){ return done(true); });
+  }).catch(function(){ return done(false); });
 }
 /* 把「当前账号 + 当前设备」记录进云端（每次进游戏/登录成功调用） */
 function devRecordAccount(nick) {
@@ -9776,6 +9784,13 @@ function devRecordAccount(nick) {
     else { list.push({ id: id, name: nm, at: Date.now() }); DEV_CFG.accounts[nick] = list; }
     return devSave();
   });
+}
+/* W19.10：每次点「开始游戏」都同步一次「当前账号 + 本设备名」到云端（不受开场动画状态守卫影响） */
+function syncDeviceNow() {
+  try {
+    if (sbSess && sbSess.user) return devRecordAccount(nickOf(sbSess.user));
+  } catch (e) {}
+  return Promise.resolve(false);
 }
 /* 当前设备是否被封禁 */
 function devBanned() {
@@ -13025,11 +13040,11 @@ function endIntro(skipped) {
 }
 /* 开始播放：withGesture=true 表示来自真实点击（必定有声）；false 表示尝试自动播放 */
 function startIntro(withGesture) {
+  /* W19.10：每次点「开始游戏」都先同步一次「账号 + 本设备名」到云端（放在守卫之前，动画状态不影响同步） */
+  syncDeviceNow();
   if (typeof DEV_BLOCKED !== 'undefined' && DEV_BLOCKED) return;   // W19.6 设备封禁：禁止播放启动动画
   if (introDone || introStarted) return;
   introStarted = true;
-  /* W19.6：每次进入游戏把「账号 + 本设备」记录进云端 */
-  try { if (sbSess && sbSess.user) devRecordAccount(nickOf(sbSess.user)); } catch (e) {}
   if (withGesture) ac();                        // 手势内创建/恢复 AudioContext（游戏音效同样生效）
   /* W17.48：点开场「开始游戏」→ 启动 5.6s 倒计时；动画期间不播音乐，避免与视频音轨混音 */
   if (withGesture) bgmStartCountdown(5600);
