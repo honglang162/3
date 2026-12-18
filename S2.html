@@ -12892,12 +12892,16 @@ function bootGame() {
      先读云端次数 → 决定是否首次 → 再把次数 +1 记账。 */
   function afterLaunchCount(firstLaunch) {
     if (currentBanned()) { applyAcctGate(); return; }   // 封禁账号：卡在封禁提示，不进游戏
+    /* W19.9 老玩家兜底：本机启动 ≥3 次 = 老设备，绝不弹首次教程。
+       修复「重新登录后云端 lc 计数被判 0 / 未登录分支忽略 firstLaunch」导致老玩家又被当新手弹「你用什么设备玩」 */
+    var oldDevice = launchCount() >= 3;
     if (!(sbSess && sbSess.user)) {
       /* W19：未登录 → 强制登录门禁（面板不可关、隐藏游客），登录后才能继续 */
       applyAcctGate();
       acctMsg('请先登录账号后再进入游戏', '');
       acctFirstGate = true;
       acctReadyCb = function() {
+        if (oldDevice) return;   // 老设备登录后直接进游戏，不弹教程
         askPlatform(function() {
           var radar = MAPS.filter(function(m) { return m.id === 'radar'; })[0] || MAPS[0];
           selectedMap = radar; renderMapCard();
@@ -12907,7 +12911,7 @@ function bootGame() {
       };
       return;
     }
-    if (!firstLaunch || acctPlayed()) return;        // 非首次 / 老玩家（玩过）→ 不弹教程
+    if (oldDevice || !firstLaunch || acctPlayed()) return;   // 老设备/非首次/玩过 → 不弹教程
     askPlatform(function() {
       var radar = MAPS.filter(function(m) { return m.id === 'radar'; })[0] || MAPS[0];
       selectedMap = radar; renderMapCard();
