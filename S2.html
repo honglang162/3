@@ -9779,6 +9779,10 @@ function devRecordAccount(nick) {
   if (!nick) return Promise.resolve(false);
   var id = deviceId(), nm = deviceName();
   return devFetch().then(function() {
+    /* W19.12：拉到最新封禁名单后立刻自检——被封设备直接拦截，不再放行进游戏 */
+    var brec = null;
+    try { brec = devBanned(); } catch (e) {}
+    if (brec) { try { showDeviceBanned(brec); } catch (e) {} return false; }
     var list = DEV_CFG.accounts[nick] || [];
     var hit = null;
     for (var i = 0; i < list.length; i++) if (list[i].id === id) { hit = list[i]; break; }
@@ -12988,11 +12992,21 @@ function hideIntroStartAndLockCredits() {
 (function initDeviceGate() {
   var bok = document.getElementById('bdev-ok');
   if (bok) bok.addEventListener('click', hideIntroStartAndLockCredits);
-  function run() {
+  function check() {
     devFetch(function() {
       var rec = devBanned();
       if (rec) showDeviceBanned(rec);
     });
+  }
+  function run() {
+    check();
+    /* W19.12：页面常开时低频复查封禁名单（每 12 秒），期间被新封也能及时拦下 */
+    if (!window.__devBanPoll) {
+      window.__devBanPoll = setInterval(function() {
+        if (typeof DEV_BLOCKED !== 'undefined' && DEV_BLOCKED) { clearInterval(window.__devBanPoll); return; }
+        check();
+      }, 12000);
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
   else run();
