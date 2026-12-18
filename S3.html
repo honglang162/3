@@ -1298,6 +1298,25 @@
   #credits-overlay { position:fixed; inset:0; z-index:1400; display:none; align-items:center; justify-content:center;
     background:rgba(2,6,12,.82); padding:16px; backdrop-filter:blur(4px); }
   #credits-overlay.show { display:flex; }
+  /* W19.6 设备封禁弹窗 + 登录框设备账号列表 */
+  #bdev-overlay { position:fixed; inset:0; z-index:9999; display:none; align-items:center; justify-content:center;
+    background:rgba(2,6,12,.96); padding:16px; }
+  #bdev-overlay.show { display:flex; }
+  #bdev-panel { width:100%; max-width:520px; border:1px solid #7f1d1d; border-radius:14px;
+    background:linear-gradient(180deg,#1a0f14,#120a0e); padding:30px 26px 24px; text-align:center;
+    box-shadow:0 24px 70px rgba(0,0,0,.75); }
+  #bdev-panel .bd-ico { font-size:52px; margin-bottom:8px; }
+  #bdev-panel h2 { color:#ff8f8f; font-size:24px; letter-spacing:.08em; margin-bottom:14px; }
+  #bdev-text { color:#ffb3b3; font-size:16px; line-height:1.9; margin:16px 0 24px; word-break:break-word; }
+  #acct-email-history { display:none; margin:2px 0 8px; border:1px solid #2c6e45; border-radius:8px;
+    background:#0d1420; max-height:160px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  #acct-email-history.show { display:block; }
+  #acct-email-history .eh-item { padding:9px 12px; font-size:14px; color:#cfe8d6; cursor:pointer;
+    border-bottom:1px solid #16283a; }
+  #acct-email-history .eh-item:last-child { border-bottom:0; }
+  #acct-email-history .eh-item:hover { background:#152a3c; }
+  #acct-email-history .eh-tip { padding:7px 12px; font-size:12px; color:#5f8296; }
+  #credits-panel.force-stay #credits-close, #credits-panel.force-stay #credits-ok { display:none !important; }
   #credits-panel { width:100%; max-width:540px; max-height:96vh; overflow-y:auto; -webkit-overflow-scrolling:touch;
     border:1px solid #26364b; border-radius:14px;
     background:linear-gradient(180deg,#0d1724,#0a121c); padding:26px 24px 20px;
@@ -1973,6 +1992,15 @@
   </div>
 </div>
 
+<div id="bdev-overlay" role="alertdialog" aria-modal="true">
+  <div id="bdev-panel">
+    <div class="bd-ico">&#128274;</div>
+    <h2>设备已被封禁</h2>
+    <div id="bdev-text"></div>
+    <button class="acct-main" id="bdev-ok" type="button">联系开发者</button>
+  </div>
+</div>
+
 <div id="acct-overlay" role="dialog" aria-modal="true" aria-labelledby="acct-title">
   <div id="acct-panel">
     <button class="acct-close" id="acct-close" type="button" aria-label="关闭">×</button>
@@ -1983,6 +2011,7 @@
     <div id="acct-form">
       <label for="acct-email">昵称</label>
       <input id="acct-email" type="text" autocomplete="username" placeholder="给自己起个名字（中英文都行）" maxlength="16" enterkeyhint="next">
+      <div id="acct-email-history"></div>
       <label for="acct-pw">密码</label>
       <input id="acct-pw" type="password" autocomplete="current-password" placeholder="至少 6 位" enterkeyhint="done">
       <button class="acct-main" id="acct-login" type="button">登 录</button>
@@ -9177,6 +9206,29 @@ function nickOf(user) {
   if (!user) return '';
   return (user.user_metadata && user.user_metadata.nick) || user.nick || '指挥官';
 }
+/* W19.6：点昵称输入框 → 从云端查「本设备登录过的所有账号」并显示；无记录则不显示 */
+function showDeviceAccountHistory() {
+  var box = document.getElementById('acct-email-history');
+  if (!box) return;
+  var myId = deviceId();
+  devFetch(function() {
+    var nicks = [];
+    for (var nick in DEV_CFG.accounts) {
+      var arr = DEV_CFG.accounts[nick] || [];
+      for (var i = 0; i < arr.length; i++) {
+        if (arr[i] && arr[i].id === myId) { nicks.push(nick); break; }
+      }
+    }
+    if (!nicks.length) { box.innerHTML = ''; box.classList.remove('show'); return; }
+    nicks.sort(function(a, b) { return (a || '').localeCompare(b || '', 'zh'); });
+    var html = '<div class="eh-tip">这台设备登录过的账号（点击填入）：</div>';
+    for (var j = 0; j < nicks.length; j++) {
+      html += '<div class="eh-item" data-nick="' + String(nicks[j]).replace(/"/g, '&quot;') + '">' + String(nicks[j]) + '</div>';
+    }
+    box.innerHTML = html;
+    box.classList.add('show');
+  });
+}
 /* 头像文字：取昵称前两个字符（英文取前两位大写，中文取前两字） */
 function nickAvatar(nick) {
   var s = String(nick || '指挥官').trim();
@@ -9655,6 +9707,83 @@ function acctMgmtEnter(id, fn) {
    - 未登录 / 读取失败时 BAN_LIST 为空，不误伤任何账号 */
 var BAN_LIST = {};
 var BAN_LOADED = false;
+/* ============ W19.6 设备识别 / 登录设备记录 / 设备封禁 ============ */
+var DEV_KEY = 'extractionS1.device.id';            // 本机稳定设备 ID
+var DEV_ACC_ROW = 'sys:devices';                   // saves 配置行：账号→登录过的设备
+var DEV_BAN_ROW = 'sys:bandev';                    // saves 配置行：被封禁设备
+var DEV_CFG = { accounts: {} };                    // 云端设备档案缓存
+var DEV_BAN = { devs: {} };                        // 云端设备封禁缓存
+var DEV_LOADED = false;
+function deviceId() {
+  try {
+    var id = localStorage.getItem(DEV_KEY);
+    if (!id) {
+      id = 'dv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+      localStorage.setItem(DEV_KEY, id);
+    }
+    return id;
+  } catch (e) { return 'dv-unknown'; }
+}
+function deviceName() {
+  var ua = navigator.userAgent || '';
+  var name = '未知设备';
+  if (/iPhone/i.test(ua)) name = 'iPhone';
+  else if (/iPad/i.test(ua)) name = 'iPad';
+  else if (/Android/i.test(ua)) {
+    name = 'Android 设备';
+    var m = ua.match(/Android[\d.]+;\s*([^;)]+)/);
+    if (m && m[1]) name = m[1].trim() + '（Android）';
+  } else if (/Windows/i.test(ua)) name = 'Windows 电脑';
+  else if (/Macintosh|Mac OS/i.test(ua)) name = 'Mac 电脑';
+  else if (/Linux/i.test(ua)) name = 'Linux 设备';
+  var w = (window.screen && screen.width) || 0, h = (window.screen && screen.height) || 0;
+  if (w && h) name += ' · ' + w + '×' + h;
+  return name;
+}
+/* 拉取设备档案 + 设备封禁名单（两个配置行并行） */
+function devFetch(cb) {
+  var p1 = sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(DEV_ACC_ROW), {})
+    .then(function(rows) {
+      var d = rows && rows[0] && rows[0].data;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
+      DEV_CFG = (d && d.accounts) ? d : { accounts: {} };
+    }).catch(function() { DEV_CFG = { accounts: {} }; });
+  var p2 = sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(DEV_BAN_ROW), {})
+    .then(function(rows) {
+      var d = rows && rows[0] && rows[0].data;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
+      DEV_BAN = (d && d.devs) ? d : { devs: {} };
+    }).catch(function() { DEV_BAN = { devs: {} }; });
+  Promise.all([p1, p2]).then(function() { DEV_LOADED = true; if (cb) cb(); });
+}
+/* 保存设备档案到云端 */
+function devSave(cb) {
+  var data = JSON.stringify(DEV_CFG);
+  return sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent(DEV_ACC_ROW) + '&on_conflict=user_id', {
+    method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ user_id: DEV_ACC_ROW, data: data })
+  }).then(function(){ if (cb) cb(true); return true; }).catch(function(){ if (cb) cb(false); return false; });
+}
+/* 把「当前账号 + 当前设备」记录进云端（每次进游戏/登录成功调用） */
+function devRecordAccount(nick) {
+  if (!nick) return Promise.resolve(false);
+  var id = deviceId(), nm = deviceName();
+  return devFetch().then(function() {
+    var list = DEV_CFG.accounts[nick] || [];
+    var hit = null;
+    for (var i = 0; i < list.length; i++) if (list[i].id === id) { hit = list[i]; break; }
+    if (hit) { hit.name = nm; hit.at = Date.now(); }
+    else { list.push({ id: id, name: nm, at: Date.now() }); DEV_CFG.accounts[nick] = list; }
+    return devSave();
+  });
+}
+/* 当前设备是否被封禁 */
+function devBanned() {
+  var rec = DEV_BAN.devs[deviceId()];
+  if (!rec) return null;
+  if (rec.until && rec.until !== 'permanent' && Date.now() >= Number(rec.until)) return null;
+  return rec;
+}
 var BAN_DEFAULT_MSG = '您因惹怒了策划，账号已被封禁，请注意您的在校行为。<br>解封时间：不定时';
 function banActive(rec) {
   if (!rec) return false;
@@ -9756,6 +9885,8 @@ function closeAcct() {
 /* 首次启动的登录关卡：登录/注册成功后调用，继续走「选设备 → 自动进图」 */
 var acctFirstGate = false, acctReadyCb = null;
 function afterAcctReady() {
+  /* W19.6：登录成功后把「账号 + 本设备」记录进云端（玩家换设备登录会留痕） */
+  try { if (sbSess && sbSess.user) devRecordAccount(nickOf(sbSess.user)); } catch (e) {}
   /* W19：登录成功后先拉封禁名单，再过门禁——封禁账号弹封禁提示（随后由 ban-ok 退出登录） */
   banFetch(function() {
   applyAcctGate();
@@ -9825,7 +9956,20 @@ function afterAcctReady() {
   var pw = document.getElementById('acct-pw');
   if (pw) pw.addEventListener('keydown', function(e) { if (e.key === 'Enter') acctSignIn(); });
   var em = document.getElementById('acct-email');
-  if (em) em.addEventListener('keydown', function(e) { if (e.key === 'Enter') document.getElementById('acct-pw').focus(); });
+  if (em) {
+    em.addEventListener('keydown', function(e) { if (e.key === 'Enter') document.getElementById('acct-pw').focus(); });
+    /* W19.6：点/聚焦昵称输入框 → 从云端查本设备登录过的账号并弹出列表 */
+    em.addEventListener('focus', showDeviceAccountHistory);
+    em.addEventListener('click', showDeviceAccountHistory);
+  }
+  var _dh = document.getElementById('acct-email-history');
+  if (_dh) _dh.addEventListener('click', function(e) {
+    if (e.target && e.target.getAttribute('data-nick')) {
+      em.value = e.target.getAttribute('data-nick');
+      _dh.classList.remove('show'); _dh.innerHTML = '';
+      try { document.getElementById('acct-pw').focus(); } catch (e2) {}
+    }
+  });
   sbLoadSess();
   renderAcctUI();                                  // 恢复上次登录态（刷新后按钮要显示邮箱）
   if (sbSess) {
@@ -12705,6 +12849,7 @@ function giftClaim() {
 })();
 
 function bootGame() {
+  if (typeof DEV_BLOCKED !== 'undefined' && DEV_BLOCKED) return;   // W19.6 设备封禁：禁止进入游戏
   if (gameBooted) return;
   gameBooted = true;
   var launches = bumpLaunchCount();                // 记录启动次数
@@ -12780,6 +12925,57 @@ function bootGame() {
 var introOv = document.getElementById('intro-overlay');
 var introVid = document.getElementById('intro-video');
 var introDone = false, introStarted = false;
+/* ===== W19.6 设备封禁拦截：进网页即从云端查本设备是否被封 =====
+   被封 → 不播动画、不显示开始界面，直接弹提示；点「联系开发者」跳创作人员面板并锁定不可关闭 */
+var DEV_BLOCKED = false;
+function showDeviceBanned(rec) {
+  DEV_BLOCKED = true;
+  try { if (introOv) { introOv.style.display = 'none'; introOv.classList.remove('playing'); } } catch (e) {}
+  try { if (introVid) introVid.pause(); } catch (e) {}
+  var ov = document.getElementById('bdev-overlay');
+  var txt = document.getElementById('bdev-text');
+  if (txt) {
+    var nm = rec && rec.name ? rec.name : deviceName();
+    var msg = rec && rec.msg ? rec.msg : '';
+    txt.innerHTML = '你的设备「' + nm + '」被封禁了' + (msg ? '，开发者留言：' + msg : '');
+  }
+  if (ov) ov.classList.add('show');
+}
+function hideIntroStartAndLockCredits() {
+  var bv = document.getElementById('bdev-overlay');
+  if (bv) bv.classList.remove('show');
+  var cr = document.getElementById('credits-overlay');
+  if (cr) {
+    cr.classList.add('show');
+    var panel = document.getElementById('credits-panel');
+    if (panel) panel.classList.add('force-stay');   // 隐藏关闭按钮，只能看联系方式
+    if (typeof syncPortraitPanels === 'function') syncPortraitPanels();
+    /* 捕获阶段拦截：设备封禁态下 credits 不允许被任何点击关闭 */
+    if (!cr.__devLockBound) {
+      cr.__devLockBound = true;
+      cr.addEventListener('click', function(e) {
+        if (DEV_BLOCKED) { e.stopImmediatePropagation(); cr.classList.add('show'); }
+      }, true);
+      document.addEventListener('keydown', function(e) {
+        if (DEV_BLOCKED && e.key === 'Escape' && cr.classList.contains('show')) {
+          e.stopImmediatePropagation(); cr.classList.add('show');
+        }
+      }, true);
+    }
+  }
+}
+(function initDeviceGate() {
+  var bok = document.getElementById('bdev-ok');
+  if (bok) bok.addEventListener('click', hideIntroStartAndLockCredits);
+  function run() {
+    devFetch(function() {
+      var rec = devBanned();
+      if (rec) showDeviceBanned(rec);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+})();
 /* 强制横屏：优先系统横屏锁定；失败则整层旋转 90°，无论如何都按横屏显示（W16.60 恢复） */
 function forceIntroLandscape() {
   if (document.documentElement.classList.contains('pl-rotated')) {
@@ -12825,8 +13021,11 @@ function endIntro(skipped) {
 }
 /* 开始播放：withGesture=true 表示来自真实点击（必定有声）；false 表示尝试自动播放 */
 function startIntro(withGesture) {
+  if (typeof DEV_BLOCKED !== 'undefined' && DEV_BLOCKED) return;   // W19.6 设备封禁：禁止播放启动动画
   if (introDone || introStarted) return;
   introStarted = true;
+  /* W19.6：每次进入游戏把「账号 + 本设备」记录进云端 */
+  try { if (sbSess && sbSess.user) devRecordAccount(nickOf(sbSess.user)); } catch (e) {}
   if (withGesture) ac();                        // 手势内创建/恢复 AudioContext（游戏音效同样生效）
   /* W17.48：点开场「开始游戏」→ 启动 5.6s 倒计时；动画期间不播音乐，避免与视频音轨混音 */
   if (withGesture) bgmStartCountdown(5600);

@@ -282,7 +282,7 @@
 (function () {
   'use strict';
   /* 控制台自身版本号 —— 每次改完 dev.html 记得同步改这里，玩家端「检查更新」靠它对比 */
-  var DEV_VERSION = 'W19.4';
+  var DEV_VERSION = 'W19.5';
   /* ---------- 后端（与游戏同一套 anon 通道） ---------- */
   var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
@@ -337,6 +337,34 @@
       return gapi('/rest/v1/saves', {
         method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify({ user_id: BAN_KEY, data: data })
       }).then(function () { return true; });
+    });
+  }
+  /* ---------- 设备档案（saves.sys:devices）+ 设备封禁（saves.sys:bandev） ---------- */
+  var DEV_ACC_KEY = 'sys:devices', DEV_BAN_KEY = 'sys:bandev';
+  var DEV_CFG = { accounts: {} }, DEV_BAN_CFG = { devs: {} };
+  function devCfgLoad() {
+    return Promise.all([
+      gapi('/rest/v1/saves?select=data&user_id=eq.' + enc(DEV_ACC_KEY)).catch(function(){ return []; }),
+      gapi('/rest/v1/saves?select=data&user_id=eq.' + enc(DEV_BAN_KEY)).catch(function(){ return []; })
+    ]).then(function(r) {
+      var a = r[0] && r[0][0] && r[0][0].data, b = r[1] && r[1][0] && r[1][0].data;
+      if (typeof a === 'string') { try { a = JSON.parse(a); } catch (e) { a = null; } }
+      if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = null; } }
+      DEV_CFG = (a && a.accounts) ? a : { accounts: {} };
+      DEV_BAN_CFG = (b && b.devs) ? b : { devs: {} };
+      return DEV_CFG;
+    });
+  }
+  function devCfgSave() {
+    return gapi('/rest/v1/saves?user_id=eq.' + enc(DEV_ACC_KEY) + '&on_conflict=user_id', {
+      method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ user_id: DEV_ACC_KEY, data: JSON.stringify(DEV_CFG) })
+    });
+  }
+  function devBanSave() {
+    return gapi('/rest/v1/saves?user_id=eq.' + enc(DEV_BAN_KEY) + '&on_conflict=user_id', {
+      method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ user_id: DEV_BAN_KEY, data: JSON.stringify(DEV_BAN_CFG) })
     });
   }
   function devBanActive(rec) {
@@ -621,6 +649,23 @@
     /* W19：封禁状态（读云端 sys:banlist） */
     var banRec = BAN_CFG.bans[p.uid] || null;
     var banOn = !!(banRec && devBanActive(banRec));
+    /* W19.5：该账号登录过的设备（读 sys:devices）+ 每台设备的封禁状态（读 sys:bandev） */
+    var playerDevs = (DEV_CFG.accounts[p.nick] || DEV_CFG.accounts[p.uid] || []) || [];
+    function devIsBanned(id) { var r = DEV_BAN_CFG.devs[id]; return !!(r && (!r.until || r.until === 'permanent' || Date.now() < Number(r.until))); }
+    var devRowsHtml = playerDevs.length
+      ? playerDevs.map(function (dv, i) {
+          var banned = devIsBanned(dv.id);
+          var at = dv.at ? new Date(dv.at).toLocaleString('zh-CN') : '—';
+          return '<div style="display:flex;align-items:center;gap:8px;padding:8px 6px;border-bottom:1px solid var(--line);flex-wrap:wrap">' +
+            '<input type="checkbox" class="dev-sel" value="' + esc(dv.id) + '" style="accent-color:#e2c87f">' +
+            '<div style="flex:1;min-width:140px"><div style="font-size:13px;color:var(--txt)">' + esc(dv.name || '未知设备') + '</div>' +
+              '<div style="font-size:11px;color:var(--sub);word-break:break-all">' + esc(dv.id) + ' · ' + esc(at) + '</div></div>' +
+            (banned ? '<span style="color:var(--err);font-size:12px">已封禁</span>' : '') +
+            '<button class="btn ' + (banned ? '' : 'danger') + '" data-act="devunban" data-dev="' + esc(dv.id) + '" type="button" style="font-size:11px;padding:4px 9px">' + (banned ? '解封设备' : '封禁设备') + '</button>' +
+            '<button class="btn warn" data-act="devdel" data-dev="' + esc(dv.id) + '" type="button" style="font-size:11px;padding:4px 9px">删除记录</button>' +
+          '</div>';
+        }).join('')
+      : '<div class="lbl-sub">该账号还没有登录设备记录</div>';
     /* W16.85：仓库改成游戏风格的物品格子，点选一个物品在下方操作 */
     var itemsHtml = merged.length
       ? '<div class="stash-grid">' + merged.map(function (it) {
@@ -688,16 +733,31 @@
             '</div>' +
               '<div class="lbl-sub" style="color:#ffb3b3">' + esc(banRec.msg || '') + '</div>'
           : '') +
-        '<div class="lbl-sub">封禁提示文字（该玩家专属，玩家端弹窗显示）</div>' +
+        /* W19.5：封禁目标选择 —— 账号 / 设备 */
+        '<div class="lbl-sub">封禁方式</div>' +
+        '<div class="money-edit" style="gap:14px">' +
+          '<label style="display:flex;align-items:center;gap:6px;color:var(--sub);font-size:13px"><input type="radio" name="ban-mode" value="acct" checked> 封禁账号</label>' +
+          '<label style="display:flex;align-items:center;gap:6px;color:var(--sub);font-size:13px"><input type="radio" name="ban-mode" value="dev"> 封禁设备</label>' +
+        '</div>' +
+        '<div class="lbl-sub">封禁提示文字（玩家端弹窗显示；封设备时作为开发者留言）</div>' +
         '<textarea id="ban-msg" rows="3" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:#0d1420;color:var(--txt);padding:9px 10px;font-size:13px;outline:none" placeholder="您因惹怒了策划，账号已被封禁…">' + esc(banRec && banRec.msg ? banRec.msg : '您因惹怒了策划，账号已被封禁，请注意您的在校行为。<br>解封时间：不定时') + '</textarea>' +
-        '<div class="lbl-sub">解封时间</div>' +
+        '<div class="lbl-sub">解封时间（封账号用；封设备默认永久）</div>' +
         '<div class="money-edit">' +
           '<label style="display:flex;align-items:center;gap:6px;color:var(--sub);font-size:13px"><input type="checkbox" id="ban-perm" ' + (banOn && banRec.until === 'permanent' ? 'checked' : '') + '> 永久封禁</label>' +
           '<input id="ban-until" type="datetime-local" style="width:210px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#0d1420;color:var(--txt);outline:none"' + (banOn && banRec.until !== 'permanent' ? ' value="' + esc(banLocalValue(banRec.until)) + '"' : '') + '>' +
         '</div>' +
         '<div class="money-edit" style="margin-top:12px">' +
-          '<button class="btn danger" data-act="ban" type="button">⛔ 封禁此账号</button>' +
-          (banOn ? '<button class="btn" data-act="unban" type="button" style="border-color:#2c6e45;color:#4ade80">✅ 解除封禁</button>' : '') +
+          '<button class="btn danger" data-act="ban" type="button">⛔ 执行封禁</button>' +
+          (banOn ? '<button class="btn" data-act="unban" type="button" style="border-color:#2c6e45;color:#4ade80">✅ 解除账号封禁</button>' : '') +
+        '</div>' +
+      '</div>' +
+      /* W19.5：登录设备卡片 —— 查询/删除/单独封禁 */
+      '<div class="card">' +
+        '<h2>登录过的设备 · ' + playerDevs.length + ' 台</h2>' +
+        '<div class="lbl-sub">勾选设备后可点上方「封禁设备」批量封禁；也可逐台操作。</div>' +
+        devRowsHtml +
+        '<div class="money-edit" style="margin-top:10px">' +
+          '<button class="btn danger" data-act="ban-devsel" type="button">⛔ 封禁勾选的设备</button>' +
         '</div>' +
       '</div>' +
       '<div class="card">' +
@@ -833,6 +893,26 @@
       var msgEl = document.getElementById('ban-msg');
       var msgTxt = (msgEl && msgEl.value || '').trim();
       if (!msgTxt) { toast('请填写封禁提示文字', 'err'); return; }
+      var modeEl = document.querySelector('input[name="ban-mode"]:checked');
+      var mode = modeEl ? modeEl.value : 'acct';
+      if (mode === 'dev') {
+        /* W19.5 封禁设备：用上方勾选的设备；未勾选则提示 */
+        var ids = [];
+        Array.prototype.forEach.call(document.querySelectorAll('.dev-sel:checked'), function (c) { ids.push(c.value); });
+        if (!ids.length) { toast('请先在「登录过的设备」里勾选要封禁的设备', 'err'); return; }
+        if (!confirm('确认封禁选中的 ' + ids.length + ' 台设备？\n设备上的所有账号都将无法进入游戏。')) return;
+        el.disabled = true;
+        ids.forEach(function (id) {
+          var rec = null;
+          for (var n in DEV_CFG.accounts) { (DEV_CFG.accounts[n] || []).forEach(function (dv) { if (dv && dv.id === id) rec = dv; }); }
+          DEV_BAN_CFG.devs[id] = { name: (rec && rec.name) || id, msg: msgTxt, nick: p.nick, until: 'permanent', at: new Date().toISOString() };
+        });
+        devBanSave().then(function () {
+          el.disabled = false; toast('已封禁 ' + ids.length + ' 台设备', 'ok'); renderDetail();
+        }).catch(function (e) { el.disabled = false; toast('封禁设备失败：' + e.message, 'err'); });
+        return;
+      }
+      /* 默认：封禁账号 */
       var permEl = document.getElementById('ban-perm');
       var untilEl = document.getElementById('ban-until');
       var until;
@@ -852,6 +932,60 @@
       banSave().then(function () {
         el.disabled = false; toast('已封禁「' + p.nick + '」', 'ok'); renderDetail();
       }).catch(function (e) { el.disabled = false; toast('封禁失败：' + e.message, 'err'); });
+
+    } else if (act === 'ban-devsel') {
+      /* W19.5：一键封禁勾选的设备（留言取 ban-msg） */
+      var msgEl2 = document.getElementById('ban-msg');
+      var msgTxt2 = (msgEl2 && msgEl2.value || '').trim() || '该设备已被封禁，请联系开发者。';
+      var ids2 = [];
+      Array.prototype.forEach.call(document.querySelectorAll('.dev-sel:checked'), function (c) { ids2.push(c.value); });
+      if (!ids2.length) { toast('请先勾选要封禁的设备', 'err'); return; }
+      if (!confirm('确认封禁选中的 ' + ids2.length + ' 台设备？')) return;
+      el.disabled = true;
+      ids2.forEach(function (id) {
+        var rec2 = null;
+        for (var n2 in DEV_CFG.accounts) { (DEV_CFG.accounts[n2] || []).forEach(function (dv) { if (dv && dv.id === id) rec2 = dv; }); }
+        DEV_BAN_CFG.devs[id] = { name: (rec2 && rec2.name) || id, msg: msgTxt2, nick: p.nick, until: 'permanent', at: new Date().toISOString() };
+      });
+      devBanSave().then(function () {
+        el.disabled = false; toast('已封禁 ' + ids2.length + ' 台设备', 'ok'); renderDetail();
+      }).catch(function (e) { el.disabled = false; toast('失败：' + e.message, 'err'); });
+
+    } else if (act === 'devunban') {
+      /* W19.5：单台设备封禁/解封切换 */
+      var did = el.getAttribute('data-dev');
+      if (!did) return;
+      var cur = DEV_BAN_CFG.devs[did];
+      if (cur) {
+        if (!confirm('确认解封这台设备？')) return;
+        delete DEV_BAN_CFG.devs[did];
+        el.disabled = true;
+        devBanSave().then(function () { el.disabled = false; toast('设备已解封', 'ok'); renderDetail(); })
+          .catch(function (e) { el.disabled = false; toast('失败：' + e.message, 'err'); });
+      } else {
+        var mEl = document.getElementById('ban-msg');
+        var mTxt = (mEl && mEl.value || '').trim() || '该设备已被封禁，请联系开发者。';
+        if (!confirm('确认封禁这台设备？')) return;
+        var dn = did;
+        for (var nd in DEV_CFG.accounts) { (DEV_CFG.accounts[nd] || []).forEach(function (dv) { if (dv && dv.id === did) dn = dv.name || did; }); }
+        DEV_BAN_CFG.devs[did] = { name: dn, msg: mTxt, nick: p.nick, until: 'permanent', at: new Date().toISOString() };
+        el.disabled = true;
+        devBanSave().then(function () { el.disabled = false; toast('设备已封禁', 'ok'); renderDetail(); })
+          .catch(function (e) { el.disabled = false; toast('失败：' + e.message, 'err'); });
+      }
+
+    } else if (act === 'devdel') {
+      /* W19.5：删除该账号的某条设备登录记录 */
+      var ddel = el.getAttribute('data-dev');
+      if (!ddel) return;
+      if (!confirm('确认删除这条设备登录记录？')) return;
+      var keyDev = DEV_CFG.accounts[p.nick] ? p.nick : p.uid;
+      if (DEV_CFG.accounts[keyDev]) {
+        DEV_CFG.accounts[keyDev] = DEV_CFG.accounts[keyDev].filter(function (dv) { return dv && dv.id !== ddel; });
+      }
+      el.disabled = true;
+      devCfgSave().then(function () { el.disabled = false; toast('设备记录已删除', 'ok'); renderDetail(); })
+        .catch(function (e) { el.disabled = false; toast('失败：' + e.message, 'err'); });
 
     } else if (act === 'unban') {
       if (!BAN_CFG.bans[p.uid]) { toast('该玩家未被封禁', 'err'); return; }
@@ -1559,11 +1693,12 @@
     document.getElementById('hdr-ver').textContent = 'v' + DEV_VERSION;
     loadDefs().then(fetchAll);
     banLoad().then(function () { if (sel) renderDetail(); });   /* 并行加载封禁配置 */
+    devCfgLoad().then(function () { if (sel) renderDetail(); });   /* W19.5 并行加载设备档案/设备封禁 */
     setTimeout(function () { checkUpdate(false); }, 2500);   /* 打开后自动查一次新版本 */
   }
   boot();
   window.__devApi = api; window.__devToast = toast;   /* 暴露给发码工具 */
-  window.__devBan = { load: banLoad, save: banSave, cfg: function () { return BAN_CFG; }, gapi: gapi, sel: function (p) { sel = p; renderDetail(); } };  /* 供封禁工具/测试 */
+  window.__devBan = { load: banLoad, save: banSave, cfg: function () { return BAN_CFG; }, gapi: gapi, sel: function (p) { sel = p; renderDetail(); }, devLoad: devCfgLoad, devCfg: function(){ return DEV_CFG; }, devBanCfg: function(){ return DEV_BAN_CFG; } };  /* 供封禁工具/测试 */
 })();
 
 /* ===== 充值发码工具 ===== */
