@@ -9362,7 +9362,7 @@ function devFetch(cb) {
       if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
       DEV_BAN = (d && d.devs) ? d : { devs: {} };
     }).catch(function() { DEV_BAN = { devs: {} }; });
-  Promise.all([p1, p2]).then(function() { DEV_LOADED = true; if (cb) cb(); });
+  return Promise.all([p1, p2]).then(function() { DEV_LOADED = true; if (cb) cb(); });
 }
 /* 保存设备档案到云端 */
 function devSave(cb) {
