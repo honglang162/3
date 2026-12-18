@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W19.12 2026-12-18 21:54';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
+  var BUILD = 'W19.13 2026-12-18 22:24';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -64,6 +64,19 @@
       location.replace(withV());
     });
   }
+  /* W19.13：静默自动更新 —— 检测到新版后，用 no-store 抓到的新版 HTML 直接覆盖当前文档。
+     不再用 location.replace 刷新页面：PWA/软件 webview 会命中旧 HTML 缓存，导致一直停在旧版、反复弹更新。 */
+  function silentApplyUpdate(newHtml, newBuild) {
+    if (promptOpen) return;
+    promptOpen = true;
+    try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
+    try { if (typeof showToast === 'function') showToast('发现新版本 ' + String(newBuild).split(' ')[0] + '，正在自动更新…'); } catch (e) {}
+    try { history.replaceState(null, '', withV()); } catch (e) {}
+    setTimeout(function () {
+      try { document.open(); document.write(newHtml); document.close(); }
+      catch (e) { location.replace(withV()); }
+    }, 350);
+  }
   /* W16.11：手动「检测更新」——设置页按钮调用，带提示反馈 */
   window.__checkUpdate = function(manual) {
     if (checking) { if (manual && typeof showToast === 'function') showToast('正在检测中…'); return; }
@@ -76,7 +89,7 @@
         if (!t) { if (manual && typeof showToast === 'function') showToast('检测失败，检查网络后重试'); return; }
         var m = t.match(/var BUILD = '([^']+)'/);
         if (m && m[1] !== BUILD) {
-          showUpdatePrompt(m[1], manual);          // 弹窗询问，绝不静默刷新
+          silentApplyUpdate(t, m[1]);              // W19.13：静默自动更新，直接覆盖新版HTML，彻底绕开缓存
         } else if (manual && typeof showToast === 'function') {
           showToast('已是最新版本（' + BUILD + '）');
         }
