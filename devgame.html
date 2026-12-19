@@ -36,15 +36,20 @@
 (function () {
   var q = new URLSearchParams(location.search);
   var uid = q.get('uid') || '', nick = q.get('nick') || '', sig = q.get('sig') || '', t = q.get('t') || '';
+  var srv = q.get('srv') || 'index';
+  var devid = q.get('devid') || '', devname = q.get('devname') || '';
   if (!uid || !nick || !sig) {
     document.getElementById('who').textContent = '参数无效，请从开发者控制台进入';
     document.getElementById('tip').textContent = '缺少登录参数';
     return;
   }
-  document.getElementById('who').textContent = '正在以「' + nick + '」进入正式服';
+  var file = srv === 'S2' ? 'S2.html' : srv === 'S3' ? 'S3.html' : 'index.html';
+  var srvLabel = srv === 'index' ? '正式服' : ('测试服 ' + srv);
+  document.getElementById('who').textContent = '正在以「' + nick + '」进入' + srvLabel + (devname ? ' · 设备：' + devname : '');
   function src() {
-    return 'index.html?devagent=1&uid=' + encodeURIComponent(uid) +
-      '&nick=' + encodeURIComponent(nick) + '&sig=' + encodeURIComponent(sig) + '&t=' + encodeURIComponent(t);
+    return file + '?devagent=1&uid=' + encodeURIComponent(uid) +
+      '&nick=' + encodeURIComponent(nick) + '&sig=' + encodeURIComponent(sig) + '&t=' + encodeURIComponent(t) +
+      '&devid=' + encodeURIComponent(devid) + '&devname=' + encodeURIComponent(devname);
   }
   var frame = document.getElementById('game');
   frame.src = src();

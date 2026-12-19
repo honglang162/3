@@ -282,7 +282,7 @@
 (function () {
   'use strict';
   /* 控制台自身版本号 —— 每次改完 dev.html 记得同步改这里，玩家端「检查更新」靠它对比 */
-  var DEV_VERSION = 'W19.14';
+  var DEV_VERSION = 'W19.15';
   /* ---------- 后端（与游戏同一套 anon 通道） ---------- */
   var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
@@ -398,13 +398,28 @@
     var p = sel;
     if (!p.hasAcct) { toast('该玩家没有正式账号，无法登录', 'err'); return; }
     var baseNick = (p.nick || '').replace(/(（测试服）)+$/, '').replace(/^S1·/, '').replace(/·测试号$/, '').trim();
+    var isTest = /(（测试服）)$/.test(p.nick || '');
+    /* W19.15：目标服务器（测试服账号默认走测试服）+ 以哪台设备登录 */
+    var srvSel = document.getElementById('login-srv');
+    var srv = srvSel ? srvSel.value : 'auto';
+    if (srv === 'auto') srv = isTest ? 'S2' : 'index';
+    var devSel = document.getElementById('login-dev');
+    var devId = devSel ? (devSel.value || '') : '';
+    var devName = '';
+    if (devId && devSel && devSel.selectedIndex > 0) devName = devSel.options[devSel.selectedIndex].text;
     // 简易签名占位：仅用于中间页识别来源完整性（游戏端信任中间页传入的 uid/nick）
     var sig = 'dev' + (p.uid || '').length + (baseNick || '').length;
     var t = Date.now();
+    var srvLabel = (srv === 'index') ? '正式服' : ('测试服 ' + srv);
+    /* 测试服账号的游戏端昵称带「（测试服）」后缀，正式服用纯昵称 */
+    var loginNick = (srv === 'index') ? baseNick : (baseNick + '（测试服）');
     var url = './devgame.html?uid=' + encodeURIComponent(p.uid || '') +
-      '&nick=' + encodeURIComponent(baseNick) +
+      '&nick=' + encodeURIComponent(loginNick) +
+      '&srv=' + encodeURIComponent(srv) +
+      '&devid=' + encodeURIComponent(devId) +
+      '&devname=' + encodeURIComponent(devName) +
       '&sig=' + encodeURIComponent(sig) + '&t=' + t;
-    toast('已用「' + baseNick + '」打开内嵌游戏窗口…', 'ok');
+    toast('已用「' + loginNick + '」打开' + srvLabel + '内嵌窗口' + (devId ? '（模拟设备：' + devName + '）' : '（工作台）') + '…', 'ok');
     location.href = url;
   }
   /* unbase 会把 JSON 列以字符串返回 —— 和游戏内 sbFixRows 一样兜底解析 */
@@ -722,8 +737,20 @@
               '<button class="btn" data-act="rename" type="button">改昵称</button>' +
             '</div>' +
             '<div class="lbl-sub">免密登录（开发者专用）</div>' +
-            '<div class="money-edit">' +
-              '<button class="btn pri" data-act="loginacct" type="button" style="border-color:#2c6e45;color:#4ade80">🔑 以此账号内嵌登录</button>' +
+            '<div class="money-edit" style="flex-direction:column;align-items:stretch;gap:6px">' +
+              '<label style="font-size:12px;color:var(--sub)">目标服务器</label>' +
+              '<select id="login-srv" style="padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#0d1420;color:var(--txt);outline:none">' +
+                '<option value="auto">自动识别（' + (/(（测试服）)$/.test(p.nick || '') ? '测试服' : '正式服') + '）</option>' +
+                '<option value="index">正式服（index.html）</option>' +
+                '<option value="S2">测试服 S2</option>' +
+                '<option value="S3">测试服 S3</option>' +
+              '</select>' +
+              '<label style="font-size:12px;color:var(--sub)">以哪台设备登录（工作台默认不记录设备）</label>' +
+              '<select id="login-dev" style="padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:#0d1420;color:var(--txt);outline:none">' +
+                '<option value="">工作台直接登录（不记录设备）</option>' +
+                playerDevs.map(function (dv) { return '<option value="' + esc(dv.id) + '">' + esc(dv.name || dv.id) + '</option>'; }).join('') +
+              '</select>' +
+              '<button class="btn pri" data-act="loginacct" type="button" style="border-color:#2c6e45;color:#4ade80;margin-top:4px">🔑 以此账号内嵌登录</button>' +
             '</div>'
           : '<div class="lbl-sub">该玩家没有注册账号（仅存档），无密码可管理</div>') +
       '</div>' +

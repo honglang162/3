@@ -19,7 +19,23 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W19.14 2026-12-19 08:30';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
+
+  /* W19.15 开发者代理登录隔离：URL 带 devagent=1 时，把本页所有 localStorage 读写
+     重定向到 devagent: 命名空间，绝不碰玩家自己测试服账号的缓存；并支持模拟指定设备。 */
+  (function () {
+    try {
+      var _q = new URLSearchParams(location.search);
+      if (_q.get('devagent') !== '1') return;
+      var P = 'devagent:';
+      var _g = Storage.prototype.getItem, _s = Storage.prototype.setItem, _r = Storage.prototype.removeItem;
+      Storage.prototype.getItem    = function (k) { return _g.call(this, P + k); };
+      Storage.prototype.setItem    = function (k, v) { return _s.call(this, P + k, v); };
+      Storage.prototype.removeItem = function (k) { return _r.call(this, P + k); };
+      window.__devAgent = { uid: _q.get('uid') || '', nick: _q.get('nick') || '',
+                            devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
+    } catch (e) {}
+  })();
+  var BUILD = 'W19.15 2026-12-19 10:45';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -605,6 +621,9 @@
   .loadout-stat b.up { color:#4ade80; } .loadout-stat b.down { color:#f87171; }
   .panel-sub { margin:0 0 10px; color:#94a3b8; font-size:12px; }
   #stash-grid, #shop-grid { grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); }
+  /* W19.15 多选出售：勾选态 */
+  .slot.stash-picked { outline:2px solid #22d3ee !important; outline-offset:-3px; box-shadow:inset 0 0 0 2px rgba(34,211,238,.35); }
+  .slot .pick-badge { position:absolute;top:2px;right:3px;font-size:12px;color:#22d3ee;z-index:2;line-height:1; }
   .price-btn { display:block; width:100%; margin:3px 0 6px; }
   .shop-card { display:flex; flex-direction:column; gap:4px; padding:8px; border:1px solid #2b394d;
     border-radius:6px; background:var(--panel-2); }
@@ -2142,6 +2161,12 @@
     </div>
     <div id="panel-stash" class="stash-panel" role="tabpanel" aria-labelledby="tab-stash">
       <p class="panel-sub">点击物品：材料类可出售，装备类可穿戴，房卡点「装入卡包」。容器容量 <span id="stash-meta">0</span></p>
+      <div class="stash-multi-bar" id="stash-multi-bar" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 10px">
+        <button id="stash-multi-toggle" class="ghost-btn" type="button">☐ 多选出售</button>
+        <span id="stash-multi-info" style="font-size:12px;color:#fbbf24"></span>
+        <button id="stash-multi-sell" class="primary-btn" type="button" style="display:none">💰 出售选中</button>
+        <button id="stash-multi-cancel" class="ghost-btn" type="button" style="display:none">取消多选</button>
+      </div>
       <div id="stash-grid" class="slot-grid"></div>
     </div>
     <div id="panel-shop" class="stash-panel" role="tabpanel" aria-labelledby="tab-shop">
@@ -4030,15 +4055,30 @@ function renderStash() {
       '<span class="slot-name">' + it.short + '</span><span class="slot-value">' +
       (it.card ? ('剩 ' + cardPts(it) + '/' + CARD_MAX_PTS + ' 点') : ('$' + it.value)) + '</span>';
     cell.title = it.name + ' · ' + RARITIES[it.rarity].name + ' · ' + itemMetaText(it) + (it.card ? ' · 剩 ' + cardPts(it) + ' 点' : '');
+    /* W19.15 多选出售：多选模式下点格子=勾选/取消，不再穿戴；安全箱不可售不可选 */
+    if (stashMultiOn && it.equip !== 'safebox') {
+      if (stashPicked.indexOf(it) >= 0) {
+        cell.classList.add('stash-picked');
+        var bd = document.createElement('span'); bd.className = 'pick-badge'; bd.textContent = '✓';
+        cell.appendChild(bd);
+      }
+      cell.addEventListener('click', function() {
+        var p = stashPicked.indexOf(it);
+        if (p >= 0) stashPicked.splice(p, 1); else stashPicked.push(it);
+        stashMultiRefresh(); renderStash();
+      });
+    }
     card.appendChild(cell);
     if (it.equip) {
       var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ghost-btn price-btn';
+      if (stashMultiOn) btn.style.display = 'none';
       btn.textContent = '穿戴';
       btn.addEventListener('click', function() { equipItem(it); showToast('已装备：' + it.name); });
       card.appendChild(btn);
     } else if (it.card) {
       /* S1 W17.8：房卡 —— 装进卡包才能带进局内 */
       var cb = document.createElement('button'); cb.type = 'button'; cb.className = 'ghost-btn price-btn';
+      if (stashMultiOn) cb.style.display = 'none';
       cb.textContent = cardpackFree() >= 0 ? '装入卡包' : '卡包已满';
       cb.disabled = cardpackFree() < 0;
       cb.addEventListener('click', function() { stowCard(it); });
@@ -4052,6 +4092,7 @@ function renderStash() {
       card.appendChild(lockTag);
     } else {
       var sell = document.createElement('button'); sell.type = 'button'; sell.className = 'ghost-btn price-btn';
+      if (stashMultiOn) sell.style.display = 'none';
       sell.textContent = '卖出 $' + sellPrice(it);
       sell.addEventListener('click', function() {
         var idx = stash.indexOf(it); if (idx < 0) return;
@@ -4062,6 +4103,60 @@ function renderStash() {
       card.appendChild(sell);
     }
     grid.appendChild(card);
+  });
+}
+
+/* ===== W19.15 仓库多选出售（S2/S3） ===== */
+var stashMultiOn = false, stashPicked = [];
+function stashMultiRefresh() {
+  var info = document.getElementById('stash-multi-info');
+  var sellBtn = document.getElementById('stash-multi-sell');
+  var cancelBtn = document.getElementById('stash-multi-cancel');
+  var toggleBtn = document.getElementById('stash-multi-toggle');
+  if (toggleBtn) toggleBtn.textContent = stashMultiOn ? '☑ 多选出售中' : '☐ 多选出售';
+  if (cancelBtn) cancelBtn.style.display = stashMultiOn ? '' : 'none';
+  if (info) {
+    var total = 0;
+    stashPicked.forEach(function(it){ if (it && it.equip !== 'safebox') total += sellPrice(it); });
+    info.textContent = stashMultiOn
+      ? ('已选 ' + stashPicked.length + ' 件 · 售出可得 ' + total + ' 哈哈币')
+      : '';
+  }
+  if (sellBtn) sellBtn.style.display = (stashMultiOn && stashPicked.length) ? '' : 'none';
+}
+function stashMultiToggle() {
+  stashMultiOn = !stashMultiOn; stashPicked = [];
+  stashMultiRefresh(); renderStash();
+}
+function stashMultiCancel() {
+  stashMultiOn = false; stashPicked = [];
+  stashMultiRefresh(); renderStash();
+}
+function stashMultiSell() {
+  var items = stashPicked.filter(function(it){ return it && it.equip !== 'safebox' && stash.indexOf(it) >= 0; });
+  if (!items.length) { showToast('请先勾选要出售的物品'); return; }
+  var total = 0;
+  items.forEach(function(it){ total += sellPrice(it); });
+  var d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;z-index:5000;background:rgba(2,6,14,.72);display:flex;align-items:center;justify-content:center;padding:20px';
+  d.innerHTML = '<div style="width:min(380px,94vw);background:var(--panel,#111a29);border:1px solid var(--line,#334155);border-radius:14px;padding:20px 18px;box-shadow:0 18px 60px rgba(0,0,0,.5)">' +
+    '<div style="font-size:16px;font-weight:700;color:var(--text,#e5edf7);letter-spacing:.04em">批量出售</div>' +
+    '<div style="font-size:13px;color:var(--muted,#94a3b8);margin:12px 0 4px;line-height:1.8">确定要出售这选择的物品 <b style="color:#fbbf24">' + items.length + '</b> 件物品吗？</div>' +
+    '<div style="font-size:13px;color:var(--muted,#94a3b8);margin:0 0 18px;line-height:1.8">成功售出价值 <b style="color:#4ade80">' + total + '</b> 哈哈币，确定售出吗？</div>' +
+    '<div style="display:flex;gap:10px;justify-content:flex-end">' +
+      '<button id="sm-no" type="button" style="padding:9px 16px;font-size:13px;border-radius:8px;border:1px solid var(--line,#334155);background:transparent;color:var(--text,#e5edf7);cursor:pointer">取消</button>' +
+      '<button id="sm-yes" type="button" style="padding:9px 16px;font-size:13px;border-radius:8px;border:none;background:var(--cyan,#22d3ee);color:#04222b;font-weight:700;cursor:pointer">确定售出</button>' +
+    '</div></div>';
+  document.body.appendChild(d);
+  d.querySelector('#sm-no').addEventListener('click', function(){ d.remove(); });
+  d.querySelector('#sm-yes').addEventListener('click', function(){
+    d.remove();
+    items.forEach(function(it){ var idx = stash.indexOf(it); if (idx >= 0) stash.splice(idx, 1); });
+    money += total;
+    stashMultiOn = false; stashPicked = [];
+    stashMultiRefresh();
+    showToast('成功售出 ' + items.length + ' 件，+' + total + ' 哈哈币');
+    saveGame(); renderStash(); renderLoadout();
   });
 }
 /* S2：商店分类 —— 武器/护甲/头盔/背包/胸挂/医疗/子弹/房卡/卡包/安全箱/变卖物 */
@@ -4231,6 +4326,10 @@ function closeStash() { stashOpen = false; stashOverlay.classList.remove('open')
 });
 document.getElementById('stash-close').addEventListener('click', closeStash);
 stashOverlay.addEventListener('click', function(e) { if (e.target === stashOverlay) closeStash(); });
+/* W19.15 多选出售按钮 */
+var _mtBtn = document.getElementById('stash-multi-toggle'); if (_mtBtn) _mtBtn.addEventListener('click', stashMultiToggle);
+var _mcBtn = document.getElementById('stash-multi-cancel'); if (_mcBtn) _mcBtn.addEventListener('click', stashMultiCancel);
+var _msBtn = document.getElementById('stash-multi-sell'); if (_msBtn) _msBtn.addEventListener('click', stashMultiSell);
 document.getElementById('reset-save').addEventListener('click', function() {
   if (!confirm('确定清空存档？仓库、哈哈币、配装都会重置。')) return;
   try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
@@ -9031,6 +9130,15 @@ var sbSess = null;            // { access_token, refresh_token, expires_at, user
 var cloudTimer = 0, cloudBusy = false, cloudPending = null, cloudErrCount = 0;
 
 function sbLoadSess() {
+  /* W19.15 开发者代理登录：中间页 iframe 里直接用目标账号构造会话，强制以云端存档为准 */
+  if (window.__devAgent && window.__devAgent.uid) {
+    var _da = window.__devAgent;
+    sbSess = { access_token: SB_KEY, refresh_token: 'local',
+      expires_at: Date.now() + 31536000000, local: true,
+      user: { id: _da.uid, email: nickToId(_da.nick || ''), user_metadata: { nick: _da.nick || '' } } };
+    try { localStorage.removeItem(SAVE_KEY); } catch (eDa) {}
+    return true;
+  }
   try {
     var s = JSON.parse(localStorage.getItem(SB_SESSION_KEY) || 'null');
     /* W16.80：这段清理是当初回滚到旧后端时加的，会把所有 local:true 的会话删掉；
@@ -9471,6 +9579,7 @@ function acctSignOut() {
 /* ---------- 云端读写 ---------- */
 function cloudPushNow() {
   if (!sbSess) return Promise.resolve(false);
+  if (window.__devPullLock) return Promise.resolve(false);   /* W19.15：开发者代理登录拉云端期间禁止本机空档回写 */
   var snap;
   try { snap = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { snap = null; }
   if (!snap) return Promise.resolve(false);
@@ -9760,6 +9869,8 @@ function deviceLegacyId() {
   } catch (e) { return 'dv-unknown'; }
 }
 function deviceId() {
+  /* W19.15：开发者模拟指定设备登录时，直接用那台设备的 ID */
+  if (window.__devAgent && window.__devAgent.devId) return window.__devAgent.devId;
   /* W19.14：确定性设备指纹 —— 同一台物理设备在 APP / 浏览器里算出相同 ID，
      解决「同一设备被算成两台」。只取跨 webview 稳定的环境特征，不依赖 localStorage。 */
   try {
@@ -9780,6 +9891,8 @@ function deviceId() {
   } catch (e) { return deviceLegacyId(); }
 }
 function deviceName() {
+  /* W19.15：开发者模拟指定设备登录时，用那台设备的名字 */
+  if (window.__devAgent && window.__devAgent.devName) return window.__devAgent.devName;
   var ua = navigator.userAgent || '';
   var name = '未知设备';
   if (/iPhone/i.test(ua)) name = 'iPhone';
@@ -9830,6 +9943,8 @@ function devSave(cb) {
 /* 把「当前账号 + 当前设备」记录进云端（每次进游戏/登录成功调用） */
 function devRecordAccount(nick) {
   if (!nick) return Promise.resolve(false);
+  /* W19.15：开发者代理登录（控制台）不把开发者设备记进玩家设备列表 */
+  if (window.__devAgent) return Promise.resolve(false);
   var id = deviceId(), nm = deviceName();
   var legacy = '';
   try { legacy = deviceLegacyId(); } catch (e) {}
@@ -9855,9 +9970,13 @@ function syncDeviceNow() {
 }
 /* 当前设备是否被封禁 */
 function devBanned() {
+  /* W19.15：开发者工作台直登不校验设备封禁；模拟指定设备时只校验那台设备 */
+  if (window.__devAgent && !window.__devAgent.devId) return null;
   /* W19.14：指纹 ID + 旧随机 ID 都查，任一命中即拦截（防止换算法绕过老封禁） */
   var ids = [deviceId()];
-  try { var lg = deviceLegacyId(); if (lg && ids.indexOf(lg) < 0) ids.push(lg); } catch (e) {}
+  if (!(window.__devAgent && window.__devAgent.devId)) {
+    try { var lg = deviceLegacyId(); if (lg && ids.indexOf(lg) < 0) ids.push(lg); } catch (e) {}
+  }
   for (var i = 0; i < ids.length; i++) {
     var rec = DEV_BAN.devs[ids[i]];
     if (!rec) continue;
@@ -10056,11 +10175,13 @@ function afterAcctReady() {
   renderAcctUI();                                  // 恢复上次登录态（刷新后按钮要显示邮箱）
   if (sbSess) {
     setAcctStatus('已登录 · 存档自动同步');
-    if (window.__s1SessionFixed) {
-      /* W17.16：刚从 s1- 测试身份切回正式身份，本地存的是测试期旧档，
-         不比时间戳，无条件拉云端正式档，防止测试档反把正式档盖掉 */
+    var devForce = false;
+    if (window.__devAgent) devForce = true;          // W19.15 开发者代理登录：无条件拉云端
+    if (devForce) window.__devPullLock = true;
+    if (window.__s1SessionFixed || devForce) {
       cloudPullFirst().then(function(r) {
         if (r === 'pulled') refreshAllUI();
+        if (devForce) setTimeout(function(){ window.__devPullLock = false; }, 300);
       });
     } else {
       cloudPullIfNewer();                            // W16.9

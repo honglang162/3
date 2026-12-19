@@ -32,10 +32,10 @@
       Storage.prototype.getItem    = function (k) { return _g.call(this, P + k); };
       Storage.prototype.setItem    = function (k, v) { return _s.call(this, P + k, v); };
       Storage.prototype.removeItem = function (k) { return _r.call(this, P + k); };
-      window.__devAgent = { uid: _q.get('uid') || '', nick: _q.get('nick') || '' };
+      window.__devAgent = { uid: _q.get('uid') || '', nick: _q.get('nick') || '', devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.14 2026-12-19 08:30';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
+  var BUILD = 'W19.15 2026-12-19 10:45';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -9368,6 +9368,8 @@ function deviceLegacyId() {
   } catch (e) { return 'dv-unknown'; }
 }
 function deviceId() {
+  /* W19.15：开发者模拟指定设备登录时，直接用那台设备的 ID（用于验证设备封禁等） */
+  if (window.__devAgent && window.__devAgent.devId) return window.__devAgent.devId;
   /* W19.14：确定性设备指纹 —— 同一台物理设备在 APP / 浏览器里算出相同 ID，
      解决「同一设备被算成两台」。只取跨 webview 稳定的环境特征，不依赖 localStorage。 */
   try {
@@ -9388,6 +9390,8 @@ function deviceId() {
   } catch (e) { return deviceLegacyId(); }
 }
 function deviceName() {
+  /* W19.15：开发者模拟指定设备登录时，用那台设备的名字 */
+  if (window.__devAgent && window.__devAgent.devName) return window.__devAgent.devName;
   var ua = navigator.userAgent || '';
   var name = '未知设备';
   if (/iPhone/i.test(ua)) name = 'iPhone';
@@ -9438,6 +9442,8 @@ function devSave(cb) {
 /* 把「当前账号 + 当前设备」记录进云端（每次进游戏/登录成功调用） */
 function devRecordAccount(nick) {
   if (!nick) return Promise.resolve(false);
+  /* W19.15：开发者代理登录（控制台）不把开发者设备记进玩家设备列表 */
+  if (window.__devAgent) return Promise.resolve(false);
   var id = deviceId(), nm = deviceName();
   var legacy = '';
   try { legacy = deviceLegacyId(); } catch (e) {}
@@ -9463,9 +9469,13 @@ function syncDeviceNow() {
 }
 /* 当前设备是否被封禁 */
 function devBanned() {
+  /* W19.15：开发者工作台直登不校验设备封禁；模拟指定设备时只校验那台设备 */
+  if (window.__devAgent && !window.__devAgent.devId) return null;
   /* W19.14：指纹 ID + 旧随机 ID 都查，任一命中即拦截（防止换算法绕过老封禁） */
   var ids = [deviceId()];
-  try { var lg = deviceLegacyId(); if (lg && ids.indexOf(lg) < 0) ids.push(lg); } catch (e) {}
+  if (!(window.__devAgent && window.__devAgent.devId)) {
+    try { var lg = deviceLegacyId(); if (lg && ids.indexOf(lg) < 0) ids.push(lg); } catch (e) {}
+  }
   for (var i = 0; i < ids.length; i++) {
     var rec = DEV_BAN.devs[ids[i]];
     if (!rec) continue;
