@@ -35,7 +35,7 @@
       window.__devAgent = { uid: _q.get('uid') || '', nick: _q.get('nick') || '', devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.16 2026-12-19 11:35';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
+  var BUILD = 'W19.17 2026-12-19 11:55';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -8846,6 +8846,8 @@ function showDeviceAccountHistory() {
   devFetch(function() {
     var nicks = [];
     for (var nick in DEV_CFG.accounts) {
+      /* W19.17：正式服设备历史不混入测试服账号（带（测试服）后缀的一律排除） */
+      if (/(（测试服）)$/.test(String(nick))) continue;
       var arr = DEV_CFG.accounts[nick] || [];
       for (var i = 0; i < arr.length; i++) {
         if (arr[i] && arr[i].id === myId) { nicks.push(nick); break; }
