@@ -35,7 +35,7 @@
       window.__devAgent = { uid: _q.get('uid') || '', nick: _q.get('nick') || '', devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.18 2026-12-19 13:40';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
+  var BUILD = 'W19.19 2026-12-19 14:00';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -613,10 +613,10 @@
   .boot-center { position:relative; z-index:2; display:flex; flex-direction:column;
     align-items:center; gap:10px; margin-top:-4vh; }
   .boot-tri { width:clamp(74px,18vw,104px); height:clamp(74px,18vw,104px);
-    filter:drop-shadow(0 0 24px rgba(34,211,238,.6));
+    filter:drop-shadow(0 0 18px rgba(235,248,255,.7)) drop-shadow(0 0 36px rgba(56,189,248,.35));
     animation:bootTri 2.4s ease-in-out infinite; }
   @keyframes bootTri { 0%,100%{ transform:scale(1) rotate(0); opacity:.9 } 50%{ transform:scale(1.07) rotate(2deg); opacity:1 } }
-  .boot-brand { font-size:clamp(26px,7.4vw,42px); font-weight:800; letter-spacing:.2em; color:#eaf4ff;
+  .boot-brand { font-size:clamp(26px,7.4vw,42px); font-weight:800; letter-spacing:.2em; color:#ffffff;
     text-shadow:0 0 28px rgba(56,189,248,.55); }
   .boot-ver { font-size:10px; letter-spacing:.34em; color:#5f7796; }
   /* 底部进度区 */
@@ -1834,8 +1834,7 @@
 <div id="boot-loader" role="status" aria-label="正在加载游戏">
   <div class="boot-center">
     <svg class="boot-tri" viewBox="0 0 100 100" aria-hidden="true">
-      <polygon points="50,10 92,86 8,86" fill="none" stroke="#22d3ee" stroke-width="9" stroke-linejoin="round"/>
-      <polygon points="50,30 78,80 22,80" fill="rgba(34,211,238,.14)"/>
+      <polygon points="50,14 90,82 10,82" fill="none" stroke="#ffffff" stroke-width="11" stroke-linejoin="round"/>
     </svg>
     <div class="boot-brand">三角形突围</div>
     <div class="boot-ver">EXTRACTION PROTOCOL · 正在集结</div>
