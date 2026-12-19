@@ -35,7 +35,7 @@
       window.__devAgent = { uid: _q.get('uid') || '', nick: _q.get('nick') || '', devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.15 2026-12-19 10:45';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
+  var BUILD = 'W19.16 2026-12-19 11:35';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -12538,6 +12538,8 @@ var _bootPct = 0, _bootTimer = null, _bootFailsafe = null;
 function bootLoaderStart() {
   var el = document.getElementById('boot-loader');
   if (!el) return;
+  /* W19.16：加载期间先收起局内 HUD（背包/治疗/换弹等），杜绝遮罩淡出后露出空白战场界面 */
+  try { offscreenBtns(); } catch (e) {}
   el.classList.remove('hide'); el.classList.add('show');
   _bootPct = 0;
   var fill = document.getElementById('boot-bar-fill');
@@ -12550,8 +12552,14 @@ function bootLoaderStart() {
     _bootPct += Math.max(1, (92 - _bootPct) * 0.12);
     if (fill) fill.style.width = Math.min(90, _bootPct).toFixed(0) + '%';
   }, 90);
-  /* 兜底：3 秒后无论如何收尾，避免网络异常卡住 */
-  _bootFailsafe = setTimeout(function() { bootLoaderDone(); }, 3000);
+  /* W19.16 兜底：网络慢时 banFetch 可能迟迟不回，主菜单未就绪前绝不淡出遮罩，
+     否则会露出尚未初始化的局内 HUD（背包 0/24 + 治疗加号）空白页停留几秒。
+     改为主动推进：未 boot 就 bootGame()；测试服需要选服则照常走选服，不强行推进。 */
+  _bootFailsafe = setTimeout(function() {
+    if (typeof gameBooted !== 'undefined' && gameBooted) { bootLoaderDone(); return; }
+    if (typeof tsNeedPicker === 'function' && tsNeedPicker()) { bootLoaderDone(); return; }
+    try { bootGame(); } catch (e) { bootLoaderDone(); }
+  }, 3000);
 }
 function bootLoaderDone() {
   var el = document.getElementById('boot-loader');
