@@ -19,7 +19,7 @@
      （新 URL 必然绕过所有缓存层，再也不用手动清缓存）。BUILD 每次发版更新 -->
 <script>
 (function(){
-  var BUILD = 'W19.13 2026-12-18 22:24';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
+  var BUILD = 'W19.14 2026-12-19 08:30';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -143,6 +143,7 @@
   .ui-btn:hover { background:#164e63; border-color:var(--cyan); }
   .ui-btn:active { transform:scale(.96); }
   #flip-btn { right:max(10px, env(safe-area-inset-right)); bottom:max(10px, env(safe-area-inset-bottom)); }
+  #flip-btn { display:none !important; }   /* W19.14：按需求移除「翻转屏幕」按钮 */
   /* W17.24：联机开麦按钮 —— 小方块放左上血条右侧（原来叠在滑铲键上方会挡操作） */
   #mic-btn { left:150px; top:8px; right:auto; bottom:auto; min-height:0; height:30px; padding:0 8px;
     display:inline-flex; align-items:center; gap:4px; font-size:12.5px; border-radius:6px; }
@@ -635,6 +636,19 @@
     left:50%; top:50%; width:100dvh; height:100vw; inset:auto;
     transform:translate(-50%,-50%) rotate(90deg); transform-origin:center center; }
   #intro-overlay.hide { opacity:0; pointer-events:none; transition:opacity .55s ease; }
+  /* W19.14：开场动画结束 → 主菜单就绪之间的加载过渡遮罩（带进度条） */
+  #boot-loader { position:fixed; inset:0; z-index:1490; background:#060b14; display:none;
+    align-items:center; justify-content:center; flex-direction:column; gap:18px;
+    color:#9fb3cc; font-size:13px; letter-spacing:.05em; }
+  #boot-loader.show { display:flex; }
+  #boot-loader.hide { opacity:0; pointer-events:none; transition:opacity .35s ease; }
+  #boot-bar-track { width:min(300px, 62vw); height:6px; border-radius:6px; overflow:hidden;
+    background:rgba(148,163,184,.16); box-shadow:0 0 0 1px rgba(148,163,184,.12) inset; }
+  #boot-bar-fill { width:0%; height:100%; border-radius:6px;
+    background:linear-gradient(90deg,#0891b2,#22d3ee,#67e8f9);
+    box-shadow:0 0 14px rgba(34,211,238,.6); transition:width .12s linear; }
+  #boot-loader .boot-logo { font-size:20px; font-weight:700; letter-spacing:.18em; color:#e8f2ff;
+    text-shadow:0 0 20px rgba(56,189,248,.45); }
   #intro-video { width:100%; height:100%; max-width:100%; object-fit:contain; display:block; background:#000; }
   @media (orientation:landscape) { #intro-video { width:min(94vw, 125.33vh); height:auto; } }  /* 4:3 视频 */
   @media (orientation:portrait) {
@@ -1848,6 +1862,13 @@
     </div>
     <button id="intro-skip" type="button">跳过 ›</button>
   </div>
+</div>
+
+<!-- W19.14：开场动画结束 → 主菜单就绪之间的加载过渡 -->
+<div id="boot-loader" role="status" aria-label="正在加载游戏">
+  <div class="boot-logo">三角形突围</div>
+  <div id="boot-bar-track"><div id="boot-bar-fill"></div></div>
+  <div id="boot-status">正在加载游戏…</div>
 </div>
 
 <div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="brand-name">
@@ -9727,7 +9748,8 @@ var DEV_BAN_ROW = 'sys:bandev';                    // saves 配置行：被封�
 var DEV_CFG = { accounts: {} };                    // 云端设备档案缓存
 var DEV_BAN = { devs: {} };                        // 云端设备封禁缓存
 var DEV_LOADED = false;
-function deviceId() {
+function deviceLegacyId() {
+  /* 旧随机 ID（仅作封禁兼容别名，防止老封禁被绕过） */
   try {
     var id = localStorage.getItem(DEV_KEY);
     if (!id) {
@@ -9736,6 +9758,26 @@ function deviceId() {
     }
     return id;
   } catch (e) { return 'dv-unknown'; }
+}
+function deviceId() {
+  /* W19.14：确定性设备指纹 —— 同一台物理设备在 APP / 浏览器里算出相同 ID，
+     解决「同一设备被算成两台」。只取跨 webview 稳定的环境特征，不依赖 localStorage。 */
+  try {
+    var ua = navigator.userAgent || '';
+    var plat = /Android/i.test(ua) ? 'A' : /iPhone|iPad|iPod/i.test(ua) ? 'I'
+             : /Windows/i.test(ua) ? 'W' : /Macintosh|Mac OS/i.test(ua) ? 'M'
+             : /Linux/i.test(ua) ? 'L' : 'X';
+    var s = window.screen || {};
+    var dpr = window.devicePixelRatio || 1;
+    var lang = navigator.language || (navigator.languages && navigator.languages[0]) || '';
+    var tz = '';
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+    var hc = navigator.hardwareConcurrency || 0;
+    var raw = [plat, s.width, s.height, s.colorDepth, dpr, lang, tz, hc].join('|');
+    var h = 2166136261;                                   /* FNV-1a 稳定哈希 */
+    for (var i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return 'dvfp-' + (h >>> 0).toString(36);
+  } catch (e) { return deviceLegacyId(); }
 }
 function deviceName() {
   var ua = navigator.userAgent || '';
@@ -9789,16 +9831,18 @@ function devSave(cb) {
 function devRecordAccount(nick) {
   if (!nick) return Promise.resolve(false);
   var id = deviceId(), nm = deviceName();
+  var legacy = '';
+  try { legacy = deviceLegacyId(); } catch (e) {}
   return devFetch().then(function() {
     /* W19.12：拉到最新封禁名单后立刻自检——被封设备直接拦截，不再放行进游戏 */
     var brec = null;
     try { brec = devBanned(); } catch (e) {}
     if (brec) { try { showDeviceBanned(brec); } catch (e) {} return false; }
-    var list = DEV_CFG.accounts[nick] || [];
-    var hit = null;
-    for (var i = 0; i < list.length; i++) if (list[i].id === id) { hit = list[i]; break; }
-    if (hit) { hit.name = nm; hit.at = Date.now(); }
-    else { list.push({ id: id, name: nm, at: Date.now() }); DEV_CFG.accounts[nick] = list; }
+    /* W19.14：同名设备视为同一台（deviceName 含型号+分辨率），合并历史重复记录，
+       解决 APP / 浏览器各记一条、以及旧算法遗留的重复项。 */
+    var list = (DEV_CFG.accounts[nick] || []).filter(function(d) { return d && d.name !== nm; });
+    list.push({ id: id, name: nm, at: Date.now(), alt: legacy });
+    DEV_CFG.accounts[nick] = list;
     return devSave();
   });
 }
@@ -9811,10 +9855,16 @@ function syncDeviceNow() {
 }
 /* 当前设备是否被封禁 */
 function devBanned() {
-  var rec = DEV_BAN.devs[deviceId()];
-  if (!rec) return null;
-  if (rec.until && rec.until !== 'permanent' && Date.now() >= Number(rec.until)) return null;
-  return rec;
+  /* W19.14：指纹 ID + 旧随机 ID 都查，任一命中即拦截（防止换算法绕过老封禁） */
+  var ids = [deviceId()];
+  try { var lg = deviceLegacyId(); if (lg && ids.indexOf(lg) < 0) ids.push(lg); } catch (e) {}
+  for (var i = 0; i < ids.length; i++) {
+    var rec = DEV_BAN.devs[ids[i]];
+    if (!rec) continue;
+    if (rec.until && rec.until !== 'permanent' && Date.now() >= Number(rec.until)) continue;
+    return rec;
+  }
+  return null;
 }
 var BAN_DEFAULT_MSG = '您因惹怒了策划，账号已被封禁，请注意您的在校行为。<br>解封时间：不定时';
 function banActive(rec) {
@@ -12880,12 +12930,47 @@ function giftClaim() {
   else run();
 })();
 
+/* W19.14：加载过渡进度条 —— 开场动画结束到主菜单就绪之间覆盖空白期。
+   进度平滑爬到 90%，主菜单就绪后 bootLoaderDone() 冲到 100% 并淡出；带兜底超时确保一定消失。 */
+var _bootPct = 0, _bootTimer = null, _bootFailsafe = null;
+function bootLoaderStart() {
+  var el = document.getElementById('boot-loader');
+  if (!el) return;
+  el.classList.remove('hide'); el.classList.add('show');
+  _bootPct = 0;
+  var fill = document.getElementById('boot-bar-fill');
+  var status = document.getElementById('boot-status');
+  if (fill) fill.style.width = '0%';
+  if (status) status.textContent = '正在加载游戏…';
+  try { clearInterval(_bootTimer); clearTimeout(_bootFailsafe); } catch (e) {}
+  _bootTimer = setInterval(function() {
+    if (_bootPct >= 90) { clearInterval(_bootTimer); return; }
+    _bootPct += Math.max(1, (92 - _bootPct) * 0.12);
+    if (fill) fill.style.width = Math.min(90, _bootPct).toFixed(0) + '%';
+  }, 90);
+  /* 兜底：3 秒后无论如何收尾，避免网络异常卡住 */
+  _bootFailsafe = setTimeout(function() { bootLoaderDone(); }, 3000);
+}
+function bootLoaderDone() {
+  var el = document.getElementById('boot-loader');
+  if (!el || !el.classList.contains('show')) return;
+  var fill = document.getElementById('boot-bar-fill');
+  var status = document.getElementById('boot-status');
+  if (status) status.textContent = '加载完成';
+  if (fill) fill.style.width = '100%';
+  try { clearInterval(_bootTimer); clearTimeout(_bootFailsafe); } catch (e) {}
+  setTimeout(function() {
+    el.classList.add('hide');
+    setTimeout(function() { el.classList.remove('show', 'hide'); }, 400);
+  }, 160);
+}
 function bootGame() {
   if (typeof DEV_BLOCKED !== 'undefined' && DEV_BLOCKED) return;   // W19.6 设备封禁：禁止进入游戏
   if (gameBooted) return;
   gameBooted = true;
   var launches = bumpLaunchCount();                // 记录启动次数
   showMenu();
+  bootLoaderDone();                              // W19.14：主菜单就绪，收尾加载进度条
   syncStartVisibility();
   renderLoot(); renderStash(); renderLoadout(); renderShop();
   beginLoop();                                   // 开场结束后才开始渲染/运行游戏
@@ -13052,6 +13137,7 @@ function endIntro(skipped) {
   introOv.classList.add('hide');
   setTimeout(function() {
     introOv.style.display = 'none';
+    bootLoaderStart();                           // W19.14：覆盖开场结束→主菜单就绪之间的空白过渡
     renderAcctUI();
     banFetch(function() {                        // W19：先拉云端封禁名单，再判门禁
     applyAcctGate();
