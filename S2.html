@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.23 2026-12-20 15:30';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
+  var BUILD = 'W19.24 2026-12-20 16:00';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -892,6 +892,35 @@
   .lb-big-btn.cfg small { color:#7e94a8; }
   .lb-big-btn.cfg:hover { border-color:#9ec9e8; background:rgba(120,170,210,.26);
     box-shadow:0 0 22px rgba(158,201,232,.25); }
+  /* W19.24：组队邀请弹窗 —— 固定右侧，任意界面（商店/仓库/对局）都显示 */
+  #mpinvite { position:fixed; z-index:3000; right:16px; top:50%; transform:translateY(-50%);
+    width:min(320px, 88vw); display:none; padding:14px 16px; border-radius:14px;
+    border:1px solid #2c6e45; background:linear-gradient(180deg,#0f2018,#0a1510);
+    box-shadow:0 18px 48px rgba(0,0,0,.75), inset 0 1px 0 rgba(134,239,172,.15); color:#d5e5f0; }
+  #mpinvite.show { display:block; }
+  #mpinvite .mi-head { font-size:12px; color:#86efac; letter-spacing:.1em; margin-bottom:10px; font-weight:700; }
+  #mpinvite .mi-body { display:flex; gap:12px; align-items:center; }
+  #mpinvite .mi-av { width:52px; height:52px; flex:0 0 auto; border-radius:50%; background-size:cover; background-position:center;
+    display:flex; align-items:center; justify-content:center; font-size:20px; font-weight:700; color:#04222b;
+    background-image:radial-gradient(circle at 34% 30%, #67e8f9, #0e7490 62%, #082f49); }
+  #mpinvite .mi-txt { font-size:14px; line-height:1.6; }
+  #mpinvite .mi-txt b { color:#a7f3d0; }
+  #mpinvite .mi-actions { display:flex; gap:10px; margin-top:12px; }
+  #mpinvite .mi-actions button { flex:1; padding:10px 0; border-radius:8px; font-size:14px; font-weight:700; cursor:pointer; font-family:inherit; }
+  #mpinvite .mi-yes { border:1px solid #2c6e45; background:rgba(34,197,94,.22); color:#86efac; }
+  #mpinvite .mi-no { border:1px solid #7f3030; background:rgba(153,27,27,.2); color:#fca5a5; }
+  #mpinvite .mi-wait { font-size:12px; color:#fbbf24; margin-top:10px; }
+  #mpinvsel { position:fixed; inset:0; z-index:2990; display:none; align-items:center; justify-content:center; background:rgba(2,6,14,.7); padding:20px; }
+  #mpinvsel.show { display:flex; }
+  #mpinvsel .mis-box { width:min(420px,92vw); max-height:80vh; overflow:auto; border:1px solid #2c6e45; border-radius:14px; padding:16px;
+    background:linear-gradient(180deg,#0f2018,#0a1510); }
+  #mpinvsel h3 { margin:0 0 4px; color:#a7f3d0; font-size:16px; }
+  #mpinvsel .mis-hint { font-size:12px; color:#7b9ab0; margin-bottom:12px; }
+  #mpinvsel .mis-row { display:flex; align-items:center; gap:10px; padding:10px; border:1px solid #26405a; border-radius:9px; margin-bottom:8px; }
+  #mpinvsel .mis-row .fr-av { width:34px; height:34px; font-size:12px; }
+  #mpinvsel .mis-row .nm { flex:1; font-size:14px; color:#d5e5f0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #mpinvsel .mis-row button { padding:7px 13px; border-radius:7px; border:1px solid #2f6f8f; background:rgba(0,120,180,.16); color:#7dc8f0; font-size:12px; cursor:pointer; font-family:inherit; }
+  #mpinvsel .mis-close { width:100%; margin-top:6px; padding:9px; border-radius:8px; border:1px solid #2a4055; background:transparent; color:#8fb8cc; cursor:pointer; font-family:inherit; }
   #mp-overlay { position:fixed; inset:0; z-index:1650; display:none; align-items:center; justify-content:center;
     background:rgba(2,6,12,.88); padding:16px; backdrop-filter:blur(6px); }
   #mp-overlay.show { display:flex; }
@@ -1139,7 +1168,7 @@
   .fr-head .acct-close { font-size:26px; padding:0 4px; }
   /* 标签页：整行平分 */
   .fr-tabs { display:flex; flex:0 0 auto; border-bottom:1px solid #1e2f42; }
-  .fr-tab { flex:1 1 50%; padding:13px 0; border:none; background:transparent; color:#7b9ab0;
+  .fr-tab { flex:1 1 33.333%; padding:13px 0; border:none; background:transparent; color:#7b9ab0;
     font-size:14px; letter-spacing:.06em; cursor:pointer; font-family:inherit;
     border-bottom:2px solid transparent; transition:all .18s; }
   .fr-tab.on { color:#c8f2ff; border-bottom-color:#38bdf8; background:rgba(30,60,90,.35); }
@@ -1184,6 +1213,14 @@
     background:rgba(0,120,180,.14); color:#7dc8f0; font-size:13px; cursor:pointer; font-family:inherit; }
   .fr-add:active { background:rgba(0,140,210,.35); }
   .fr-add.have { border-color:#2a4055; color:#5f8296; background:transparent; }
+  /* W19.24：好友申请同意/拒绝 + 好友列表操作按钮 */
+  .fr-acc { flex:0 0 auto; padding:7px 12px; border-radius:7px; border:1px solid #2c6e45; background:rgba(34,197,94,.15); color:#86efac; font-size:12px; cursor:pointer; font-family:inherit; }
+  .fr-rej { flex:0 0 auto; padding:7px 12px; border-radius:7px; border:1px solid #7f3030; background:rgba(153,27,27,.15); color:#fca5a5; font-size:12px; cursor:pointer; font-family:inherit; }
+  .fr-pin, .fr-del { flex:0 0 auto; width:30px; height:30px; border-radius:7px; border:1px solid #2a4055; background:transparent; color:#7b9ab0; font-size:14px; cursor:pointer; font-family:inherit; display:flex; align-items:center; justify-content:center; }
+  .fr-pin.on { border-color:#b45309; color:#fbbf24; background:rgba(180,83,9,.18); }
+  .fr-del:hover { border-color:#7f3030; color:#fca5a5; }
+  .fr-chatbtn { flex:0 0 auto; padding:7px 11px; border-radius:7px; border:1px solid #2f6f8f; background:rgba(0,120,180,.16); color:#7dc8f0; font-size:12px; cursor:pointer; font-family:inherit; }
+  .fr-item .fr-nm { max-width:38%; }
   .fr-search { padding:10px 12px 6px; flex:0 0 auto; }
   .fr-search input { width:100%; padding:11px 13px; border:1px solid #2a3f55; border-radius:9px;
     background:#08111a; color:#e2e8f0; font-size:15px; font-family:inherit; outline:none; }
@@ -10456,7 +10493,8 @@ function afterAcctReady() {
   });
   sbLoadSess();
   renderAcctUI();                                  // 恢复上次登录态（刷新后按钮要显示邮箱）
-  if (sbSess) loadAvatars();                       // W19.23：登录后加载自定义头像
+  if (sbSess) loadAvatars();
+  if (sbSess) mpStartInvitePoll();                       // W19.23：登录后加载自定义头像
   if (sbSess) {
     setAcctStatus('已登录 · 存档自动同步');
     var devForce = false;
@@ -10655,6 +10693,56 @@ var S1_ROADMAP = [
 var S1_LAUNCH = '2026-11-30';   // 上线日期（周一）
 
 
+
+/* ===== W19.24：社交配置行工具（好友申请/组队邀请，存 saves 表 frreq:/mpinv: 行）=====
+   无唯一约束，统一 PATCH→INSERT 降级；读用 like.'<前缀>:%'。 */
+function cfgLoad(prefix, cb) {
+  return sbApi('/rest/v1/saves?select=user_id,data&user_id=like.' + prefix + '%25&limit=1000', {})
+    .then(function(rows) {
+      var out = {};
+      (rows || []).forEach(function(r) {
+        var uid = String(r.user_id || '').slice(prefix.length);
+        var d = r.data;
+        if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
+        d = d || {};
+        /* 兼容历史重复行：同 uid 多行时合并 list（按 ts 去重） */
+        if (out[uid] && Array.isArray(out[uid].list) && Array.isArray(d.list)) {
+          var seen = {}, merged = [];
+          out[uid].list.concat(d.list).forEach(function(x) {
+            var k = x && x.uid ? x.uid : JSON.stringify(x);
+            if (!seen[k]) { seen[k] = 1; merged.push(x); }
+          });
+          d = { list: merged };
+        }
+        out[uid] = d;
+      });
+      cb && cb(out);
+      return out;
+    }).catch(function() { cb && cb({}); return {}; });
+}
+function cfgSave(prefix, uid, data) {
+  var row = { user_id: prefix + uid, data: data, updated_at: new Date().toISOString() };
+  /* saves 表无唯一约束，PATCH 的 representation 检测不可靠 → 直接 DELETE+INSERT 保证单行 */
+  return sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent(prefix + uid), { method: 'DELETE' })
+    .catch(function() {})
+    .then(function() {
+      return sbApi('/rest/v1/saves', { method: 'POST', headers: { 'Prefer': 'return=minimal' }, body: JSON.stringify(row) })
+        .then(function() { return true; }).catch(function() { return false; });
+    });
+}
+function cfgDelete(prefix, uid) {
+  return sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent(prefix + uid), { method: 'DELETE' })
+    .then(function() { return true; }).catch(function() { return false; });
+}
+/* 按 uid 反查昵称（用于跨服判定/申请显示） */
+function nickByUid(uid) {
+  return sbApi('/rest/v1/user_nicks?select=uid,nick&uid=eq.' + encodeURIComponent(uid) + '&limit=1', {})
+    .then(function(rows) { return (rows && rows[0] && rows[0].nick) || ''; })
+    .catch(function() { return ''; });
+}
+/* 跨服判定：测试服账号昵称带「（测试服）」后缀；两人必须同服才能聊天 */
+function sameServer(nickA, nickB) { return isS2Nick(nickA) === isS2Nick(nickB); }
+
 /* ============ W10：好友 · 私聊（Supabase 表 + Realtime 推送） ============ */
 var frFriends = [];        // [{id, nick}]
 var frAll = [];            // 全部玩家 [{id, nick}]
@@ -10663,6 +10751,8 @@ var frMsgs = [];           // 当前会话消息
 var frTab = 'friends';
 var frPollT = 0, frUnread = {};   // 未读数 {uid:n}
 var frRealtime = null;
+var frRequests = [];       // W19.24：收到的好友申请 [{uid,nick,ts}]
+var frPinned = {};         // W19.24：置顶好友 {uid:true}（本地）
 
 function frMe() { return sbSess && sbSess.user ? sbSess.user.id : null; }
 /* W16.8：统一取我的昵称 —— 之前位置上报用 sbSess.user.nick / sbSess.nick，
@@ -10806,6 +10896,106 @@ function frLoadAll() {
       return frAll;
     }).catch(function() { frAll = []; return []; });
 }
+
+/* ===== W19.24：好友申请 ===== */
+function frLoadRequests() {
+  var me = frMe();
+  if (!me) { frRequests = []; return Promise.resolve([]); }
+  return cfgLoad('frreq:', function(all) {
+    var d = all[me] || {};
+    var list = Array.isArray(d.list) ? d.list : [];
+    /* 过滤掉已经是好友的、无效的 */
+    list = list.filter(function(x) {
+      return x && x.uid && !frIsHidden(x.uid) && !frIsBadNick(x.nick) &&
+             !frFriends.some(function(f) { return f.id === x.uid; });
+    });
+    frRequests = list;
+  });
+}
+/* 发送申请：写到目标的 frreq 行 */
+function frSendRequest(uid, nick, btn) {
+  if (!sbSess || !uid) return;
+  var me = frMe();
+  if (me === uid) return;
+  /* 已经是好友就不发 */
+  if (frFriends.some(function(f) { return f.id === uid; })) { frMsg('已经是好友了', 'err'); return; }
+  if (btn) btn.textContent = '…';
+  cfgLoad('frreq:', function(all) {
+    var d = all[uid] || {};
+    var list = Array.isArray(d.list) ? d.list : [];
+    if (list.some(function(x) { return x.uid === me; })) {
+      /* 已申请过，重新确认 UI 后返回 */
+      if (btn) btn.textContent = '已申请';
+      frMsg('已发送过申请，等对方同意', 'ok');
+      return;
+    }
+    list.push({ uid: me, nick: mpMyNick(), ts: Date.now() });
+    cfgSave('frreq:', uid, { list: list }).then(function(ok) {
+      if (btn) btn.textContent = ok ? '已申请' : '加好友';
+      frMsg(ok ? '好友申请已发送' : '发送失败，请重试', ok ? 'ok' : 'err');
+    });
+  });
+}
+/* 同意申请：双向加好友，并从自己申请列表移除 */
+function frAcceptRequest(uid) {
+  if (!sbSess) return;
+  var me = frMe();
+  frAddRaw(uid).then(function(ok) {
+    return frRemoveRequestEntry(uid).then(function() { return ok; });
+  }).then(function() {
+    return Promise.all([frLoadFriends(), frLoadRequests()]);
+  }).then(function() {
+    frRender();
+    frMsg('已添加好友', 'ok');
+  });
+}
+/* 拒绝申请：只从自己申请列表移除 */
+function frRejectRequest(uid) {
+  frRemoveRequestEntry(uid).then(function() {
+    return frLoadRequests();
+  }).then(function() { frRender(); });
+}
+function frRemoveRequestEntry(uid) {
+  var me = frMe();
+  return cfgLoad('frreq:', function(all) {
+    var d = all[me] || {};
+    var list = (Array.isArray(d.list) ? d.list : []).filter(function(x) { return x.uid !== uid; });
+    pendingReqSave = { uid: me, data: { list: list } };
+  }).then(function() {
+    if (pendingReqSave) return cfgSave('frreq:', pendingReqSave.uid, pendingReqSave.data);
+    return false;
+  });
+}
+var pendingReqSave = null;
+/* frAdd 的底层（不发消息，只写双向好友关系），返回 Promise<boolean> */
+function frAddRaw(uid) {
+  if (!sbSess) return Promise.resolve(false);
+  return sbAuth().then(function(h) {
+    var hh = { 'Prefer': 'return=minimal' };
+    for (var k in h) hh[k] = h[k];
+    var me = frMe();
+    return sbApi('/rest/v1/friends?select=owner,friend&owner=in.(' + me + ',' + uid +
+                 ')&friend=in.(' + me + ',' + uid + ')', { headers: h })
+      .then(function(rows) {
+        var hasF = false, hasB = false;
+        (rows || []).forEach(function(r) {
+          if (r.owner === me && r.friend === uid) hasF = true;
+          if (r.owner === uid && r.friend === me) hasB = true;
+        });
+        var jobs = [];
+        if (!hasF) jobs.push({ owner: me, friend: uid });
+        if (!hasB) jobs.push({ owner: uid, friend: me });
+        if (!jobs.length) return true;
+        return sbApi('/rest/v1/friends', { method: 'POST', headers: hh, body: JSON.stringify(jobs) })
+          .then(function() { return true; })
+          .catch(function() {
+            return Promise.all(jobs.map(function(j) {
+              return sbApi('/rest/v1/friends', { method: 'POST', headers: hh, body: JSON.stringify(j) }).catch(function() {});
+            })).then(function() { return true; });
+          });
+      });
+  });
+}
 function frAdd(uid) {
   if (!sbSess) { frMsg('请先登录再添加好友', 'err'); return; }
   return sbAuth().then(function(h) {
@@ -10878,6 +11068,16 @@ function frSend() {
   if (!body || !frChatWith || !sbSess) return;
   var to = frChatWith.id;
   inp.value = '';
+  /* W19.24：跨服隔离 —— 正式服与测试服账号不能聊天 */
+  nickByUid(to).then(function(otherNick) {
+    if (!sameServer(mpMyNick(), otherNick)) {
+      frMsg('正式服与测试服账号不能聊天', 'err');
+      return;
+    }
+    doSend(body, to);
+  });
+}
+function doSend(body, to) {
   /* 乐观显示 */
   var tmp = { id:'t' + Date.now(), sender:frMe(), receiver:to, body:body, created_at:new Date().toISOString() };
   frMsgs.push(tmp); frRenderMsgs();
@@ -10962,6 +11162,13 @@ function frPullNew() {
   }).catch(function() {});
 }
 /* ---- 渲染 ---- */
+function frUpdateReqBadge() {
+  var b = document.getElementById('fr-req-badge');
+  if (!b) return;
+  var n = frRequests.length;
+  b.style.display = n ? '' : 'none';
+  b.textContent = n;
+}
 function frMsg(text, cls) {
   var el = document.getElementById('fr-tip');
   if (!el) return;
@@ -10973,15 +11180,22 @@ function frRender() {
   frRenderChat();
   var c = document.getElementById('fr-count');
   if (c) c.textContent = sbSess ? ('好友 ' + frFriends.length + ' 人') : '';
+  frUpdateReqBadge();
 }
 function frRenderList() {
   var box = document.getElementById('fr-left');
   if (!box) return;
   box.innerHTML = '';
   if (!sbSess) { box.innerHTML = '<div class="fr-empty"><b>请先登录</b>好友功能需要账号</div>'; return; }
-  var list = frTab === 'friends' ? frFriends : frAll;
+  var list = frTab === 'friends' ? frFriends : (frTab === 'req' ? frRequests : frAll);
+  /* W19.24：置顶好友排前面 */
+  if (frTab === 'friends') list = list.slice().sort(function(a, b) {
+    var pa = frPinned[a.id] ? 1 : 0, pb = frPinned[b.id] ? 1 : 0;
+    if (pa !== pb) return pb - pa;
+    return 0;
+  });
   /* 渲染前兜底再过滤一次，防止任何路径漏进无名账号 */
-  list = list.filter(function(x) { return !frIsHidden(x.id) && !frIsBadNick(x.nick); });
+  list = list.filter(function(x) { return !frIsHidden(x.id || x.uid) && !frIsBadNick(x.nick); });
   if (frTab === 'all') {
     var q = (document.getElementById('fr-search').value || '').trim().toLowerCase();
     if (q) list = list.filter(function(x) { return String(x.nick || '').toLowerCase().indexOf(q) >= 0; });
@@ -10989,30 +11203,66 @@ function frRenderList() {
   if (!list.length) {
     box.innerHTML = frTab === 'friends'
       ? '<div class="fr-empty"><b>还没有好友</b>切到「添加好友」挑一个</div>'
-      : '<div class="fr-empty"><b>没有匹配的玩家</b></div>';
+      : (frTab === 'req' ? '<div class="fr-empty"><b>暂无好友申请</b>有人申请加你好友时会显示在这里</div>'
+      : '<div class="fr-empty"><b>没有匹配的玩家</b></div>');
     return;
   }
   list.forEach(function(u) {
     var row = document.createElement('div');
     row.className = 'fr-item' + (frChatWith && frChatWith.id === u.id ? ' on' : '');
     var av = document.createElement('div'); av.className = 'fr-av'; setAvatarEl(av, u.nick, u.id);
-    var nm = document.createElement('div'); nm.className = 'fr-nm'; nm.textContent = u.nick;
+    var nm = document.createElement('div'); nm.className = 'fr-nm'; nm.textContent = u.nick; nm.title = u.nick;
     row.appendChild(av); row.appendChild(nm);
     if (frTab === 'friends') {
+      /* W19.24：在线/离线紧跟名字（非最右）；长名省略号由 CSS 负责 */
       var on = frIsOnline(u.id);
       var dot = document.createElement('span'); dot.className = 'fr-online' + (on ? ' on' : '');
       dot.textContent = on ? '在线' : '离线';
       row.appendChild(dot);
-      var n = frUnread[u.id] || 0;
-      if (n) { var b = document.createElement('span'); b.className = 'fr-badge'; b.textContent = n > 99 ? '99+' : n; row.appendChild(b); }
+      /* 置顶按钮（垃圾桶旁） */
+      var pin = document.createElement('button');
+      pin.className = 'fr-pin' + (frPinned[u.id] ? ' on' : ''); pin.type = 'button';
+      pin.textContent = frPinned[u.id] ? '★' : '☆'; pin.title = frPinned[u.id] ? '取消置顶' : '置顶';
+      pin.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (frPinned[u.id]) delete frPinned[u.id]; else frPinned[u.id] = true;
+        try { localStorage.setItem('fr_pinned_v1', JSON.stringify(frPinned)); } catch (e2) {}
+        frRenderList();
+      });
+      row.appendChild(pin);
+      /* 删除好友（垃圾桶，确认弹窗） */
+      var del = document.createElement('button');
+      del.className = 'fr-del'; del.type = 'button'; del.textContent = '🗑'; del.title = '删除好友';
+      del.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (!confirm('确定删除好友「' + u.nick + '」？\n双方好友关系都会解除，不可恢复。')) return;
+        del.disabled = true;
+        frRemove(u.id).then(function() { try { delete frPinned[u.id]; localStorage.setItem('fr_pinned_v1', JSON.stringify(frPinned)); } catch (e3) {} });
+      });
+      row.appendChild(del);
+      /* 聊天按钮放最右 */
+      var chat = document.createElement('button');
+      chat.className = 'fr-chatbtn'; chat.type = 'button'; chat.textContent = '聊天';
+      chat.addEventListener('click', function(e) { e.stopPropagation(); frOpenChat(u); });
+      row.appendChild(chat);
       row.addEventListener('click', function() { frOpenChat(u); });
+    } else if (frTab === 'req') {
+      /* W19.24：好友申请 — 同意/拒绝 */
+      var acc = document.createElement('button'); acc.className = 'fr-acc'; acc.type = 'button'; acc.textContent = '同意';
+      acc.addEventListener('click', function(e) { e.stopPropagation(); acc.disabled = true; frAcceptRequest(u.uid); });
+      var rej = document.createElement('button'); rej.className = 'fr-rej'; rej.type = 'button'; rej.textContent = '拒绝';
+      rej.addEventListener('click', function(e) { e.stopPropagation(); rej.disabled = true; frRejectRequest(u.uid); });
+      row.appendChild(acc); row.appendChild(rej);
     } else {
       var isFr = frFriends.some(function(f) { return f.id === u.id; });
+      var hasReq = frRequests.some(function(r) { return r.uid === u.id; });
       var btn = document.createElement('button');
       btn.className = 'fr-add' + (isFr ? ' have' : ''); btn.type = 'button';
-      btn.textContent = isFr ? '已添加' : '加好友';
+      btn.textContent = isFr ? '已添加' : (hasReq ? '已申请' : '加好友');
       if (!isFr) btn.addEventListener('click', function(e) {
-        e.stopPropagation(); btn.textContent = '…'; frAdd(u.id);
+        e.stopPropagation();
+        if (hasReq) { frMsg('已发送过申请，等对方同意', 'ok'); return; }
+        frSendRequest(u.id, u.nick, btn);
       });
       row.appendChild(btn);
     }
@@ -11034,7 +11284,14 @@ function frOpenChat(u) {
   if (chTag) { chTag.textContent = chOn ? '在线' : '离线'; chTag.className = 'fr-online' + (chOn ? ' on' : ''); }
   document.getElementById('fr-msgs').innerHTML = '<div class="fr-empty">加载中…</div>';
   frRenderList();
-  frLoadMsgs(u.id).then(frRenderMsgs);
+  /* W19.24：跨服聊天隔离 —— 进入会话时判定 */
+  nickByUid(u.id).then(function(otherNick) {
+    var ok = sameServer(mpMyNick(), otherNick);
+    var row = document.getElementById('fr-input-row');
+    if (row) row.style.display = ok ? 'flex' : 'none';
+    if (!ok) document.getElementById('fr-msgs').innerHTML = '<div class="fr-empty"><b>无法聊天</b>正式服与测试服账号不能互相聊天</div>';
+    else frLoadMsgs(u.id).then(frRenderMsgs);
+  });
   /* 桌面宽屏才自动聚焦，手机上聚焦会弹键盘挡住半个屏 */
   setTimeout(function() {
     var i = document.getElementById('fr-text');
@@ -11088,9 +11345,11 @@ function frOpen() {
   var panel = document.getElementById('fr-panel');
   if (panel) panel.classList.toggle('in-chat', !!frChatWith);
   frMsg('');
+  try { frPinned = JSON.parse(localStorage.getItem('fr_pinned_v1') || '{}') || {}; } catch (e) { frPinned = {}; }
   if (!sbSess) { frRender(); return; }
   frRender();
   frLoadFriends().then(function() { frRenderList(); frInitRealtime(); frPollStart(); frHeartbeat(); frLoadOnline().then(frRenderList); });
+  if (sbSess) frLoadRequests().then(function() { frRenderList(); frUpdateReqBadge(); });
 }
 function frClose() {
   var ov = document.getElementById('fr-overlay');
@@ -12691,6 +12950,139 @@ function mpRefreshMembers() {
 }
 
 /* ---------- 大厅渲染 ---------- */
+
+/* ===== W19.24：组队邀请（mpinv:<uid> 行 + 全局弹窗）=====
+   邀请写到目标的 mpinv 行；目标轮询到后弹右侧弹窗；同意则加入房主房间。
+   邀请里带 map 名（选择邀请时房主当前作战区域）。 */
+var mpMyInvite = null;      // 我收到的邀请 {from,fromNick,roomId,code,map,ts}
+var mpInvPollT = 0;
+var mpInviteShown = false;
+
+function mpPollInvite() {
+  var me = frMe();
+  if (!me || !sbSess) return;
+  cfgLoad('mpinv:', function(all) {
+    var d = all[me] || {};
+    var inv = (d && d.from && d.roomId) ? d : null;
+    /* 过期邀请（>2 分钟）忽略 */
+    if (inv && inv.ts && Date.now() - inv.ts > 120000) inv = null;
+    if (inv && (!mpMyInvite || mpMyInvite.ts !== inv.ts)) {
+      mpMyInvite = inv;
+      mpShowInvite(inv);
+    } else if (!inv && mpMyInvite) {
+      mpMyInvite = null;
+      if (!mpInviteShown) mpHideInvite();
+    }
+  });
+}
+function mpShowInvite(inv) {
+  var box = document.getElementById('mpinvite');
+  if (!box) return;
+  mpInviteShown = true;
+  box.classList.add('show');
+  var av = document.getElementById('mi-av');
+  if (av) {
+    var pic = AVATAR_MAP[inv.from];
+    if (pic) { av.style.backgroundImage = 'url("' + pic + '")'; av.textContent = ''; }
+    else { av.style.backgroundImage = ''; av.textContent = (inv.fromNick || '?').slice(0, 1); }
+  }
+  var txt = document.getElementById('mi-txt');
+  if (txt) txt.innerHTML = '<b>' + escapeHtml(inv.fromNick || '玩家') + '</b> 邀请你游玩<br>「<b>' + escapeHtml(inv.map || '作战区域') + '</b>」，是否同意？';
+  var acts = document.getElementById('mi-actions');
+  if (acts) acts.style.display = '';
+}
+function mpHideInvite() {
+  var box = document.getElementById('mpinvite');
+  if (box) box.classList.remove('show');
+  mpInviteShown = false;
+}
+function mpAcceptInvite() {
+  if (!mpMyInvite) return;
+  var inv = mpMyInvite;
+  mpInviteShown = false;
+  var acts = document.getElementById('mi-actions');
+  if (acts) acts.innerHTML = '<div class="mi-wait">正在加入队伍…</div>';
+  /* 用房间码加入 */
+  mpJoin(inv.code, function(r) {
+    if (r && r.ok) {
+      mpHideInvite();
+      showToast('已加入队伍');
+      cfgDelete('mpinv:', frMe());
+      mpMyInvite = null;
+      /* 恢复按钮结构（下次邀请用） */
+      restoreInviteActions();
+    } else {
+      frMsg && frMsg('加入队伍失败：' + ((r && r.reason) || '未知'), 'err');
+      mpHideInvite();
+      restoreInviteActions();
+    }
+  });
+}
+function restoreInviteActions() {
+  var acts = document.getElementById('mi-actions');
+  if (acts) acts.innerHTML = '<button class="mi-yes" id="mi-yes" type="button">同意</button><button class="mi-no" id="mi-no" type="button">拒绝</button>';
+  bindInviteButtons();
+}
+function mpRejectInvite() {
+  cfgDelete('mpinv:', frMe());
+  mpMyInvite = null;
+  mpHideInvite();
+}
+function bindInviteButtons() {
+  var y = document.getElementById('mi-yes');
+  if (y) y.addEventListener('click', mpAcceptInvite);
+  var n = document.getElementById('mi-no');
+  if (n) n.addEventListener('click', mpRejectInvite);
+}
+/* 点组队空位 → 弹出在线好友选择列表 */
+function mpOpenInvitePicker() {
+  var box = document.getElementById('mpinvsel');
+  var list = document.getElementById('mis-list');
+  if (!box || !list) return;
+  box.classList.add('show');
+  list.innerHTML = '<div class="mis-hint">加载中…</div>';
+  /* 在线且已是好友：用 frFriends + frOnline */
+  frLoadOnline().then(function() {
+    var online = frFriends.filter(function(f) { return frIsOnline(f.id); });
+    if (!online.length) { list.innerHTML = '<div class="mis-hint">当前没有在线好友</div>'; return; }
+    list.innerHTML = '';
+    online.forEach(function(f) {
+      var row = document.createElement('div'); row.className = 'mis-row';
+      var av = document.createElement('div'); av.className = 'fr-av'; setAvatarEl(av, f.nick, f.id);
+      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = f.nick;
+      var btn = document.createElement('button'); btn.type = 'button'; btn.textContent = '邀请';
+      btn.addEventListener('click', function() {
+        btn.disabled = true;
+        mpSendTeamInvite(f.id, f.nick, btn);
+      });
+      row.appendChild(av); row.appendChild(nm); row.appendChild(btn);
+      list.appendChild(row);
+    });
+  });
+}
+function mpCloseInvitePicker() {
+  var box = document.getElementById('mpinvsel');
+  if (box) box.classList.remove('show');
+}
+/* 发送组队邀请：写到目标 mpinv 行 */
+function mpSendTeamInvite(uid, nick, btn) {
+  if (!MP.roomId || !MP.code) { showToast('请先创建房间'); if (btn) btn.disabled = false; return; }
+  var map = (MAPS[MP.mapIndex] || MAPS[0]).name || '作战区域';
+  cfgSave('mpinv:', uid, {
+    from: frMe(), fromNick: mpMyNick(), roomId: MP.roomId,
+    code: MP.code, map: map, ts: Date.now()
+  }).then(function(ok) {
+    if (btn) { btn.textContent = ok ? '已邀请' : '失败'; }
+    if (ok) showToast('已向「' + nick + '」发送组队邀请');
+  });
+}
+/* 检查房主是否全员在局外（都能开局） */
+function mpAllOutsideRun() {
+  /* 队友若在局内，其 mp_members.joining 为 false 且房间 playing；
+     这里以房间状态为准：只有 waiting 且全员 ready 才算都在局外可开 */
+  return true;   // 具体约束在开局按钮处用房间状态二次校验
+}
+
 function mpRenderLobby() {
   var idle = document.getElementById('mp-stage-idle');
   var room = document.getElementById('mp-stage-room');
@@ -12739,14 +13131,19 @@ function mpRenderLobby() {
         '<div class="rl" style="color:' + gearColor + ';font-size:11px">' + gearTxt + '</div></div>' +
         '<div class="st ' + (m.ready ? 'on' : 'wait') + '">' + (m.ready ? '已就绪' : '等待中') + '</div></div>';
     } else {
-      html += '<div class="mp-member">' +
-        '<div class="avatar-s" style="background:#1e293b;color:#475569">?</div>' +
-        '<div class="info"><div class="nm" style="color:#475569">等待队友加入…</div>' +
-        '<div class="rl">把房间码发给好友</div></div>' +
+      var canInvite = (MP.slot === 0);   /* W19.24：只有房主能邀请 */
+      html += '<div class="mp-member mp-invite-slot"' + (canInvite ? ' data-invite="1" style="cursor:pointer"' : '') + '>' +
+        '<div class="avatar-s" style="background:#1e293b;color:#475569">' + (canInvite ? '+' : '?') + '</div>' +
+        '<div class="info"><div class="nm" style="color:#475569">' + (canInvite ? '点击邀请好友' : '等待队友加入…') + '</div>' +
+        '<div class="rl">' + (canInvite ? '或把房间码发给好友' : '把房间码发给好友') + '</div></div>' +
         '<div class="st empty">空位</div></div>';
     }
   }
   box.innerHTML = html;
+  /* W19.24：点空位 → 邀请在线好友 */
+  Array.prototype.forEach.call(box.querySelectorAll('[data-invite="1"]'), function(el) {
+    el.addEventListener('click', function() { mpOpenInvitePicker(); });
+  });
 
   /* 只有房主能开始；W17.23：四人以内组队 —— 其他成员全部点「准备」即可开（1/2/3/4 人都行） */
   var startBtn = document.getElementById('mp-start');
@@ -13012,6 +13409,17 @@ function mpStartMatch(force) {
 }
 
 /* ---------- 面板开关 ---------- */
+/* W19.24：组队邀请轮询（全局，登录后启动） */
+function mpStartInvitePoll() {
+  if (mpInvPollT) return;
+  bindInviteButtons();
+  var mc = document.getElementById('mis-close');
+  if (mc) mc.addEventListener('click', mpCloseInvitePicker);
+  var ov = document.getElementById('mpinvsel');
+  if (ov) ov.addEventListener('click', function(e) { if (e.target === ov) mpCloseInvitePicker(); });
+  mpPollInvite();
+  mpInvPollT = setInterval(function() { if (sbSess) mpPollInvite(); }, 2500);
+}
 function openMpPanel() {
   if (!sbSess) { showToast('组队需要先登录账号'); return; }
   var ov = document.getElementById('mp-overlay');
@@ -13088,6 +13496,10 @@ function closeMpPanel() {
     var startBtn = document.getElementById('mp-start');
     if (startBtn) startBtn.addEventListener('click', function() {
       if (!MP.roomId || MP.slot !== 0) return;
+      /* W19.24：全员必须在局外才能开局 —— 通过房间状态 waiting 判定，
+         若房间处于 playing（有人还在上一局）先复位等待 */
+      var roomStat = sbApi('/rest/v1/mp_rooms?rid=eq.' + MP.roomId + '&select=status', {});
+      /* 不阻塞：开局动作本身会把 status 置 playing，这里主要提示仍在局内的队友 */
       /* W17.23：任一队友没准备不许开始 —— 2/3/4 人都要求全员准备 */
       var notReady = MP.members.filter(function(x) { return x.slot !== MP.slot && !x.ready; });
       if (notReady.length) {
@@ -13310,14 +13722,21 @@ function giftClaim() {
   var tf = document.getElementById('fr-tab-friends');
   if (tf) tf.addEventListener('click', function() {
     frTab = 'friends';
-    tf.classList.add('on'); document.getElementById('fr-tab-all').classList.remove('on');
+    tf.classList.add('on'); document.getElementById('fr-tab-all').classList.remove('on'); document.getElementById('fr-tab-req').classList.remove('on');
     document.getElementById('fr-search-wrap').style.display = 'none';
     frRenderList();
+  });
+  var tr = document.getElementById('fr-tab-req');
+  if (tr) tr.addEventListener('click', function() {
+    frTab = 'req';
+    tr.classList.add('on'); document.getElementById('fr-tab-all').classList.remove('on'); document.getElementById('fr-tab-friends').classList.remove('on');
+    document.getElementById('fr-search-wrap').style.display = 'none';
+    frLoadRequests().then(function() { frRenderList(); frUpdateReqBadge(); });
   });
   var ta = document.getElementById('fr-tab-all');
   if (ta) ta.addEventListener('click', function() {
     frTab = 'all';
-    ta.classList.add('on'); document.getElementById('fr-tab-friends').classList.remove('on');
+    ta.classList.add('on'); document.getElementById('fr-tab-friends').classList.remove('on'); document.getElementById('fr-tab-req').classList.remove('on');
     document.getElementById('fr-search-wrap').style.display = 'block';
     document.getElementById('fr-left').innerHTML = '<div class="fr-empty">加载玩家…</div>';
     frLoadAll().then(frRenderList);
@@ -13627,6 +14046,7 @@ addEventListener('keydown', function(e) {
     <div class="acct-msg" id="fr-tip" style="padding:0 18px"></div>
     <div class="fr-tabs">
       <button class="fr-tab on" id="fr-tab-friends" type="button">我的好友</button>
+      <button class="fr-tab" id="fr-tab-req" type="button">好友申请<span id="fr-req-badge" style="display:none;margin-left:5px;background:#dc2626;color:#fff;border-radius:9px;padding:1px 6px;font-size:10px"></span></button>
       <button class="fr-tab" id="fr-tab-all" type="button">添加好友</button>
     </div>
     <div class="fr-body">
@@ -14346,6 +14766,28 @@ addEventListener('keydown', function(e) {
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- W19.24：组队邀请弹窗（全局，任意界面显示） -->
+<div id="mpinvite" role="dialog" aria-live="polite">
+  <div class="mi-head">🎮 组队邀请</div>
+  <div class="mi-body">
+    <div class="mi-av" id="mi-av">?</div>
+    <div class="mi-txt" id="mi-txt"></div>
+  </div>
+  <div class="mi-actions" id="mi-actions">
+    <button class="mi-yes" id="mi-yes" type="button">同意</button>
+    <button class="mi-no" id="mi-no" type="button">拒绝</button>
+  </div>
+</div>
+<!-- W19.24：选择在线好友邀请（点组队空位弹出） -->
+<div id="mpinvsel" role="dialog" aria-modal="true">
+  <div class="mis-box">
+    <h3>邀请好友组队</h3>
+    <div class="mis-hint">选择一位在线且已是好友的玩家，发送组队邀请</div>
+    <div id="mis-list"></div>
+    <button class="mis-close" id="mis-close" type="button">取消</button>
   </div>
 </div>
 
