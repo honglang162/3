@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.33 2026-12-20 19:00';   // S2测试服：跨年图改公共多人大厅(无需组队/随时插入/不限人数)+删15分钟时限+邀请弹窗假旋转修复+救起5秒无敌+麦克风权限诊断+联机锁血/卡墙角加固
+  var BUILD = 'W19.34 2026-12-20 19:20';   // S2测试服：去掉屏幕中央超大倒计时时钟+顶部「还有多久跨年」固定显示时:分:秒+正式模式严格按北京时间真实倒计时
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -8415,7 +8415,8 @@ function render() {
       var nySec = (typeof nyRemainSec === 'function') ? nyRemainSec() : 0;
       var nh = Math.floor(nySec / 3600), nm = Math.floor((nySec % 3600) / 60), nss = nySec % 60;
       label = '还有多久跨年 ';
-      tTxt = (nySec >= 3600 ? (nh + ':' + (nm<10?'0':'')+nm + ':') : '') + (nm<10?'0':'')+nm + ':' + (nss<10?'0':'')+nss;
+      /* W19.34：固定显示 时:分:秒（不足两位补零），前面始终带小时位 00: */
+      tTxt = (nh<10?'0':'')+nh + ':' + (nm<10?'0':'')+nm + ':' + (nss<10?'0':'')+nss;
       lowT = nySec <= 60;
     } else {
       leftSec = Math.max(0, Math.ceil((RUN_LIMIT_MS - (performance.now() - runStart)) / 1000));
@@ -8443,7 +8444,8 @@ function render() {
   ctx.fillStyle = '#94a3b8'; ctx.font = '12px ui-monospace, "Noto Sans Mono CJK SC", monospace';
   var survTxt = nyHud ? ('还有多久跨年 ' + (function(){var s=(typeof nyRemainSec==='function')?nyRemainSec():0;
       var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;
-      return (h>0?h+':':'')+(m<10?'0':'')+m+':'+(ss<10?'0':'')+ss;})())
+      /* W19.34：固定显示 时:分:秒，前面始终带小时位 00: */
+      return (h<10?'0':'')+h+':'+(m<10?'0':'')+m+':'+(ss<10?'0':'')+ss;})())
     : ('存活 ' + formatRunTime(performance.now() - runStart));
   ctx.fillText(survTxt + ' ｜ 击杀 ' + kills +
     ' ｜ 容器 ' + containersOpened + '/' + containers.length +
@@ -15228,6 +15230,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.34', t:'2026年12月20日 19:20', items:[
+    '去掉屏幕中央超大的倒计时时钟（保留顶部 HUD 的跨年倒计时、地图内烟花秀与祝福语）',
+    '顶部「还有多久跨年」统一显示 时:分:秒（前面固定带 00: 小时位，如 00:00:37）',
+    '正式跨年倒计时严格按北京时间（UTC+8）计算真实剩余秒数，逐秒走；仅测试按钮才用压缩秒数演示'
+  ] },
   { v:'W19.33', t:'2026年12月20日 19:00', items:[
     '跨年烟花广场改为公共多人大厅：无需组队、第一个进的人当房主自动开局，后面的人自动加入、随时插入、不限人数，大家一起放烟花互动',
     '跨年地图删除15分钟对局时限（永不迷失）',
@@ -16819,14 +16826,7 @@ html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none
 #ny-words .ny-sub { margin-top:8px; font-size:clamp(14px,3.4vw,30px); font-weight:800; color:#fff2c8;
   text-shadow:0 2px 10px rgba(0,0,0,.7); animation:nyPop 1.1s .15s cubic-bezier(.2,1.4,.4,1) both; }
 @keyframes nyPop { from{ transform:scale(.4) translateY(30px); opacity:0 } to{ transform:scale(1) translateY(0); opacity:1 } }
-/* 跨年倒计时时钟（局内 23:59 → 00:00，透明叠加在地图上） */
-#ny-clock { position:fixed; inset:0; z-index:61; pointer-events:none; display:none;
-  align-items:flex-start; justify-content:center; flex-direction:column; text-align:center; padding-top:10vh; }
-#ny-clock.show { display:flex; }
-#ny-clock .ny-clock-t { font-size:clamp(54px,15vw,150px); font-weight:900; letter-spacing:.04em; line-height:1;
-  color:#ffe08a; text-shadow:0 0 26px rgba(255,120,40,.9),0 6px 0 #b3121a,0 10px 40px rgba(0,0,0,.7); }
-#ny-clock .ny-clock-s { margin-top:10px; font-size:clamp(16px,4vw,34px); font-weight:800; color:#fff2c8;
-  text-shadow:0 2px 12px rgba(0,0,0,.8); }
+/* W19.34：已去掉屏幕中央的超大倒计时时钟（#ny-clock），仅保留顶部 HUD 的「还有多久跨年」 */
 #ny-countdown { position:fixed; inset:0; z-index:62; pointer-events:none; display:none;
   align-items:center; justify-content:center; font-size:clamp(60px,16vw,150px); font-weight:900; color:#ffe08a;
   text-shadow:0 0 30px rgba(255,120,40,.9),0 6px 0 #b3121a,0 10px 40px rgba(0,0,0,.7); }
@@ -16834,7 +16834,7 @@ html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none
 /* W19.31：烟花/祝福字/时钟跟随 CSS 假旋转 —— 竖屏手机整页 rotate(90deg) 时，
    用与 #rotate-stage 完全相同的变换，保证烟花、祝福语与地图本体方向一致，
    玩家横过手机看到的是完整正立的画面（祝福语横屏显示） */
-html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-clock, html.pl-rotated #ny-countdown {
+html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown {
   left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
   width:100dvh!important; height:100vw!important;
   transform:translate(-50%,-50%) rotate(90deg)!important;
@@ -16899,10 +16899,14 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-clock, ht
   var SHOW_MS  = 90000;   /* 烟花秀持续 90 秒后结束 */
   var countdown = { start:0, dur:0 };
 
+  /* W19.34：所有跨年时间判断统一按北京时间（UTC+8），不受设备/浏览器时区影响 */
+  var BJ_OFFSET_MS = 8 * 3600 * 1000;
+  function bjNow() { return new Date(Date.now() + BJ_OFFSET_MS); }
   function inWindowByDate(now) {
-    var m = now.getMonth() + 1, d = now.getDate(), h = now.getHours();
-    if (m === WIN_START.m && d === WIN_START.d && h >= WIN_START.h) return true;   /* 12/31 13:00 起 */
-    if (m === WIN_END.m && d === WIN_END.d && h < WIN_END.h) return true;          /* 1/1 07:00 前 */
+    var b = new Date((now ? now.getTime() : Date.now()) + BJ_OFFSET_MS);
+    var m = b.getUTCMonth() + 1, d = b.getUTCDate(), h = b.getUTCHours();
+    if (m === WIN_START.m && d === WIN_START.d && h >= WIN_START.h) return true;   /* 北京时间 12/31 13:00 起 */
+    if (m === WIN_END.m && d === WIN_END.d && h < WIN_END.h) return true;          /* 北京时间 1/1 07:00 前 */
     return false;
   }
   function nyWindowActive() { return TEST.on || inWindowByDate(new Date()); }
@@ -16911,17 +16915,19 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-clock, ht
     catch (e) { return false; }
   }
   function realMidnightPassed() {
-    var n = new Date();
-    return (n.getMonth() + 1 === 1 && n.getDate() === 1);   /* 真实 1/1 00:00 起 */
+    var b = bjNow();
+    return (b.getUTCMonth() === 0 && b.getUTCDate() === 1);   /* 北京时间 1/1 00:00 起 */
   }
-  /* W19.32：跨年剩余秒数（供 HUD 顶部把「对局时间」替换为「还有多久跨年」） */
+  /* W19.34：跨年剩余秒数（供 HUD 顶部把「对局时间」替换为「还有多久跨年」）
+     正式模式严格按北京时间距「次年 1/1 00:00（北京时间）」的真实秒数，逐秒走；
+     仅测试模式（点「测试烟花秀」按钮）才用压缩秒数演示。 */
   function nyRemainSec() {
     if (!TEST.on) {
-      /* 真实模式：距 1/1 00:00 的秒数 */
-      var n = new Date();
-      var t = new Date(n.getFullYear() + (n.getMonth() === 0 && n.getDate() === 1 ? 0 : 1), 0, 1, 0, 0, 0);
-      if (n.getMonth() === 0 && n.getDate() === 1) return 0;
-      return Math.max(0, Math.ceil((t.getTime() - n.getTime()) / 1000));
+      var b = bjNow();
+      if (b.getUTCMonth() === 0 && b.getUTCDate() === 1) return 0;   /* 北京时间已进入 1/1 */
+      /* 北京时间 y+1/1/1 00:00 = UTC y/12/31 16:00 */
+      var target = Date.UTC(b.getUTCFullYear(), 11, 31, 16, 0, 0);
+      return Math.max(0, Math.ceil((target - Date.now()) / 1000));
     }
     /* 测试模式：倒计时阶段按压缩进度给出「显示的剩余秒」（23:59→00:00 共 60 秒） */
     if (TEST.phase === 'countdown') return Math.max(0, Math.ceil((1 - Math.min(1, (Date.now() - countdown.start) / countdown.dur)) * 60));
@@ -17096,27 +17102,10 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-clock, ht
   }
   window.nyStartShow = nyStartShow;
 
-  /* ---------- W19.31 局内跨年时钟（地图里显示 23:59 → 00:00） ---------- */
-  function ensureClock() {
-    var c = document.getElementById('ny-clock');
-    if (!c) {
-      c = document.createElement('div'); c.id = 'ny-clock';
-      c.innerHTML = '<div class="ny-clock-t" id="ny-clock-t">23:59:00</div><div class="ny-clock-s" id="ny-clock-s">距离 2026 跨年还有 1 分钟</div>';
-      document.body.appendChild(c);
-    }
-    return c;
-  }
-  function updateClock(frac) {
-    var c = ensureClock();
-    var t = document.getElementById('ny-clock-t'), s = document.getElementById('ny-clock-s');
-    /* frac 0→1：23:59:00 → 00:00:00（压缩显示整分钟的走动） */
-    var total = Math.round((1 - Math.min(1, frac)) * 60);
-    var hh = 23, mm = 59, ss = total;
-    if (total <= 0) { hh = 0; mm = 0; ss = 0; }
-    if (t) t.textContent = (hh<10?'0':'')+hh + ':' + (mm<10?'0':'')+mm + ':' + (ss<10?'0':'')+ss;
-    if (s) s.textContent = total > 0 ? ('距离 2026 跨年还有 ' + total + ' 秒') : '新年快乐！烟花秀开始！';
-    c.classList.add('show');
-  }
+  /* ---------- W19.34：按用户要求去掉屏幕中央的超大倒计时时钟 ----------
+     顶部 HUD 的「还有多久跨年 时:分:秒」保留，地图内烟花秀与祝福语保留；
+     函数保留为空实现，维持倒计时状态机的调用点不变。 */
+  function updateClock() { /* 已停用：不再创建/显示 #ny-clock 超大时钟 */ }
   function hideClock() { var c = document.getElementById('ny-clock'); if (c) c.classList.remove('show'); }
   function startCountdown() {
     /* 进局后触发：先摆出 23:59 时钟，倒计时到 00:00 才调用烟花秀 */
@@ -17243,14 +17232,13 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-clock, ht
         updateClock(frac);
         if (frac >= 1) { TEST.phase = 'show'; hideClock(); nyStartShow(); }
       }
-      /* W19.32 真实模式（非测试）：秒数按真实时间走——
-         距零点 ≤60 秒时在地图里显示真实倒计时时钟，逐秒递减；零点整放烟花秀 */
+      /* W19.34 正式模式（非测试）：严格按北京时间逐秒走——
+         顶部 HUD 的「还有多久跨年」显示真实剩余 时:分:秒；零点整（北京时间）放烟花秀。
+         大时钟已按用户要求去掉，updateClock 仅保留调用点。 */
       if (!TEST.on && !show.running) {
         var realSec = nyRemainSec();
         if (realSec <= 60) {
-          updateClock(realSec / 60);   /* 真实剩余秒，逐秒走 */
-        } else if (document.getElementById('ny-clock')) {
-          document.getElementById('ny-clock').classList.remove('show');
+          updateClock(realSec / 60);   /* 保留调用点：超大时钟已停用 */
         }
         if (realMidnightPassed()) { TEST.phase = 'show'; hideClock(); nyStartShow(); }
       }
