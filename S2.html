@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.24 2026-12-20 16:00';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
+  var BUILD = 'W19.30 2026-12-20 17:00';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2010,6 +2010,7 @@
           <button id="skin-open" class="lb-big-btn" type="button">🎨 图形币 · 皮肤<small id="skin-open-sub">图形币 0 · 购买外观</small></button>
           <button id="music-open" class="lb-big-btn mu" type="button">🎵 点歌模式<small id="music-open-sub">全网搜歌 · 选背景音乐</small></button>
           <button id="apk-dl" class="lb-big-btn apk" type="button">📱 下载安装包<small id="apk-dl-sub">安卓安装包 · 点击直接下载</small></button>
+          <button id="ny-test-btn" class="lb-big-btn" type="button" style="border-color:#e8b84b;background:linear-gradient(180deg,rgba(150,22,28,.9),rgba(96,8,14,.95))">🧨 测试烟花秀<small>模拟跨年 · 3秒后烟花秀</small></button>
         </div>
       </div>
       <div class="profile-card">
@@ -2047,6 +2048,7 @@
           <button class="map-mini" type="button" data-map="1">废弃工业区<br>中风险</button>
           <button class="map-mini" type="button" data-map="2">港口仓储区<br>超高风险</button>
           <button class="map-mini" type="button" data-map="3" id="map-mini-night">🌙 暗夜封锁区<br>绝密 · 战备3万</button>
+          <button class="map-mini" type="button" data-map="4" id="map-mini-newyear">🧨 跨年烟花广场<br>限时 · 跨年</button>
         </div>
       </section>
 
@@ -3083,6 +3085,11 @@ function createItem(def) {
 }
 function randomItem(source, weights) {
   var rarity = rollRarity(weights || {common:55,uncommon:28,rare:13,epic:3,legendary:1,mythic:0.2});
+  /* W19.30：跨年地图「摸啥都出金/红」—— 任何来源的物品强制升级为传说/红色。
+     用 lootRng() 保持联机同种子两端一致；东洲之星/手办是 createItem 直出，不受影响。 */
+  if (selectedMap && selectedMap.id === 'newyear') {
+    rarity = lootRng() < 0.78 ? 'legendary' : 'mythic';
+  }
   // 除东洲之星（exclusive）与安全箱本体（不可拾取）外，所有物品都能在任意来源出，只是概率不同
   var pool = ITEM_DEFS.filter(function(d) {
     return d.rarity === rarity && !d.exclusive && !d.noSell && d.equip !== 'safebox' &&
@@ -6316,6 +6323,22 @@ function emitNoise(x, y, radius) {
 }
 
 function shoot() {
+  /* W19.30 S2 跨年地图：烟花枪 —— 不消耗子弹、无伤害、发射彩色烟花 */
+  if (typeof nyIsActive === 'function' && nyIsActive()) {
+    if (fireCd > 0) return;
+    mag--; if (mag < 0) mag = MAG_SIZE;              // 烟花枪自动续弹，不卡壳
+    fireCd = FIRE_GAP; shotsFired++;
+    var _nyc = ['#ff4d4f','#ffd166','#4ade80','#60a5fa','#c084fc','#f472b6','#fff1a8'];
+    var _col = _nyc[Math.floor(Math.random() * _nyc.length)];
+    var _a = player.angle + (Math.random() - .5) * 0.12;
+    var _sp = 620;
+    bullets.push({ x: player.x + Math.cos(player.angle) * 24, y: player.y + Math.sin(player.angle) * 24,
+      vx: Math.cos(_a) * _sp, vy: Math.sin(_a) * _sp, life: 0.9, fromEnemy: false, dmg: 0,
+      firework: true, color: _col, range: 700, flown: 0 });
+    shake = Math.min(shake + 0.6, 3); muzzle = 0.03;
+    sfx('shoot');
+    return;
+  }
   /* S2/S3：必须先装备子弹才能开火 —— 没装备（或子弹等级异常）直接拒绝 */
   if (!(ownedAmmo.indexOf(ammoLevel) >= 0)) {
     if (!shoot_noammo_warned) { shoot_noammo_warned = true; showToast('未装备子弹，无法开火！去商店购买或在局内摸到子弹后装备'); setTimeout(function(){ shoot_noammo_warned=false; }, 2500); }
@@ -7271,12 +7294,17 @@ function updateAI(a, dt) {
       a.aimT = seen ? a.aimT + dt : 0;
       if (a.fireCd <= 0 && seen && a.aimT > (a.react || 0)) {
         a.fireCd = a.fireGap;
-        var err = (Math.random() - .5) * (a.spread || 0.12);
-        var aa = a.angle + err, bs = a.bulletSpeed || 520;
-        bullets.push({ x: a.x + Math.cos(a.angle) * 24, y: a.y + Math.sin(a.angle) * 24,
-          vx: Math.cos(aa) * bs, vy: Math.sin(aa) * bs, life: 1.8, fromEnemy: true, dmg: a.dmg,
-          range: (a.attackRange || 340) + 80,
-          tgtAlly: (ct && !ct.local) ? ct.id : null });   // W14.4：这一枪打的是谁
+        if (typeof nyIsActive === 'function' && nyIsActive()) {
+          /* W19.30：跨年地图人机也换烟花枪，只往天上放烟花，不伤人 */
+          if (typeof nyAiFirework === 'function') nyAiFirework(a);
+        } else {
+          var err = (Math.random() - .5) * (a.spread || 0.12);
+          var aa = a.angle + err, bs = a.bulletSpeed || 520;
+          bullets.push({ x: a.x + Math.cos(a.angle) * 24, y: a.y + Math.sin(a.angle) * 24,
+            vx: Math.cos(aa) * bs, vy: Math.sin(aa) * bs, life: 1.8, fromEnemy: true, dmg: a.dmg,
+            range: (a.attackRange || 340) + 80,
+            tgtAlly: (ct && !ct.local) ? ct.id : null });   // W14.4：这一枪打的是谁
+        }
       }
     } else {
       moveAI(a, tgt.x, tgt.y, dt, 1);
@@ -7511,6 +7539,20 @@ function update(dt) {
   /* 子弹 */
   for (var bi = bullets.length - 1; bi >= 0; bi--) {
     var b = bullets[bi];
+    /* W19.30 S2 跨年地图：所有子弹都当烟花处理 —— 无任何伤害，飞行中抛彩色火花，到期绽放 */
+    if (typeof nyIsActive === 'function' && nyIsActive() && (b.firework || b.fromEnemy)) {
+      b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      if (typeof nyFireworkTrail === 'function') nyFireworkTrail(b);
+      if (b.life <= 0) { if (typeof nyFireworkBurst === 'function') nyFireworkBurst(b.x, b.y, b.color); bullets.splice(bi, 1); continue; }
+      for (var nwj = 0; nwj < walls.length; nwj++) {
+        var nw = walls[nwj];
+        if (b.x > nw.x && b.x < nw.x + nw.w && b.y > nw.y && b.y < nw.y + nw.h) {
+          if (typeof nyFireworkBurst === 'function') nyFireworkBurst(b.x, b.y, b.color);
+          bullets.splice(bi, 1); break;
+        }
+      }
+      continue;
+    }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     var dead = b.life <= 0;
     // W6：超出有效射程的子弹失效（步枪打不远、精确步枪打得远）
@@ -8868,6 +8910,19 @@ var keyRoomDoors = [];     /* 本局所有还没刷开的房卡门（可交互�
   KEY_ROOM_PLANS.night = (KEY_ROOM_PLANS.port || []).map(function (p) { return cp(p); });
   CARD_SWIPE_COST.night = 3;
 })();
+/* W19.30 S2 跨年地图：复用港口布局，地面改成喜庆红（跨年夜烟花广场） */
+(function () {
+  function cp(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
+  MAP_WALL_SETS.newyear = (MAP_WALL_SETS.port || []).map(function (w) { return { x:w.x, y:w.y, w:w.w, h:w.h }; });
+  MAP_PLANS.newyear = { ground:'#4a0d13',
+    pts:(MAP_PLANS.port.pts || []).map(function (p) { return p.slice(); }),
+    types:(MAP_PLANS.port.types || []).slice() };
+  MAP_ZONE_SETS.newyear = (MAP_ZONE_SETS.port || []).map(function (z) { return cp(z); });
+  MAP_EXTRACT_SETS.newyear = (MAP_EXTRACT_SETS.port || []).map(function (e) { return cp(e); });
+  MAP_CONTAINER_SETS.newyear = (MAP_CONTAINER_SETS.port || []).slice();
+  KEY_ROOM_PLANS.newyear = (KEY_ROOM_PLANS.port || []).map(function (p) { return cp(p); });
+  CARD_SWIPE_COST.newyear = 0;   /* 跨年图房门免费开，纯图个喜庆 */
+})();
 var MAPS = [
   /* W16.22：顺序即等级门槛顺序——低风险 → 中风险 → 超高风险 */
   { id:'radar', name:'山地雷达站', gearMax:7000, unlocked:true, size:'3200 × 2000',
@@ -8890,7 +8945,13 @@ var MAPS = [
     risk:'绝密', lootLabel:'爆率极高', starChance:0.001, aiDiff:1.5, night:true,
     lootMul:{ common:0.6, uncommon:0.8, rare:2.6, epic:3.2, legendary:3.4, mythic:3.0 },
     aiDist:{ factory:{scav:4,pmc:5,sniper:2}, depot:{scav:3,pmc:5,sniper:2}, airport:{scav:3,pmc:4,sniper:2} },
-    desc:'入夜后的封锁区，能见度极低——没有夜视仪几乎看不清十米外。重兵巡逻，红货遍地，是绝密级玩家的终极舞台。' }
+    desc:'入夜后的封锁区，能见度极低——没有夜视仪几乎看不清十米外。重兵巡逻，红货遍地，是绝密级玩家的终极舞台。' },
+  /* ===== W19.30 S2 跨年地图（12/31 13:00 — 1/1 07:00 限时开放）===== */
+  { id:'newyear', name:'跨年烟花广场', gearMin:0, unlocked:true, size:'3200 × 2000',
+    risk:'跨年', lootLabel:'摸啥都出金/红', starChance:0.05, aiDiff:1, newyear:true,
+    lootMul:{ common:0.005, uncommon:0.01, rare:0.05, epic:0.5, legendary:60, mythic:40 },
+    aiDist:{ factory:{scav:4,pmc:2,sniper:1}, depot:{scav:3,pmc:3,sniper:1}, airport:{scav:3,pmc:2,sniper:1} },
+    desc:'🧨 跨年烟花广场——全图张灯结彩，人人手持烟花枪，只会放烟花不打人。摸任何容器都狂出金/红，1月1日零点整全地图燃放跨年烟花秀。限时开放：12月31日13:00 至 1月1日07:00。' }
 ];
 /* W16.22：按存档里记住的地图恢复选中（loadGame 在 MAPS 定义之前执行，所以在这里落地） */
 var selectedMap = MAPS.filter(function(m) { return m.id === savedMapId; })[0] || MAPS[0];
@@ -9063,14 +9124,18 @@ function renderMapCard() {
     '<i style="color:#7dd3fc">装备 ' + gearLimitText(selectedMap) + '</i>';
   var hint = document.getElementById('map-level-hint');
   if (hint) hint.textContent = selectedMap.risk + ' · 自由进入';
+  var nyOn = (typeof nyWindowActive === 'function' && nyWindowActive());
   Array.prototype.forEach.call(document.querySelectorAll('#map-grid .map-mini'), function(btn) {
     var m = MAPS[+btn.dataset.map];
     if (!m) return;
+    var disabled = nyOn && m.id !== 'newyear';
     btn.classList.toggle('active', m === selectedMap);
-    btn.classList.remove('locked');
-    btn.innerHTML = (m.night ? '🌙 ' : '') + m.name + '<br>' + (m.night ? '绝密 · 战备3万' : m.risk);
-    btn.title = m.name + ' · ' + m.risk + ' · 战备 ' + gearLimitText(m) + '\n' + (m.desc || '');
+    btn.classList.toggle('locked', disabled);
+    var nyTag = m.newyear ? (nyOn ? '🧨 进行中' : '🧨 限时开放') : '';
+    btn.innerHTML = (m.night ? '🌙 ' : (m.newyear ? '🧨 ' : '')) + m.name + '<br>' + (m.newyear ? nyTag : (m.night ? '绝密 · 战备3万' : m.risk));
+    btn.title = disabled ? ('跨年期间暂停开放（12/31 13:00 — 1/1 07:00）') : (m.name + ' · ' + m.risk + ' · 战备 ' + gearLimitText(m) + '\n' + (m.desc || ''));
     if (m.night) btn.style.borderColor = m === selectedMap ? '#a78bfa' : '#6d28d9';
+    if (m.newyear) btn.style.borderColor = '#e8b84b';
   });
 }
 
@@ -9082,6 +9147,11 @@ function refreshLevelUI() {
 function selectMap(idx) {
   var m = MAPS[idx];
   if (!m) return false;
+  /* W19.30：跨年活动窗口内，除跨年地图外其它地图全部禁用 */
+  if (typeof nyWindowActive === 'function' && nyWindowActive() && m.id !== 'newyear') {
+    showToast('🧨 跨年狂欢中，其它地图暂停开放 · 前往「跨年烟花广场」一起倒计时');
+    return false;
+  }
   if (selectedMap === m) return true;   /* W17.4：等级门槛已移除 */
   selectedMap = m;
   saveGame();
@@ -9169,6 +9239,11 @@ function offscreenBtns() {
 /* 快速开始 / 选择地图出发：都是按当前配装立刻进局 */
 function deployToMap(map, firstRun) {
   if (!map || !map.unlocked) { showToast('该区域尚未解锁'); return; }
+  /* W19.30：跨年活动窗口内，除跨年地图外其它地图全部禁用 */
+  if (typeof nyWindowActive === 'function' && nyWindowActive() && map.id !== 'newyear') {
+    showToast('🧨 跨年狂欢中，其它地图暂停开放 · 前往「跨年烟花广场」');
+    return;
+  }
   /* W17.4：等级门槛已移除 */
   if (!firstRun) {                                        // W16.33：装备价值门槛（首次教程局豁免）
     var gearErr2 = gearGateFail(map);
@@ -15041,6 +15116,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.30', t:'2026年12月20日 17:00', items:[
+    { k:'跨年烟花广场', d:'新增限时跨年地图「跨年烟花广场」：12月31日13:00 至 1月1日07:00 开放，期间其它地图暂停；进入自动获得烟花枪（无伤害、发射烟花），人机也换烟花枪不攻击玩家，摸任何容器都狂出金/红' },
+    { k:'跨年烟花秀', d:'1月1日零点整全屏燃放跨年烟花秀 +「2026新年快乐」庆祝字样；主界面新增「测试烟花秀」大按钮，点后模拟跨年状态、3秒倒计时即看烟花秀（带粒子上限防卡死）' },
+    { k:'联机跨年', d:'跨年地图支持联机，队友可不断加入一起放烟花倒计时' }
+  ]},
   { v:'W18.8', t:'2026年12月12日 11:40', items:[
     { k:'赛季名', d:'按文档给 S2 赛季定名「破阵」，主界面赛季标识显示为「S2 赛季 · 破阵 · 测试服」' },
     { k:'主页面活动', d:'主界面新增「赛季活动」入口按钮，点开查看当前赛季活动进度与奖励' },
@@ -16578,6 +16658,25 @@ html.pl-rotated #ts-picker { left:50%!important; top:50%!important; right:auto!i
 html.pl-rotated #ts-picker .ts-card,
 html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none!important; margin:0!important; }
 </style>
+
+<!-- ===== W19.30 S2 跨年烟花秀：独立 canvas 覆盖层 + 庆祝字样 ===== -->
+<style id="ny-style">
+#ny-fx { position:fixed; inset:0; z-index:60; pointer-events:none; display:none; }
+#ny-fx.show { display:block; }
+#ny-words { position:fixed; inset:0; z-index:61; pointer-events:none; display:none;
+  align-items:center; justify-content:center; flex-direction:column; text-align:center; }
+#ny-words.show { display:flex; }
+#ny-words .ny-big { font-size:clamp(34px,9vw,92px); font-weight:900; letter-spacing:.08em;
+  color:#ffe08a; text-shadow:0 0 18px rgba(255,120,40,.9),0 4px 0 #b3121a,0 8px 30px rgba(0,0,0,.6);
+  animation:nyPop 1s cubic-bezier(.2,1.4,.4,1) both; }
+#ny-words .ny-sub { margin-top:8px; font-size:clamp(16px,4vw,34px); font-weight:800; color:#fff2c8;
+  text-shadow:0 2px 10px rgba(0,0,0,.7); animation:nyPop 1.1s .15s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes nyPop { from{ transform:scale(.4) translateY(30px); opacity:0 } to{ transform:scale(1) translateY(0); opacity:1 } }
+#ny-countdown { position:fixed; left:50%; top:38%; transform:translate(-50%,-50%); z-index:62;
+  display:none; font-size:clamp(60px,16vw,150px); font-weight:900; color:#ffe08a;
+  text-shadow:0 0 30px rgba(255,120,40,.9),0 6px 0 #b3121a,0 10px 40px rgba(0,0,0,.7); pointer-events:none; }
+#ny-countdown.show { display:block; animation:nyPop .6s cubic-bezier(.2,1.4,.4,1) both; }
+</style>
 <div id="ts-picker" role="dialog" aria-modal="true">
   <div class="ts-card">
     <div class="ts-logo">三 角 形 突 围</div>
@@ -16618,6 +16717,260 @@ html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none
     });
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+
+<!-- ===== W19.30 S2 跨年烟花秀核心模块 ===== -->
+<script>
+(function(){
+  'use strict';
+  /* ---------- 时间窗口：12/31 13:00 — 1/1 07:00 ---------- */
+  var WIN_START = { m:12, d:31, h:13 };   // 12月31日 13:00
+  var WIN_END   = { m:1,  d:1,  h:7  };    // 1月1日 07:00
+
+  /* 测试模式：点「测试烟花秀」后模拟窗口 + 3 秒后烟花秀 */
+  var TEST = { on:false, showAt:0 };
+
+  function inWindowByDate(now) {
+    var m = now.getMonth() + 1, d = now.getDate(), h = now.getHours();
+    if (m === WIN_START.m && d === WIN_START.d && h >= WIN_START.h) return true;   // 12/31 13:00 起
+    if (m === WIN_END.m && d === WIN_END.d && h < WIN_END.h) return true;          // 1/1 07:00 前
+    return false;
+  }
+  /* 跨年活动窗口是否生效（真实时间 或 测试模式） */
+  function nyWindowActive() { return TEST.on || inWindowByDate(new Date()); }
+  /* 当前是否身处跨年地图局内（烟花逻辑只在此生效） */
+  function nyIsActive() {
+    try { return !!(typeof selectedMap !== 'undefined' && selectedMap && selectedMap.id === 'newyear' && typeof inMenu === 'function' && !inMenu()); }
+    catch (e) { return false; }
+  }
+  /* 零点烟花秀是否到点：真实时间 1/1 00:00 起，或测试模式倒计时到 */
+  function nyShowDue() {
+    if (TEST.on && TEST.showAt && Date.now() >= TEST.showAt) return true;
+    var now = new Date();
+    if (now.getMonth() + 1 === 1 && now.getDate() === 1 && now.getHours() === 0) return true;
+    return false;
+  }
+
+  /* 暴露给前面代码调用 */
+  window.nyWindowActive = nyWindowActive;
+  window.nyIsActive = nyIsActive;
+
+  /* ---------- 烟花特效（世界坐标粒子，走游戏主循环对象池） ---------- */
+  var NY_COLORS = ['#ff4d4f','#ffd166','#ffe08a','#4ade80','#60a5fa','#c084fc','#f472b6','#ffffff'];
+  function nyRandColor() { return NY_COLORS[Math.floor(Math.random() * NY_COLORS.length)]; }
+
+  /* 子弹飞行拖尾（低频抛火花，避免粒子爆炸） */
+  function nyFireworkTrail(b) {
+    if (!b.__nyTrail) b.__nyTrail = 0;
+    b.__nyTrail++;
+    if (b.__nyTrail % 3 === 0 && typeof emitPart === 'function') {
+      emitPart(b.x, b.y, (Math.random()-.5)*30, (Math.random()-.5)*30, 0.28, b.color || nyRandColor(), 40);
+    }
+  }
+  /* 烟花绽放：一圈彩色火花（限量，对象池自动回收） */
+  function nyFireworkBurst(x, y, color) {
+    if (typeof emitPart !== 'function') return;
+    color = color || nyRandColor();
+    var n = 22;                       // 每朵 22 粒，受 partMax 上限保护
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * 6.283 + Math.random() * 0.2;
+      var sp = 90 + Math.random() * 150;
+      emitPart(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6 + Math.random() * 0.5,
+        Math.random() < 0.25 ? '#ffffff' : color, 60);
+    }
+    if (typeof sfx === 'function') sfx('shoot');
+  }
+  /* 人机放烟花：朝天上斜射一朵（无伤害，走世界粒子） */
+  function nyAiFirework(a) {
+    var ang = -Math.PI / 2 + (Math.random() - .5) * 1.2;   // 大致朝上
+    var sp = 260 + Math.random() * 120;
+    var col = nyRandColor();
+    if (typeof emitPart === 'function') {
+      for (var i = 0; i < 6; i++) {
+        emitPart(a.x, a.y, Math.cos(ang) * sp + (Math.random()-.5)*40, Math.sin(ang) * sp + (Math.random()-.5)*40,
+          0.5 + Math.random()*0.3, col, 120);
+      }
+    }
+  }
+  window.nyFireworkTrail = nyFireworkTrail;
+  window.nyFireworkBurst = nyFireworkBurst;
+  window.nyAiFirework = nyAiFirework;
+
+  /* ---------- 跨年烟花秀（全屏 canvas 覆盖层，性能可控） ---------- */
+  var show = { running:false, start:0, lastLaunch:0, rockets:[], sparks:[], wordsTimer:null, raf:0 };
+  var fxCanvas = null, fxCtx = null, W = 0, H = 0;
+
+  function ensureCanvas() {
+    if (fxCanvas) return;
+    fxCanvas = document.getElementById('ny-fx');
+    if (!fxCanvas) {
+      fxCanvas = document.createElement('canvas');
+      fxCanvas.id = 'ny-fx';
+      document.body.appendChild(fxCanvas);
+    }
+    fxCtx = fxCanvas.getContext('2d');
+    resizeFx();
+    window.addEventListener('resize', resizeFx);
+  }
+  function resizeFx() {
+    if (!fxCanvas) return;
+    W = fxCanvas.width = window.innerWidth;
+    H = fxCanvas.height = window.innerHeight;
+  }
+  function launchRocket() {
+    if (!fxCtx) return;
+    var x = W * (0.08 + Math.random() * 0.84);
+    var targetY = H * (0.12 + Math.random() * 0.42);
+    show.rockets.push({ x:x, y:H + 12, ty:targetY, vy:-(420 + Math.random()*180), color:nyRandColor(), trail:[] });
+  }
+  function explodeAt(x, y, color) {
+    var n = 26;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * 6.283 + Math.random() * 0.15;
+      var sp = 60 + Math.random() * 190;
+      show.sparks.push({ x:x, y:y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp,
+        life:0.7 + Math.random()*0.7, max:1.4, color: Math.random()<0.3 ? '#ffffff' : color });
+    }
+  }
+  function fxLoop(ts) {
+    if (!show.running) return;
+    /* 性能保护：烟花秀最多持续 75 秒，之后自动收尾，绝不长期占用设备 */
+    if (Date.now() - show.start > 75000) { nyStopShow(); return; }
+    var dt = 0.016;
+    fxCtx.clearRect(0, 0, W, H);
+
+    /* 发射频率：约每 0.12s 一枚，同时火箭数封顶 18，粒子封顶 420 —— 防卡死 */
+    if (ts - show.lastLaunch > 120 && show.rockets.length < 18 && show.sparks.length < 420) {
+      show.lastLaunch = ts;
+      launchRocket();
+      if (Math.random() < 0.35) launchRocket();
+    }
+    /* 火箭上升 */
+    for (var i = show.rockets.length - 1; i >= 0; i--) {
+      var r = show.rockets[i];
+      r.y += r.vy * dt; r.vy += 210 * dt;
+      r.trail.push({ x:r.x, y:r.y }); if (r.trail.length > 6) r.trail.shift();
+      fxCtx.fillStyle = r.color;
+      for (var t = 0; t < r.trail.length; t++) {
+        fxCtx.globalAlpha = (t + 1) / r.trail.length * 0.8;
+        fxCtx.beginPath(); fxCtx.arc(r.trail[t].x, r.trail[t].y, 2.2, 0, 6.283); fxCtx.fill();
+      }
+      fxCtx.globalAlpha = 1;
+      if (r.y <= r.ty || r.vy >= -30) { explodeAt(r.x, r.y, r.color); show.rockets.splice(i, 1); }
+    }
+    /* 火花 */
+    for (var j = show.sparks.length - 1; j >= 0; j--) {
+      var s = show.sparks[j];
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 120 * dt; s.vx *= 0.985; s.life -= dt;
+      if (s.life <= 0) { show.sparks.splice(j, 1); continue; }
+      fxCtx.globalAlpha = Math.max(0, Math.min(1, s.life / s.max * 1.4));
+      fxCtx.fillStyle = s.color;
+      fxCtx.beginPath(); fxCtx.arc(s.x, s.y, 2.4, 0, 6.283); fxCtx.fill();
+    }
+    fxCtx.globalAlpha = 1;
+    show.raf = requestAnimationFrame(fxLoop);
+  }
+
+  var WORDS = ['2026 新年快乐','恭喜发财 · 万事如意','跨年快乐 · 岁岁平安','三角形突围 祝您新年大吉'];
+  function showWordsLoop() {
+    var idx = 0;
+    function step() {
+      var big = document.getElementById('ny-words-big');
+      var sub = document.getElementById('ny-words-sub');
+      if (big) { big.textContent = WORDS[idx % WORDS.length]; big.style.animation = 'none'; void big.offsetWidth; big.style.animation = ''; }
+      if (sub) sub.textContent = 'HAPPY NEW YEAR · 2026';
+      idx++;
+    }
+    step();
+    show.wordsTimer = setInterval(step, 2600);
+  }
+  function nyStartShow() {
+    if (show.running) return;
+    ensureCanvas();
+    fxCanvas.classList.add('show');
+    var words = document.getElementById('ny-words');
+    if (!words) {
+      words = document.createElement('div'); words.id = 'ny-words';
+      words.innerHTML = '<div class="ny-big" id="ny-words-big">2026 新年快乐</div><div class="ny-sub" id="ny-words-sub">HAPPY NEW YEAR · 2026</div>';
+      document.body.appendChild(words);
+    }
+    words.classList.add('show');
+    var cdEl = document.getElementById('ny-countdown'); if (cdEl) cdEl.classList.remove('show');
+    show.running = true; show.start = Date.now(); show.lastLaunch = 0;
+    showWordsLoop();
+    show.raf = requestAnimationFrame(fxLoop);
+    if (typeof showToast === 'function') showToast('🎆 跨年烟花秀开始！新年快乐！');
+  }
+  function nyStopShow() {
+    show.running = false;
+    if (show.raf) cancelAnimationFrame(show.raf);
+    if (show.wordsTimer) clearInterval(show.wordsTimer);
+    if (fxCanvas) fxCanvas.classList.remove('show');
+    var words = document.getElementById('ny-words'); if (words) words.classList.remove('show');
+    var cd = document.getElementById('ny-countdown'); if (cd) cd.classList.remove('show');
+    show.rockets.length = 0; show.sparks.length = 0;
+  }
+  window.nyStartShow = nyStartShow;
+
+  /* ---------- 测试按钮：模拟跨年 + 3 秒倒计时烟花秀 ---------- */
+  function startCountdown() {
+    var cd = document.getElementById('ny-countdown');
+    if (!cd) { cd = document.createElement('div'); cd.id = 'ny-countdown'; document.body.appendChild(cd); }
+    cd.classList.add('show');
+    var n = 3;
+    cd.textContent = n;
+    cd.style.animation = 'none'; void cd.offsetWidth; cd.style.animation = '';
+    var iv = setInterval(function(){
+      n--;
+      if (n > 0) {
+        cd.textContent = n; cd.style.animation = 'none'; void cd.offsetWidth; cd.style.animation = '';
+      } else {
+        clearInterval(iv);
+        cd.classList.remove('show');
+        nyStartShow();
+      }
+    }, 1000);
+  }
+  function onTestBtn() {
+    /* 模拟进入 12/31 13:00 之后的跨年状态 */
+    TEST.on = true;
+    TEST.showAt = Date.now() + 3000;
+    /* 强制切到跨年地图并刷新主界面 */
+    try {
+      var nyMap = MAPS.filter(function(m){ return m.id === 'newyear'; })[0];
+      if (nyMap && typeof selectMap === 'function') {
+        /* 绕过 selectMap 里的禁用判断（此时 selectMap 只允许 newyear，正好） */
+        selectMap(MAPS.indexOf(nyMap));
+      }
+      if (typeof refreshStartScreen === 'function') refreshStartScreen();
+    } catch (e) {}
+    if (typeof showToast === 'function') showToast('🧨 已模拟 12月31日 · 跨年地图开放，3 秒后烟花秀！');
+    startCountdown();
+  }
+
+  function init() {
+    var btn = document.getElementById('ny-test-btn');
+    if (btn) btn.addEventListener('click', onTestBtn);
+    /* 主界面进入时：跨年窗口内默认选中跨年地图 */
+    if (nyWindowActive()) {
+      try {
+        var nyMap = MAPS.filter(function(m){ return m.id === 'newyear'; })[0];
+        if (nyMap && typeof selectedMap !== 'undefined' && selectedMap.id !== 'newyear') {
+          selectedMap = nyMap;
+          if (typeof refreshStartScreen === 'function') refreshStartScreen();
+        }
+      } catch (e) {}
+    }
+    /* 周期性检测：真实零点或测试倒计时到点 → 放烟花秀（只放一次） */
+    var fired = false;
+    setInterval(function(){
+      if (fired) return;
+      if (nyShowDue()) { fired = true; nyStartShow(); }
+    }, 500);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();
 </script>
