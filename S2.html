@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.20 2026-12-19 14:50';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
+  var BUILD = 'W19.21 2026-12-20 13:15';   // S2测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；昵称/榜单按测试服后缀同步   // S2 测试服：补全文档——赛季名「破阵」+主页面活动+S2活动寻找AR眼镜(集齐6件换大红)；账号准备与S3互通
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -9441,12 +9441,55 @@ function nickAvatar(nick) {
 }
 /* W16.86：官方头像名单 —— 名单里的玩家头像显示指定徽标字（而不是昵称首字） */
 /* W16.92：改成「昵称 → 徽标字」映射，云自从容显示「副」（副策划） */
-var SPECIAL_AVATAR_NICKS = { '曼巴红狼': '策划', '云自从容': '副', '彦祖是我': '副', '双子星': '副' };   /* W17.41：双子星 → 副策划 */
-function officialBadge(nick) { return SPECIAL_AVATAR_NICKS[s1BaseNick(String(nick || ''))] || ''; }   /* S1：带·测试号后缀的昵称也认得出官方 */
+/* ===== W19.21：玩家数字ID体系（绑定 uid，改名不变）=====
+   0001~0004 固定官方（策划/副策划），其余按注册时间(id升序)从 0005 递增。
+   数字ID不在界面显示，仅用于身份识别，防止玩家改名后认不出。 */
+var OFFICIAL_PID = {
+  'ace835c0-dca0-456d-a510-e3198207b612': '0001',  /* 曼巴红狼 · 策划 */
+  '9bbdd140-e192-4b4b-ae65-289862c88d0c': '0002',  /* 彦祖是我 · 副策划 */
+  '6a008138-cc48-4e9f-ae88-dee183843e8b': '0003',  /* 双子星 · 副策划 */
+  'c77da376-1b51-4d98-9d6e-82d67ef1e54a': '0004'   /* 听雨 · 副策划 */
+};
+var PID_MAP = null;   /* uid -> '0001'... 从云端 users 表构建 */
+var PID_SEQ = {};     /* 缓存：uid -> 数字ID，登录后异步填充 */
+function pidOfUid(uid) {
+  if (!uid) return '';
+  uid = String(uid);
+  if (OFFICIAL_PID[uid]) return OFFICIAL_PID[uid];
+  if (PID_SEQ[uid]) return PID_SEQ[uid];
+  return '';
+}
+/* 官方徽标：0001=策划，0002~0004=副，其余无徽标（按 uid 判定，改名不影响） */
+function officialBadgeByUid(uid) {
+  var p = pidOfUid(uid);
+  if (p === '0001') return '策划';
+  if (p === '0002' || p === '0003' || p === '0004') return '副';
+  return '';
+}
+/* 从云端 users 表按注册顺序构建 uid->数字ID：官方固定0001-0004，其余从0005递增 */
+function buildPidMap() {
+  return sbApi('/rest/v1/users?select=uid,id&order=id.asc&limit=1000', {}).then(function(rows) {
+    rows = rows || [];
+    var map = {}, n = 5;
+    rows.forEach(function(r) {
+      if (!r.uid) return;
+      if (OFFICIAL_PID[r.uid]) { map[r.uid] = OFFICIAL_PID[r.uid]; return; }  /* 官方固定，不占递增位 */
+      map[r.uid] = ('000' + n).slice(-4); n++;
+    });
+    /* 官方四人即使不在表中也写入 */
+    for (var u in OFFICIAL_PID) if (!map[u]) map[u] = OFFICIAL_PID[u];
+    PID_MAP = map;
+    for (var k in map) PID_SEQ[k] = map[k];   /* 合并进缓存，不覆盖官方 */
+    return map;
+  }).catch(function() { return PID_MAP || {}; });
+}
+/* 兼容旧签名：officialBadge(nick) 保留，但优先用 uid 版本；昵称仅作兜底识别官方（改名后以 uid 为准） */
+var LEGACY_OFFICIAL_NICKS = { '曼巴红狼': '策划', '彦祖是我': '副', '双子星': '副', '听雨': '副' };
+function officialBadge(nick) { return LEGACY_OFFICIAL_NICKS[s1BaseNick(String(nick || ''))] || ''; }   /* S1：带·测试号后缀的昵称也认得出官方 */
 function isOfficialAvatar(nick) { return !!officialBadge(nick); }
-function setAvatarEl(el, nick) {
+function setAvatarEl(el, nick, uid) {
   if (!el) return;
-  var badge = officialBadge(nick);
+  var badge = officialBadgeByUid(uid) || officialBadge(nick);   /* W19.21：优先按 uid(数字ID)，昵称兜底 */
   if (badge) {
     el.textContent = badge;
     el.style.background = 'linear-gradient(135deg,#0ea5e9,#0369a1)';
@@ -9520,6 +9563,7 @@ function ubSetSession(uid, nick) {
   sbSess = { access_token: SB_KEY, refresh_token: 'local', expires_at: Date.now() + 31536000000,
              local: true, user: { id: uid, email: nickToId(nick), user_metadata: { nick: s1Nick(nick) } } };
   sbStoreSess(sbSess);
+  buildPidMap();   /* W19.21：登录后构建玩家数字ID映射（uid 绑定，改名不变） */
 }
 function ubFindUser(nick) {   /* W18.1：只查测试服账号（nick 带（测试服）后缀），与正式服账号精确隔离 */
   return sbApi(UB_USERS + '?nick=eq.' + encodeURIComponent(s1StoreNick(nick)) + '&select=uid,nick,salt,hash&limit=1', {});
@@ -9776,11 +9820,11 @@ function renderAcctUI() {
   if (info) info.style.display = (logged && !inManage) ? 'block' : 'none';
   if (logged) {
     document.getElementById('acct-email-view').textContent = nick;
-    setAvatarEl(document.getElementById('acct-avatar'), nick);
+    setAvatarEl(document.getElementById('acct-avatar'), nick, (sbSess && sbSess.user) ? sbSess.user.id : '');
     /* 干员卡片：昵称 + 头像同步 */
     var pn = document.getElementById('player-name');
     if (pn) pn.textContent = nick + ' ';
-    setAvatarEl(document.getElementById('player-avatar'), nick);
+    setAvatarEl(document.getElementById('player-avatar'), nick, (sbSess && sbSess.user) ? sbSess.user.id : '');
   } else {
     var pn2 = document.getElementById('player-name');
     if (pn2) pn2.textContent = '指挥官 ';
@@ -10288,7 +10332,7 @@ function lbIsStockNick(nick) {
   for (var i = 0; i < LB_STOCK_KEYWORDS.length; i++) if (n.indexOf(LB_STOCK_KEYWORDS[i]) >= 0) return true;
   return false;
 }
-function lbIsOfficial(nick) { return !!(typeof officialBadge === 'function' && officialBadge(nick)); }
+function lbIsOfficial(nick, uid) { var u = arguments.length > 1 ? uid : ''; return !!(officialBadgeByUid(u) || (typeof officialBadge === 'function' && officialBadge(nick))); }
 function lbRow(r, label, rankCls) {
   var myId = sbSess && sbSess.user && sbSess.user.id;
   var li = document.createElement('li');
@@ -10321,8 +10365,8 @@ function lbRender(rows) {
     return true;
   });
   /* 策划单独归入私服专区，不参与主排名 */
-  var officials = rows.filter(function(r) { return lbIsOfficial(r.nick); });
-  var normal = rows.filter(function(r) { return !lbIsOfficial(r.nick); });
+  var officials = rows.filter(function(r) { return lbIsOfficial(r.nick, r.user_id); });
+  var normal = rows.filter(function(r) { return !lbIsOfficial(r.nick, r.user_id); });
   if (!normal.length && !officials.length) { empty.style.display = 'block'; return; }
   empty.style.display = 'none';
   normal.forEach(function(r, i) { ul.appendChild(lbRow(r, (i + 1) + '. ', ['#1','#2','#3'][i] || (i + 1))); });
@@ -10773,7 +10817,7 @@ function frRenderList() {
   list.forEach(function(u) {
     var row = document.createElement('div');
     row.className = 'fr-item' + (frChatWith && frChatWith.id === u.id ? ' on' : '');
-    var av = document.createElement('div'); av.className = 'fr-av'; setAvatarEl(av, u.nick);
+    var av = document.createElement('div'); av.className = 'fr-av'; setAvatarEl(av, u.nick, u.id);
     var nm = document.createElement('div'); nm.className = 'fr-nm'; nm.textContent = u.nick;
     row.appendChild(av); row.appendChild(nm);
     if (frTab === 'friends') {
@@ -10805,7 +10849,7 @@ function frOpenChat(u) {
   document.getElementById('fr-chathead').style.display = 'flex';
   document.getElementById('fr-chat-empty').style.display = 'none';
   document.getElementById('fr-input-row').style.display = 'flex';
-  setAvatarEl(document.getElementById('fr-chat-av'), u.nick);
+  setAvatarEl(document.getElementById('fr-chat-av'), u.nick, u.id);
   document.getElementById('fr-chat-nm').textContent = u.nick;
   var chOn = frIsOnline(u.id);
   var chTag = document.getElementById('fr-chat-on');
@@ -12503,8 +12547,8 @@ function mpRenderLobby() {
     var m = list.filter(function(x) { return x.slot === i; })[0];
     if (m) {
       var isMe = m.user_id === me;
-      var avHtml = isOfficialAvatar(m.nick)
-        ? '<div class="avatar-s" style="background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;font-size:11px;font-weight:700;letter-spacing:1px">' + officialBadge(m.nick) + '</div>'
+      var avHtml = (officialBadgeByUid(m.user_id) || isOfficialAvatar(m.nick))
+        ? '<div class="avatar-s" style="background:linear-gradient(135deg,#0ea5e9,#0369a1);color:#fff;font-size:11px;font-weight:700;letter-spacing:1px">' + (officialBadgeByUid(m.user_id) || officialBadge(m.nick)) + '</div>'
         : '<div class="avatar-s">' + (m.nick || '干').slice(0, 1) + '</div>';
       /* W17.38：每人战备价值 + 达标状态，谁不够一眼看清 */
       var gt = gearTagOf(m);
@@ -14039,10 +14083,11 @@ addEventListener('keydown', function(e) {
   (function() {
     var devBtn = document.getElementById('dev-entry');
     if (!devBtn) return;
-    var DEV_NICKS = ['曼巴红狼', '云自从容', '彦祖是我', '双子星'];   /* W17.41：双子星 → 开发者免口令 */
+    /* W19.21：开发者免口令改为按 uid 数字ID 0001~0004 判定（改名不影响） */
     devBtn.addEventListener('click', function() {
-      var nick = (sbSess && sbSess.user) ? s1BaseNick(nickOf(sbSess.user)) : '';   /* S1：去掉·测试号后缀再比对 */
-      if (DEV_NICKS.indexOf(nick) >= 0) {
+      var myUid = (sbSess && sbSess.user) ? sbSess.user.id : '';
+      var myPid = pidOfUid(myUid);
+      if (myPid === '0001' || myPid === '0002' || myPid === '0003' || myPid === '0004') {
         showToast('开发者身份确认，正在进入…');
         setTimeout(function() { location.href = 'dev.html'; }, 400);
         return;
