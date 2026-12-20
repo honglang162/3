@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.31 2026-12-20 17:55';   // S2测试服：跨年地图13点前隐藏+进局23:59倒计时到零点放烟花秀(地图内透明叠加/不全黑)+90秒后有序撤离+假旋转+跨年局禁装备
+  var BUILD = 'W19.32 2026-12-20 18:20';   // S2测试服：祝福语居中+顶部对局时间换成「还有多久跨年」+真实模式秒数按真实时间走+联机同图确认
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -8401,29 +8401,45 @@ function render() {
     ctx.fillStyle = '#f59e0b'; ctx.fillRect(hudCx - 60, hudCy + 6, 120 * rpHud, 4);
     ctx.restore();
   }
-  /* W16.67：本局剩余时间 —— 顶部居中，最后 1 分钟变红 */
+  /* W19.32：跨年局内，顶部居中的「对局时间」替换为「还有多久跨年」 */
+  var nyHud = (typeof nyIsActive === 'function' && nyIsActive());
   if (!runEnded && !player.dead && runStart) {
-    var leftSec = Math.max(0, Math.ceil((RUN_LIMIT_MS - (performance.now() - runStart)) / 1000));
-    var mmLeft = Math.floor(leftSec / 60), ssLeft = leftSec % 60;
-    var tTxt = mmLeft + ':' + (ssLeft < 10 ? '0' + ssLeft : ssLeft);
-    var lowT = leftSec <= 60;
+    var leftSec, tTxt, label, lowT;
+    if (nyHud) {
+      var nySec = (typeof nyRemainSec === 'function') ? nyRemainSec() : 0;
+      var nh = Math.floor(nySec / 3600), nm = Math.floor((nySec % 3600) / 60), nss = nySec % 60;
+      label = '还有多久跨年 ';
+      tTxt = (nySec >= 3600 ? (nh + ':' + (nm<10?'0':'')+nm + ':') : '') + (nm<10?'0':'')+nm + ':' + (nss<10?'0':'')+nss;
+      lowT = nySec <= 60;
+    } else {
+      leftSec = Math.max(0, Math.ceil((RUN_LIMIT_MS - (performance.now() - runStart)) / 1000));
+      var mmLeft = Math.floor(leftSec / 60), ssLeft = leftSec % 60;
+      tTxt = mmLeft + ':' + (ssLeft < 10 ? '0' + ssLeft : ssLeft);
+      label = '';
+      lowT = leftSec <= 60;
+    }
     ctx.save();
     ctx.textAlign = 'center';
     ctx.font = 'bold 15px ui-monospace, "Noto Sans Mono CJK SC", monospace';
-    var tw = ctx.measureText(tTxt).width + 30;
+    var showTxt = label + tTxt;
+    var tw = ctx.measureText(showTxt).width + 30;
     var tcx = viewW / 2;                       // HUD 坐标基准是游戏视口，不是 canvas 像素
     ctx.fillStyle = 'rgba(8,12,20,.72)';
     ctx.fillRect(tcx - tw / 2, 10, tw, 26);
     ctx.strokeStyle = lowT ? 'rgba(248,113,113,.75)' : 'rgba(148,163,184,.35)';
     ctx.lineWidth = 1;
     ctx.strokeRect(tcx - tw / 2 + .5, 10.5, tw - 1, 25);
-    ctx.fillStyle = lowT ? '#fca5a5' : '#cbd5e1';
-    ctx.fillText(tTxt, tcx, 28);
+    ctx.fillStyle = lowT ? '#fca5a5' : (nyHud ? '#ffe08a' : '#cbd5e1');
+    ctx.fillText(showTxt, tcx, 28);
     ctx.restore();
   }
   var hudY = maxShield > 0 ? 68 : 58;
   ctx.fillStyle = '#94a3b8'; ctx.font = '12px ui-monospace, "Noto Sans Mono CJK SC", monospace';
-  ctx.fillText('存活 ' + formatRunTime(performance.now() - runStart) + ' ｜ 击杀 ' + kills +
+  var survTxt = nyHud ? ('还有多久跨年 ' + (function(){var s=(typeof nyRemainSec==='function')?nyRemainSec():0;
+      var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;
+      return (h>0?h+':':'')+(m<10?'0':'')+m+':'+(ss<10?'0':'')+ss;})())
+    : ('存活 ' + formatRunTime(performance.now() - runStart));
+  ctx.fillText(survTxt + ' ｜ 击杀 ' + kills +
     ' ｜ 容器 ' + containersOpened + '/' + containers.length +
     ' ｜ 背包 ' + bagCount() + '/' + BAG_SIZE + ' ｜ 战利品 $' + bagValue(), 10, hudY);
   var meds = firstEquipIt();
@@ -15125,6 +15141,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.32', t:'2026年12月20日 18:20', items:[
+    '跨年祝福语移到屏幕正中显示',
+    '跨年局顶部「对局时间」替换为「还有多久跨年」倒计时（真实模式按真实时间逐秒走，测试模式压缩演示）',
+    '确认跨年地图为多人联机同图：所有玩家进入同一张地图一起放烟花互动'
+  ] },
   { v:'W19.31', t:'2026年12月20日 17:55', items:[
     '跨年烟花广场：12/31 13:00 前彻底隐藏，13:00 后开放且其它地图禁用',
     '测试按钮改为「模拟到13点开图」，进地图后从 23:59 倒计时到 00:00 才触发跨年程序',
@@ -16680,9 +16701,9 @@ html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none
 /* 烟花秀画布：完全透明，只画烟花，底下地图照常可见（玩家在地图里看烟花） */
 #ny-fx { position:fixed; inset:0; z-index:60; pointer-events:none; display:none; background:transparent; }
 #ny-fx.show { display:block; }
-/* 祝福字：透明背景、偏上显示，叠加在地图上，不遮住地图视野 */
+/* 祝福字：透明背景、屏幕正中显示，叠加在地图上 */
 #ny-words { position:fixed; inset:0; z-index:61; pointer-events:none; display:none;
-  align-items:flex-start; justify-content:center; flex-direction:column; text-align:center; padding-top:12vh; }
+  align-items:center; justify-content:center; flex-direction:column; text-align:center; }
 #ny-words.show { display:flex; }
 #ny-words .ny-big { font-size:clamp(30px,8vw,80px); font-weight:900; letter-spacing:.08em;
   color:#ffe08a; text-shadow:0 0 18px rgba(255,120,40,.9),0 4px 0 #b3121a,0 8px 30px rgba(0,0,0,.6);
@@ -16785,8 +16806,22 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-clock, ht
     var n = new Date();
     return (n.getMonth() + 1 === 1 && n.getDate() === 1);   /* 真实 1/1 00:00 起 */
   }
+  /* W19.32：跨年剩余秒数（供 HUD 顶部把「对局时间」替换为「还有多久跨年」） */
+  function nyRemainSec() {
+    if (!TEST.on) {
+      /* 真实模式：距 1/1 00:00 的秒数 */
+      var n = new Date();
+      var t = new Date(n.getFullYear() + (n.getMonth() === 0 && n.getDate() === 1 ? 0 : 1), 0, 1, 0, 0, 0);
+      if (n.getMonth() === 0 && n.getDate() === 1) return 0;
+      return Math.max(0, Math.ceil((t.getTime() - n.getTime()) / 1000));
+    }
+    /* 测试模式：倒计时阶段按压缩进度给出「显示的剩余秒」（23:59→00:00 共 60 秒） */
+    if (TEST.phase === 'countdown') return Math.max(0, Math.ceil((1 - Math.min(1, (Date.now() - countdown.start) / countdown.dur)) * 60));
+    return 0;
+  }
   window.nyWindowActive = nyWindowActive;
   window.nyIsActive = nyIsActive;
+  window.nyRemainSec = nyRemainSec;
 
   /* ---------- 烟花特效（世界坐标粒子，走游戏主循环对象池） ---------- */
   var NY_COLORS = ['#ff4d4f','#ffd166','#ffe08a','#4ade80','#60a5fa','#c084fc','#f472b6','#ffffff'];
@@ -17019,15 +17054,24 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-clock, ht
         if (show.running) nyStopShow(false);
         return;
       }
-      /* 已进入跨年局：启动倒计时（只启动一次） */
-      if (TEST.phase === 'window') { TEST.phase = 'countdown'; startCountdown(); }
-      if (TEST.phase === 'countdown') {
+      /* 测试模式：进局启动压缩倒计时，走到 00:00 触发烟花秀 */
+      if (TEST.on && TEST.phase === 'window') { TEST.phase = 'countdown'; startCountdown(); }
+      if (TEST.on && TEST.phase === 'countdown') {
         var frac = (Date.now() - countdown.start) / countdown.dur;
         updateClock(frac);
         if (frac >= 1) { TEST.phase = 'show'; hideClock(); nyStartShow(); }
       }
-      /* 真实跨年（非测试）：零点一到且身处跨年局 → 放烟花秀 */
-      if (!TEST.on && realMidnightPassed() && !show.running) { TEST.phase = 'show'; nyStartShow(); }
+      /* W19.32 真实模式（非测试）：秒数按真实时间走——
+         距零点 ≤60 秒时在地图里显示真实倒计时时钟，逐秒递减；零点整放烟花秀 */
+      if (!TEST.on && !show.running) {
+        var realSec = nyRemainSec();
+        if (realSec <= 60) {
+          updateClock(realSec / 60);   /* 真实剩余秒，逐秒走 */
+        } else if (document.getElementById('ny-clock')) {
+          document.getElementById('ny-clock').classList.remove('show');
+        }
+        if (realMidnightPassed()) { TEST.phase = 'show'; hideClock(); nyStartShow(); }
+      }
     }, 200);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
