@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.32 2026-12-20 18:20';   // S2测试服：祝福语居中+顶部对局时间换成「还有多久跨年」+真实模式秒数按真实时间走+联机同图确认
+  var BUILD = 'W19.33 2026-12-20 19:00';   // S2测试服：跨年图改公共多人大厅(无需组队/随时插入/不限人数)+删15分钟时限+邀请弹窗假旋转修复+救起5秒无敌+麦克风权限诊断+联机锁血/卡墙角加固
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -893,11 +893,13 @@
   .lb-big-btn.cfg:hover { border-color:#9ec9e8; background:rgba(120,170,210,.26);
     box-shadow:0 0 22px rgba(158,201,232,.25); }
   /* W19.24：组队邀请弹窗 —— 固定右侧，任意界面（商店/仓库/对局）都显示 */
+  /* W19.33：拆成「定位层 #mpinvite + 视觉卡片 .mi-card」，便于假旋转时整层旋转 */
   #mpinvite { position:fixed; z-index:3000; right:16px; top:50%; transform:translateY(-50%);
-    width:min(320px, 88vw); display:none; padding:14px 16px; border-radius:14px;
-    border:1px solid #2c6e45; background:linear-gradient(180deg,#0f2018,#0a1510);
-    box-shadow:0 18px 48px rgba(0,0,0,.75), inset 0 1px 0 rgba(134,239,172,.15); color:#d5e5f0; }
+    width:min(320px, 88vw); display:none; color:#d5e5f0; }
   #mpinvite.show { display:block; }
+  #mpinvite .mi-card { padding:14px 16px; border-radius:14px;
+    border:1px solid #2c6e45; background:linear-gradient(180deg,#0f2018,#0a1510);
+    box-shadow:0 18px 48px rgba(0,0,0,.75), inset 0 1px 0 rgba(134,239,172,.15); }
   #mpinvite .mi-head { font-size:12px; color:#86efac; letter-spacing:.1em; margin-bottom:10px; font-weight:700; }
   #mpinvite .mi-body { display:flex; gap:12px; align-items:center; }
   #mpinvite .mi-av { width:52px; height:52px; flex:0 0 auto; border-radius:50%; background-size:cover; background-position:center;
@@ -6306,6 +6308,9 @@ addEventListener('keydown', function(e) { if (matchKey(e, 'reload')) startReload
 function startReload() { if (reloadT <= 0 && mag < MAG_SIZE && !player.dead) { reloadT = RELOAD_TIME; sfx('reload'); } }
 /* W5：护甲优先承伤，护甲值不掉（简化处理，避免额外资源循环） */
 function damagePlayer(amount) {
+  /* W19.33：救起后 5 秒无敌保护 —— 刚被队友救起不再瞬间被打倒。
+     单人局 mpReviveGuarded 恒 false，完全不受影响。 */
+  if (typeof mpReviveGuarded === 'function' && mpReviveGuarded(frMe())) return 0;
   var absorb = Math.min(shield, amount);
   shield -= absorb;
   var rest = amount - absorb;
@@ -7415,8 +7420,9 @@ function loop(now) {
       requestAnimationFrame(loop); return;   // 主菜单：战局暂停
     }
     if (mapOpen()) { syncSlideBtn(); requestAnimationFrame(loop); return; }  // 全屏地图：战局暂停
-    /* W16.67：到点「迷失」 */
-    if (!player.dead && !runEnded && runStart && (now - runStart) >= RUN_LIMIT_MS) handleRunTimeout();
+    /* W16.67：到点「迷失」—— W19.33：跨年烟花广场无对局时限，永不迷失 */
+    if (!player.dead && !runEnded && runStart && (now - runStart) >= RUN_LIMIT_MS &&
+        !(typeof nyIsActive === 'function' && nyIsActive())) handleRunTimeout();
     /* W16.89：主循环兜底 —— 任何一帧的异常（网络数据/同步边界情况）都不许杀掉
        RAF 链。之前一个未捕获异常整个游戏就永久卡死/黑屏，玩家看到的「闪退」多半是这个 */
     try { if (!player.dead && !runEnded) update(dt); else { updateFx(dt); } }
@@ -8668,12 +8674,22 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
   function micStart() {
     if (micOn || trying) return;
     if (!mpInRoom()) { showToast('先进组队房间再开麦'); return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showToast('这个浏览器不支持麦克风'); return; }
+    /* W19.33：诊断「点了没弹权限申请」——
+       ① 非安全上下文（http/局域网IP）下浏览器不暴露 mediaDevices，根本不会弹权限；
+       ② iframe 内嵌且父页没给 allow="microphone" 时同样被拦。给出可操作提示。 */
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      var insecure = (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1');
+      if (insecure) showToast('当前网址不是安全连接(HTTPS)，浏览器不会弹出麦克风权限。请用 https 网址打开');
+      else if (window.self !== window.top) showToast('内嵌页面未开放麦克风权限，请点右上角「在浏览器打开」后再开麦');
+      else showToast('这个浏览器不支持麦克风，请换 Edge/Chrome 最新版');
+      return;
+    }
+    sharedAC();   // 用户点击手势里先唤醒音频上下文，避免采集/播放被自动播放策略挂起
     trying = true;
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function(stream) {
       trying = false;
       micStream = stream;
-      if (!sharedAC()) { trying = false; showToast('音频初始化失败'); return; }
+      if (!sharedAC()) { trying = false; try { stream.getTracks().forEach(function(t){t.stop();}); } catch(e){} showToast('音频初始化失败'); return; }
       srcNode = AC.createMediaStreamSource(stream);
       procNode = AC.createScriptProcessor(4096, 1, 1);
       var step = Math.max(1, Math.round(AC.sampleRate / DOWN_SR));
@@ -8696,9 +8712,17 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
       procNode.connect(mute); mute.connect(AC.destination);
       micOn = true; ui();
       showToast('已开麦，全队都能听到你说话（再点一次关闭）');
-    }).catch(function() {
+    }).catch(function(err) {
       trying = false;
-      showToast('麦克风打开失败（请检查权限）');
+      var nm = err && err.name;
+      if (nm === 'NotAllowedError' || nm === 'PermissionDeniedError')
+        showToast('麦克风权限被拒绝：请点地址栏左侧的锁图标 → 允许麦克风，然后重试');
+      else if (nm === 'NotFoundError' || nm === 'DevicesNotFoundError')
+        showToast('没有检测到麦克风设备，请插上耳机/麦克风后重试');
+      else if (nm === 'NotReadableError')
+        showToast('麦克风被其它程序占用（如语音软件），关闭后重试');
+      else
+        showToast('麦克风打开失败（' + (nm || '未知错误') + '），请检查浏览器权限');
     });
   }
   function micStop(notice) {
@@ -9264,6 +9288,11 @@ function offscreenBtns() {
 /* 快速开始 / 选择地图出发：都是按当前配装立刻进局 */
 function deployToMap(map, firstRun) {
   if (!map || !map.unlocked) { showToast('该区域尚未解锁'); return; }
+  /* W19.33：跨年烟花广场 = 公共多人大厅，无需组队/随时插入/不限人数 */
+  if (map.id === 'newyear' && typeof window.nyLobbyEnter === 'function') {
+    window.nyLobbyEnter();
+    return;
+  }
   /* W19.30：跨年活动窗口内，除跨年地图外其它地图全部禁用 */
   if (typeof nyWindowActive === 'function' && nyWindowActive() && map.id !== 'newyear') {
     showToast('🧨 跨年狂欢中，其它地图暂停开放 · 前往「跨年烟花广场」');
@@ -11606,7 +11635,9 @@ function mpLeave(silent) {  var rid = MP.roomId, uid = frMe(), wasHost = mpIsHos
   MP.roomId = null; MP.code = null; MP.members = []; MP.allies = {}; MP.slot = 1;
   if (rid && sbSess) {
     sbApi('/rest/v1/mp_members?room_id=eq.' + rid + '&user_id=eq.' + uid, { method: 'DELETE' }).catch(function() {});
-    if (wasHost) {
+    /* W19.33：跨年公共大厅房主离开不解散房间（其他人还要随时插入），只删自己成员行 */
+    var _nyHallLeave = (rid === 'ny-lobby-2026');
+    if (wasHost && !_nyHallLeave) {
       sbApi('/rest/v1/mp_rooms?rid=eq.' + rid, {
         method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
         body: JSON.stringify({ status: 'closed' })
@@ -12000,14 +12031,17 @@ function mpHandleBroadcast(payload) {
   } catch (e) { if (window.__mpDebug) console.warn('[MP] 广播处理异常', ev, e && e.message); }
 }
 
-/* W16.87：救起保护期 —— 救起后 4 秒内，任何「远端 downed=true」都不许把他
+/* W16.87：救起保护期 —— 救起后 5 秒内，任何「远端 downed=true」都不许把他
    打回倒地。之前被救者倒地期间每 0.12s 往表里写 downed=true，「救起」的
    downed=false 写入会被它顶回去（-997 送达前的窗口），救援者一拉取队友
-   就「又倒了」，表现就是救不起来。 */
+   就「又倒了」，表现就是救不起来。
+   W19.33：保护期 4s→5s，且 damagePlayer 内也查此保护 → 救起后 5 秒真正无敌，
+   不再「刚救起来就倒下」。 */
+var MP_REVIVE_GUARD_MS = 5000;
 function mpSetReviveGuard(id) {
   if (!id) return;
   MP.reviveGuard = MP.reviveGuard || {};
-  MP.reviveGuard[id] = Date.now() + 4000;
+  MP.reviveGuard[id] = Date.now() + MP_REVIVE_GUARD_MS;
 }
 function mpReviveGuarded(id) {
   return !!(MP.reviveGuard && MP.reviveGuard[id] && Date.now() < MP.reviveGuard[id]);
@@ -12059,10 +12093,22 @@ function mpRemoteShot(d) {
 function mpUpdateAllies(dt) {
   for (var id in MP.allies) {
     var a = MP.allies[id];
-    /* 位置线性插值，追上目标点（防止网络抖动导致瞬移） */
-    var lerp = Math.min(1, dt * 12);
-    a.x += (a.tx - a.x) * lerp;
-    a.y += (a.ty - a.y) * lerp;
+    /* W19.33：队友坐标异常保护 —— 队友本地是位置权威。
+       ① 上报点在地图外/NaN：忽略该目标点，避免队友被画到地图外/墙角；
+       ② 偏差过大（换图/传送/插值曾卡墙）：直接吸附到权威坐标，不再慢慢插值穿墙。 */
+    var _tx = a.tx, _ty = a.ty;
+    var _bad = !isFinite(_tx) || !isFinite(_ty) ||
+      (typeof WORLD !== 'undefined' && WORLD && (_tx < -400 || _ty < -400 || _tx > WORLD.w + 400 || _ty > WORLD.h + 400));
+    if (!_bad) {
+      var _gap = Math.hypot(_tx - a.x, _ty - a.y);
+      if (_gap > 240) { a.x = _tx; a.y = _ty; }   // 大偏差直接吸附
+      else {
+        /* 位置线性插值，追上目标点（防止网络抖动导致瞬移） */
+        var lerp = Math.min(1, dt * 12);
+        a.x += (_tx - a.x) * lerp;
+        a.y += (_ty - a.y) * lerp;
+      }
+    }
     /* 角度按最短弧插值 */
     var diff = a.tangle - a.angle;
     while (diff > Math.PI) diff -= 6.283;
@@ -12455,7 +12501,10 @@ function mpReportHit(e, dmg) {
   if (!aid) { var k = Object.keys(mpAiByKey); for (var i2=0;i2<k.length;i2++) if (mpAiByKey[k[i2]] === e) aid = +k[i2].slice(1); }
   if (!aid) return;
   MP.myHitOut = MP.myHitOut || [];
-  MP.myHitOut.push({ s: ++MP.hitSeq, aid: aid, dmg: Math.max(1, Math.round(dmg || 10)), t: Date.now() });
+  /* W19.33：上报带上目标坐标 —— aid 若因 AI 死亡/数组重排而错位，房主可用坐标兜底命中，
+     修「队友打不死人/锁血」。 */
+  MP.myHitOut.push({ s: ++MP.hitSeq, aid: aid, x: Math.round(e.x || 0), y: Math.round(e.y || 0),
+    dmg: Math.max(1, Math.round(dmg || 10)), t: Date.now() });
   if (MP.myHitOut.length > 60) MP.myHitOut = MP.myHitOut.slice(-60);   /* 房主 0.2s 拉一次，60 条≈12 秒缓冲，足够 */
 }
 /* W17.36：旧 mpPollHits（房主轮询自己行 hit_queue）已废弃 —— 队友命中改写各自行、
@@ -12466,6 +12515,17 @@ function mpApplyHits(h) {
   if (!h || !h.aid) return;
   var a = null;
   for (var i = 0; i < ais.length; i++) if (ais[i].aid === h.aid && ais[i].alive) { a = ais[i]; break; }
+  /* W19.33：aid 对不上（AI 死亡后数组重排、快照延迟）→ 按命中坐标兜底找最近的活 AI，
+     半径 90px 内才认，避免打空气也扣血。修「队友锁血打不死人」。 */
+  if (!a && isFinite(h.x) && isFinite(h.y)) {
+    var bestD = 90;
+    for (var j = 0; j < ais.length; j++) {
+      var aj = ais[j];
+      if (!aj.alive || aj.remote) continue;
+      var dd = Math.hypot(aj.x - h.x, aj.y - h.y);
+      if (dd < bestD) { bestD = dd; a = aj; }
+    }
+  }
   if (!a) return;
   a.hp -= Math.max(1, h.dmg || 10);
   /* W17.39：队友打掉血后立刻推快照 —— 其他队友/队友自己尽快看到血条变化，
@@ -13078,6 +13138,8 @@ function mpPollInvite() {
 function mpShowInvite(inv) {
   var box = document.getElementById('mpinvite');
   if (!box) return;
+  /* W19.33：每次显示都重新绑定按钮（防初始化时机导致绑定丢失）+ 恢复按钮结构 */
+  restoreInviteActions();
   mpInviteShown = true;
   box.classList.add('show');
   var av = document.getElementById('mi-av');
@@ -13129,16 +13191,33 @@ function mpRejectInvite() {
   mpHideInvite();
 }
 function bindInviteButtons() {
-  var y = document.getElementById('mi-yes');
-  if (y) y.addEventListener('click', mpAcceptInvite);
-  var n = document.getElementById('mi-no');
-  if (n) n.addEventListener('click', mpRejectInvite);
+  /* W19.33：改事件委托 —— 按钮被 innerHTML 重建后直接监听会失效，
+     委托到 #mpinvite 容器上，无论重建多少次都能点（修「同意/拒绝点不了卡死」） */
+  var box = document.getElementById('mpinvite');
+  if (!box || box.__vyBound) return;
+  box.__vyBound = true;
+  box.addEventListener('click', function(e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#mi-yes')) { e.preventDefault(); mpAcceptInvite(); }
+    else if (t.closest('#mi-no')) { e.preventDefault(); mpRejectInvite(); }
+  });
 }
 /* 点组队空位 → 弹出在线好友选择列表 */
 function mpOpenInvitePicker() {
   var box = document.getElementById('mpinvsel');
   var list = document.getElementById('mis-list');
   if (!box || !list) return;
+  /* W19.33：取消按钮 + 遮罩用事件委托，每次打开都确保绑定（修「点不了取消」） */
+  if (!box.__closeBound) {
+    box.__closeBound = true;
+    box.addEventListener('click', function(e) {
+      var t = e.target;
+      if (!t) return;
+      if (t.closest && t.closest('#mis-close')) { e.preventDefault(); mpCloseInvitePicker(); return; }
+      if (t === box) mpCloseInvitePicker();   // 点遮罩空白处关闭
+    });
+  }
   box.classList.add('show');
   list.innerHTML = '<div class="mis-hint">加载中…</div>';
   /* 在线且已是好友：用 frFriends + frOnline */
@@ -13481,10 +13560,16 @@ function mpStartMatch(force) {
   /* W16.78：队友出生点错开 —— 原来两人都在 (700,560) 精确重叠，
      看起来像「只有一个角色」，也是「看不见队友」的元凶之一 */
   if (mpInRoom() && MP.slot > 0) {
-    for (var _so = 0; _so < 6; _so++) {
-      var _sx = 700 + [44, -44, 62, -62, 84, -84][_so];
-      if (!hitWallFast(_sx, 560, player.r)) { player.x = _sx; break; }
-      if (!hitWallFast(_sx, 606, player.r)) { player.x = _sx; player.y = 606; break; }
+    /* W19.33：跨年大厅不限人数，用 slot 派生伪随机散布，避免 slot>6 时数组越界 NaN */
+    var _offs = [44, -44, 62, -62, 84, -84];
+    var _nyHall = (selectedMap && selectedMap.id === 'newyear');
+    var _tries = _nyHall ? 14 : 6;
+    for (var _so = 0; _so < _tries; _so++) {
+      var _d = _nyHall ? (((MP.slot * 37 + _so * 29) % 260) - 130) : _offs[_so % 6];
+      var _sx = 700 + _d;
+      var _sy = 560 + (_nyHall ? (((MP.slot * 17 + _so * 13) % 120) - 60) : 0);
+      if (!hitWallFast(_sx, _sy, player.r)) { player.x = _sx; player.y = _sy; break; }
+      if (!_nyHall && !hitWallFast(_sx, 606, player.r)) { player.x = _sx; player.y = 606; break; }
     }
   }
   /* W16.82：进局后复位自己的状态并关闭 joining 开局信号；
@@ -14871,14 +14956,16 @@ addEventListener('keydown', function(e) {
 
 <!-- W19.24：组队邀请弹窗（全局，任意界面显示） -->
 <div id="mpinvite" role="dialog" aria-live="polite">
-  <div class="mi-head">🎮 组队邀请</div>
-  <div class="mi-body">
-    <div class="mi-av" id="mi-av">?</div>
-    <div class="mi-txt" id="mi-txt"></div>
-  </div>
-  <div class="mi-actions" id="mi-actions">
-    <button class="mi-yes" id="mi-yes" type="button">同意</button>
-    <button class="mi-no" id="mi-no" type="button">拒绝</button>
+  <div class="mi-card">
+    <div class="mi-head">🎮 组队邀请</div>
+    <div class="mi-body">
+      <div class="mi-av" id="mi-av">?</div>
+      <div class="mi-txt" id="mi-txt"></div>
+    </div>
+    <div class="mi-actions" id="mi-actions">
+      <button class="mi-yes" id="mi-yes" type="button">同意</button>
+      <button class="mi-no" id="mi-no" type="button">拒绝</button>
+    </div>
   </div>
 </div>
 <!-- W19.24：选择在线好友邀请（点组队空位弹出） -->
@@ -15141,6 +15228,14 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.33', t:'2026年12月20日 19:00', items:[
+    '跨年烟花广场改为公共多人大厅：无需组队、第一个进的人当房主自动开局，后面的人自动加入、随时插入、不限人数，大家一起放烟花互动',
+    '跨年地图删除15分钟对局时限（永不迷失）',
+    '修复组队邀请弹窗：邀请弹窗/选好友弹窗跟随假旋转，取消/同意/拒绝按钮改事件委托不再失效卡死',
+    '队友被救起后5秒无敌保护，不再刚救起就倒下',
+    '麦克风权限诊断：非HTTPS/内嵌/被拒/占用分别给出可操作提示，点击时先唤醒音频上下文',
+    '联机加固：队友坐标异常保护+大偏差直接吸附（修卡墙角/地图外）；命中上报带坐标兜底匹配（修队友锁血打不死人）'
+  ] },
   { v:'W19.32', t:'2026年12月20日 18:20', items:[
     '跨年祝福语移到屏幕正中显示',
     '跨年局顶部「对局时间」替换为「还有多久跨年」倒计时（真实模式按真实时间逐秒走，测试模式压缩演示）',
@@ -16599,6 +16694,19 @@ html:not(.pl-rotated) #music-panel .mp-card {
   overflow:auto !important; -webkit-overflow-scrolling:touch;
 }
 /* 1) 舞台外浮层：假横屏(pl-rotated)时旋转90°铺满，照搬 #mp-overlay 成熟模板 */
+/* W19.33：组队邀请弹窗跟随假旋转 —— 竖屏时整页 rotate(90deg)，
+   邀请层若不跟着转，就会横躺/错位、按钮点不到。用与 #rotate-stage 完全相同的变换。 */
+html.pl-rotated #mpinvite {
+  left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:min(320px, 70dvh)!important; max-width:none!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important;
+}
+html.pl-rotated #mpinvsel {
+  left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:100dvh!important; height:100vw!important; padding:6px!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important;
+}
+html.pl-rotated #mpinvsel .mis-box { width:min(420px,86dvh)!important; max-height:86%!important; }
 html.pl-rotated #gift-overlay,
 html.pl-rotated #fr-overlay,
 html.pl-rotated #music-panel,
@@ -17030,6 +17138,80 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-clock, ht
     } catch (e) {}
     if (typeof showToast === 'function') showToast('🧨 已模拟 12月31日 13:00 · 跨年地图开放，进入地图开始跨年倒计时！');
   }
+
+  /* ============ W19.33：跨年烟花广场 = 公共多人大厅（无需组队/随时插入/不限人数） ============
+     第一个进图的人自动当房主并开局，后面的人自动加入同一张图、随时插入。
+     跨年图无战斗（烟花枪无伤害/人机不攻击/无时限），故复用标准联机的位置同步
+     （mp_members + MP.allies），但不走 6 位房间码、准备、4 人上限、装备门槛。 */
+  var NY_RID = 'ny-lobby-2026', NY_CODE = '260101';
+  var nyEntering = false;
+  function nyLobbyEnter() {
+    if (nyEntering) return;
+    var me = (typeof frMe === 'function') ? frMe() : null;
+    if (!me || !sbSess) {
+      if (typeof showToast === 'function') showToast('🧨 多人跨年需要先登录账号');
+      return;
+    }
+    var nyIdx = -1;
+    for (var mi = 0; mi < MAPS.length; mi++) if (MAPS[mi].id === 'newyear') { nyIdx = mi; break; }
+    if (nyIdx < 0) nyIdx = 4;
+    nyEntering = true;
+    if (typeof showToast === 'function') showToast('🧨 正在进入跨年烟花广场…');
+
+    /* 1) 查公共房间是否存在 */
+    sbApi('/rest/v1/mp_rooms?rid=eq.' + NY_RID + '&select=rid,status,map_index', {}).then(function(rows) {
+      var exists = !!(rows && rows.length);
+      if (!exists) {
+        /* 第一个人：创建公共房并立即开局 */
+        return sbApi('/rest/v1/mp_rooms', {
+          method: 'POST', headers: { 'Prefer': 'return=minimal' },
+          body: JSON.stringify({ rid: NY_RID, code: NY_CODE, status: 'playing', map_index: nyIdx })
+        }).then(function() {
+          return sbApi('/rest/v1/mp_members?on_conflict=k', {
+            method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+            body: JSON.stringify({ k: NY_RID + '|' + me, room_id: NY_RID, user_id: me, nick: mpMyNick(),
+              slot: 0, ready: true, joining: true, downed: false, hp: 100, max_hp: 100,
+              x: 700, y: 560, angle: 0, last_seen: new Date().toISOString() })
+          });
+        }).then(function() { nyFinishJoin(nyIdx, 0, true); });
+      }
+      /* 房间已存在（含 playing）：直接加入，不设人数上限 */
+      return sbApi('/rest/v1/mp_members?room_id=eq.' + NY_RID + '&select=user_id,slot', {}).then(function(list) {
+        list = list || [];
+        var mine = null, maxSlot = -1;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].user_id === me) mine = list[i];
+          if ((list[i].slot || 0) > maxSlot) maxSlot = (list[i].slot || 0);
+        }
+        var slot = mine ? mine.slot : (maxSlot + 1);
+        return sbApi('/rest/v1/mp_members?on_conflict=k', {
+          method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ k: NY_RID + '|' + me, room_id: NY_RID, user_id: me, nick: mpMyNick(),
+            slot: slot, ready: true, joining: true, downed: false, hp: 100, max_hp: 100,
+            x: 700, y: 560, angle: 0, last_seen: new Date().toISOString() })
+        }).then(function() { nyFinishJoin(nyIdx, slot, false); });
+      });
+    }).catch(function(e) {
+      nyEntering = false;
+      if (typeof showToast === 'function') showToast('🧨 进入失败，请重试：' + ((e && e.message) || '网络错误'));
+    });
+  }
+  /* 加入公共房完成后：接管 MP 状态 + 连接 + 开局/插入 */
+  function nyFinishJoin(nyIdx, slot, isFirst) {
+    try {
+      MP.roomId = NY_RID; MP.code = NY_CODE; MP.slot = slot; MP.mapIndex = nyIdx;
+      if (isFirst) MP.hostId = frMe();
+      mpConnect();                                  // 复用位置/AI/伤害同步链路
+      if (typeof mpPollStart === 'function') mpPollStart();
+      try { mpStartMatch(true); } catch (e) {}
+      nyEntering = false;
+      if (typeof showToast === 'function') showToast(isFirst ? '🧨 已开跨年广场（你是房主）· 其他人会自动加入' : '🧨 已插入跨年广场，和大家一起放烟花！');
+    } catch (e) {
+      nyEntering = false;
+      if (typeof showToast === 'function') showToast('🧨 进入失败：' + (e && e.message));
+    }
+  }
+  window.nyLobbyEnter = nyLobbyEnter;
 
   function init() {
     var btn = document.getElementById('ny-test-btn');
