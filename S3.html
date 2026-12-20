@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.21 2026-12-20 13:15';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
+  var BUILD = 'W19.23 2026-12-20 15:30';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1281,7 +1281,7 @@
   .acct-msg.ok { color:#4ade80; }
   .acct-row { display:flex; align-items:center; gap:10px; padding:11px 12px; border:1px solid #26405a;
     border-radius:8px; background:rgba(12,24,36,.9); margin-top:12px; }
-  .acct-row .ab { width:32px; height:32px; border-radius:50%; flex:0 0 auto; display:flex;
+  .acct-row .ab { width:32px; height:32px; border-radius:50%; flex:0 0 auto; display:flex; overflow:hidden; background-size:cover; background-position:center;
     align-items:center; justify-content:center; font-size:12px; font-weight:700; color:#04222b;
     background:radial-gradient(circle at 34% 30%, #6ee7b7, #059669 62%, #064e3b); }
   .acct-row .ae { font-size:12px; color:#e2e8f0; word-break:break-all; }
@@ -1300,6 +1300,17 @@
   .acct-close { float:right; border:none; background:transparent; color:#64809a; font-size:20px;
     cursor:pointer; line-height:1; padding:0 2px; font-family:inherit; }
   .acct-close:hover { color:#c8f2ff; }
+  /* W19.23：头像上传预览 */
+  .acct-avatar-edit { display:flex; align-items:center; gap:14px; margin:6px 0 2px; }
+  .acct-avatar-edit .av-prev { width:64px; height:64px; border-radius:50%; object-fit:cover; flex:0 0 auto;
+    border:2px solid #2a5f7a; background:linear-gradient(135deg,#0ea5e9,#0369a1); color:#fff;
+    display:flex; align-items:center; justify-content:center; font-size:22px; }
+  .acct-avatar-edit .av-ctrls { display:flex; flex-direction:column; gap:7px; }
+  .acct-avatar-edit .av-ctrls label { display:inline-block; margin:0; padding:8px 12px; border:1px solid #2f4a63;
+    border-radius:7px; color:#bfe6f7; font-size:13px; cursor:pointer; letter-spacing:.04em; }
+  .acct-avatar-edit .av-ctrls label:hover { border-color:var(--cyan); color:#d8f4ff; }
+  .acct-avatar-edit .av-ctrls input[type=file] { display:none; }
+  .acct-avatar-edit .av-ctrls .av-del { border-color:#7f3030; color:#f0a3a3; }
   .start-main { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:18px;
     margin:26px 0; flex:1 1 auto; align-content:center; }
   .start-card { display:flex; flex-direction:column; border:1px solid #26364b; border-radius:10px;
@@ -2125,6 +2136,13 @@
       <div id="acct-email-history"></div>
       <label for="acct-pw">密码</label>
       <input id="acct-pw" type="password" autocomplete="current-password" placeholder="至少 6 位" enterkeyhint="done">
+      <div class="acct-avatar-edit" style="margin-top:12px">
+        <img class="av-prev" id="signup-avatar-prev" alt="头像" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
+        <div class="av-ctrls">
+          <label for="signup-avatar-file">＋ 选择头像（可选）</label>
+          <input id="signup-avatar-file" type="file" accept="image/*">
+        </div>
+      </div>
       <button class="acct-main" id="acct-login" type="button">登 录</button>
       <button class="acct-alt" id="acct-signup" type="button">没有账号？用这个昵称注册</button>
       <button class="acct-alt" id="acct-guest" type="button">以游客身份继续（存档只在本机）</button>
@@ -2145,6 +2163,19 @@
     <!-- 账号设置：点账号信息行进入 -->
     <div id="acct-manage" style="display:none">
       <button class="acct-alt" id="acct-mgmt-back" type="button" style="margin-top:0">‹ 返回账号信息</button>
+      <div class="acct-section-title">更换头像</div>
+      <div class="acct-hint">选一张图片当头像，会圆形裁切压缩后同步到云端，所有玩家都能看到。</div>
+      <div class="acct-avatar-edit">
+        <img class="av-prev" id="mgmt-avatar-prev" alt="头像" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
+        <div class="av-ctrls">
+          <label for="mgmt-avatar-file">＋ 选择新头像</label>
+          <input id="mgmt-avatar-file" type="file" accept="image/*">
+          <button class="btn acct-alt av-del" id="mgmt-avatar-del" type="button" style="margin:0">恢复默认头像</button>
+        </div>
+      </div>
+      <button class="acct-main" id="mgmt-avatar-save" type="button">保存头像</button>
+
+      <div class="acct-divider"></div>
       <div class="acct-section-title">更改昵称</div>
       <div class="acct-hint">改昵称后下次登录必须用新昵称；云端仓库、金币、战绩都跟着这个账号走。</div>
       <label for="mgmt-nick">新昵称</label>
@@ -9485,9 +9516,113 @@ function buildPidMap() {
 var LEGACY_OFFICIAL_NICKS = { '曼巴红狼': '策划', '彦祖是我': '副', '双子星': '副', '听雨': '副' };
 function officialBadge(nick) { return LEGACY_OFFICIAL_NICKS[s1BaseNick(String(nick || ''))] || ''; }   /* S1：带·测试号后缀的昵称也认得出官方 */
 function isOfficialAvatar(nick) { return !!officialBadge(nick); }
+/* ===== W19.23：玩家自定义头像（绑定 uid，注册/账号管理可上传更换）=====
+   头像压缩后存 saves 表 user_id='av:'+uid，data={img:dataURL,ts}；service key 可整表读取，
+   好友/房间/排行榜等所有头像处统一由 AVATAR_MAP 提供，未上传则回退文字/官方徽标。 */
+var AVATAR_MAP = {};          /* uid -> dataURL */
+var AVATAR_SIZE = 256;        /* 头像边长像素 */
+function loadAvatars() {
+  return sbApi('/rest/v1/saves?select=user_id,data&user_id=like.av:%25&limit=1000', {}, undefined).then(function(rows) {
+    rows = rows || [];
+    AVATAR_MAP = {};
+    rows.forEach(function(r) {
+      var uid = String(r.user_id || '').slice(3);   /* 去掉 'av:' */
+      var d = r.data;
+      if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
+      if (uid && d && typeof d.img === 'string' && d.img.indexOf('data:image/') === 0) AVATAR_MAP[uid] = d.img;
+    });
+    refreshAvatars();
+    return AVATAR_MAP;
+  }).catch(function() { return AVATAR_MAP; });
+}
+/* 把页面内已经渲染的头像元素按当前 uid 重新刷一遍（登录后异步加载头像用） */
+function refreshAvatars() {
+  try {
+    var myUid = (sbSess && sbSess.user) ? sbSess.user.id : '';
+    var nick = myUid ? nickOf(sbSess.user) : '';
+    setAvatarEl(document.getElementById('acct-avatar'), nick, myUid);
+    setAvatarEl(document.getElementById('player-avatar'), nick, myUid);
+  } catch (e) {}
+}
+/* 压缩图片文件：canvas 居中裁成正方形 + 缩放，输出 JPEG dataURL */
+function compressAvatarFile(file, cb) {
+  if (!file || !/^image\//.test(file.type)) { cb(null, '请选择图片文件'); return; }
+  var reader = new FileReader();
+  reader.onload = function(ev) {
+    var img = new Image();
+    img.onload = function() {
+      try {
+        var side = Math.min(img.width, img.height);
+        var sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+        var cv = document.createElement('canvas');
+        cv.width = AVATAR_SIZE; cv.height = AVATAR_SIZE;
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#0b1420'; ctx.fillRect(0, 0, AVATAR_SIZE, AVATAR_SIZE);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, AVATAR_SIZE, AVATAR_SIZE);
+        cb(cv.toDataURL('image/jpeg', 0.82), null);
+      } catch (e) { cb(null, '图片处理失败：' + e.message); }
+    };
+    img.onerror = function() { cb(null, '图片读取失败'); };
+    img.src = ev.target.result;
+  };
+  reader.onerror = function() { cb(null, '图片读取失败'); };
+  reader.readAsDataURL(file);
+}
+/* 保存头像到 av:<uid> 行（on_conflict 由 sbApi 自动降级为 PATCH+INSERT） */
+function saveAvatar(uid, dataURL) {
+  if (!uid) return Promise.resolve(false);
+  var hh = { 'Prefer': 'resolution=merge-duplicates,return=minimal' };
+  return sbApi('/rest/v1/saves?on_conflict=user_id', {
+    method: 'POST', headers: hh,
+    body: JSON.stringify({ user_id: 'av:' + uid, data: { img: dataURL, ts: Date.now() }, updated_at: new Date().toISOString() })
+  }).then(function() {
+    AVATAR_MAP[uid] = dataURL;
+    return true;
+  }).catch(function() { return false; });
+}
+/* 删除头像（恢复默认） */
+function removeAvatar(uid) {
+  if (!uid) return Promise.resolve(false);
+  return sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('av:' + uid), { method: 'DELETE' }).then(function() {
+    delete AVATAR_MAP[uid];
+    return true;
+  }).catch(function() { return false; });
+}
+/* 头像预览：把选择的文件压缩后显示到 imgId 指定的 <img>，返回压缩 dataURL 通过 after 回调 */
+function bindAvatarPicker(inputId, imgId, after) {
+  var inp = document.getElementById(inputId);
+  if (!inp) return;
+  inp.addEventListener('change', function() {
+    var f = inp.files && inp.files[0];
+    if (!f) return;
+    compressAvatarFile(f, function(dataURL, err) {
+      if (err) { if (typeof acctMsg === 'function') acctMsg(err, 'err'); return; }
+      var im = document.getElementById(imgId);
+      if (im) im.src = dataURL;
+      if (after) after(dataURL);
+    });
+  });
+}
+
 function setAvatarEl(el, nick, uid) {
   if (!el) return;
+  var pic = uid ? AVATAR_MAP[String(uid)] : '';
+  if (pic) {
+    /* W19.23：自定义头像优先，圆形图片铺满 */
+    el.textContent = '';
+    el.style.backgroundImage = 'url("' + pic + '")';
+    el.style.backgroundSize = 'cover';
+    el.style.backgroundPosition = 'center';
+    el.style.backgroundRepeat = 'no-repeat';
+    el.style.borderRadius = '50%';
+    el.style.color = '';
+    el.style.fontSize = '';
+    el.style.fontWeight = '';
+    el.style.letterSpacing = '';
+    return;
+  }
   var badge = officialBadgeByUid(uid) || officialBadge(nick);   /* W19.21：优先按 uid(数字ID)，昵称兜底 */
+  el.style.backgroundImage = '';
   if (badge) {
     el.textContent = badge;
     el.style.background = 'linear-gradient(135deg,#0ea5e9,#0369a1)';
@@ -9660,6 +9795,9 @@ function acctSignUp() {
     return ubCreateUser(nick, p, uid).then(function() {
       ubSetSession(uid, nick);
       acctBusy(false);
+      /* W19.23：注册时选了头像就保存到云端 */
+      try { if (typeof window.__signupAvatar === 'function' && window.__signupAvatar()) saveAvatar(uid, window.__signupAvatar()); } catch (e) {}
+      try { if (typeof window.__clearSignupAvatar === 'function') window.__clearSignupAvatar(); } catch (e) {}
       acctMsg('注册成功，欢迎回来，' + s1Nick(nick) + '（测试服账号，与正式服完全隔离）', 'ok');
       renderAcctUI();
       lbPush();                                // W16.72：注册完立刻进榜单，别等第一次同步
@@ -9833,6 +9971,12 @@ function renderAcctUI() {
 /* ===== 账号设置：改昵称 / 改密码 / 注销账号（点账号信息行进入） ===== */
 function acctShowManage() {
   var form = document.getElementById('acct-form'), info = document.getElementById('acct-info'), mg = document.getElementById('acct-manage');
+  /* W19.23：进入管理面板时，预览当前头像 */
+  try {
+    var _uid = (sbSess && sbSess.user) ? sbSess.user.id : '';
+    var _prev = document.getElementById('mgmt-avatar-prev');
+    if (_prev) _prev.src = (AVATAR_MAP[_uid] || 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27/%3E');
+  } catch (e) {}
   if (!sbSess || !sbSess.user) { acctMsg('请先登录', 'err'); return; }
   if (form) form.style.display = 'none';
   if (info) info.style.display = 'none';
@@ -10251,6 +10395,39 @@ function afterAcctReady() {
   if (ns) ns.addEventListener('click', acctChangeNick);
   var ps = document.getElementById('mgmt-pw-save');
   if (ps) ps.addEventListener('click', acctChangePw);
+  /* W19.23：头像选择/保存/恢复 */
+  var _pendingSignupAvatar = null;
+  bindAvatarPicker('signup-avatar-file', 'signup-avatar-prev', function(d){ _pendingSignupAvatar = d; });
+  window.__signupAvatar = function(){ return _pendingSignupAvatar; };
+  window.__clearSignupAvatar = function(){ _pendingSignupAvatar = null; var im=document.getElementById('signup-avatar-prev'); if(im) im.src='data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27/%3E'; };
+  var _pendingMgmtAvatar = null;
+  bindAvatarPicker('mgmt-avatar-file', 'mgmt-avatar-prev', function(d){ _pendingMgmtAvatar = d; });
+  window.__pendingMgmtAvatar = function(){ return _pendingMgmtAvatar; };
+  var sav = document.getElementById('mgmt-avatar-save');
+  if (sav) sav.addEventListener('click', function() {
+    if (!sbSess || !sbSess.user) { acctMsg('请先登录', 'err'); return; }
+    var d = _pendingMgmtAvatar;
+    if (!d) { acctMsg('请先选择一张图片', 'err'); return; }
+    sav.disabled = true; acctMsg('正在保存头像…');
+    saveAvatar(sbSess.user.id, d).then(function(ok) {
+      sav.disabled = false;
+      acctMsg(ok ? '头像已保存并同步' : '头像保存失败，请重试', ok ? 'ok' : 'err');
+      if (ok) refreshAvatars();
+    });
+  });
+  var dav = document.getElementById('mgmt-avatar-del');
+  if (dav) dav.addEventListener('click', function() {
+    if (!sbSess || !sbSess.user) { acctMsg('请先登录', 'err'); return; }
+    dav.disabled = true;
+    removeAvatar(sbSess.user.id).then(function(ok) {
+      dav.disabled = false;
+      _pendingMgmtAvatar = null;
+      var im = document.getElementById('mgmt-avatar-prev');
+      if (im) im.src = 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27/%3E';
+      acctMsg(ok ? '已恢复默认头像' : '操作失败', ok ? 'ok' : 'err');
+      if (ok) refreshAvatars();
+    });
+  });
   var dl = document.getElementById('mgmt-del');
   if (dl) dl.addEventListener('click', acctDeleteAccount);
   acctMgmtEnter('mgmt-nick', acctChangeNick);
@@ -10277,6 +10454,7 @@ function afterAcctReady() {
   });
   sbLoadSess();
   renderAcctUI();                                  // 恢复上次登录态（刷新后按钮要显示邮箱）
+  if (sbSess) loadAvatars();                       // W19.23：登录后加载自定义头像
   if (sbSess) {
     setAcctStatus('已登录 · 存档自动同步');
     var devForce = false;
