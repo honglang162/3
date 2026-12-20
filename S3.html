@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.25 2026-12-20 16:12';   // S3测试服：新春喜庆红主题（全界面大红+灯笼+对联）+ 默认固定播放《恭喜发财》
+  var BUILD = 'W19.26 2026-12-20 17:50';   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2374,7 +2374,9 @@ var landscapeWanted = false;          // 玩家要的是「横屏」这个状态
 var lockSupported = ('orientation' in screen) && !!screen.orientation.lock;
 
 function isPortraitMobile() {
-  return matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth;
+  /* W19.26：修复假旋转失效 —— 不再依赖 pointer:coarse（部分浏览器/内置浏览器误报 false），
+     只要竖屏(高>宽)就触发假旋转，保证游戏本体转正 */
+  return innerHeight > innerWidth;
 }
 /* 强制全屏：在用户手势里请求全屏，让游戏铺满整屏、隐藏地址栏/状态栏。
    不再做系统方向锁定 —— 做不到强制旋转，只保证全屏放大。 */
@@ -2570,7 +2572,8 @@ document.addEventListener('fullscreenchange', function() {
 });
 
 function isPortraitMobile() {
-  return matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth;
+  /* W19.26：修复假旋转失效 —— 只要竖屏(高>宽)就触发，去掉 pointer:coarse 依赖 */
+  return innerHeight > innerWidth;
 }
 /* 启动即横屏：竖屏手机进入后直接把整页转横（不再等待点击），桌面/横屏设备不变
    W16.54：屏幕方向改为设置项 —— 竖屏 = 不转；跟随手机 = 怎么拿就怎么显示 */
@@ -15048,6 +15051,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.26', t:'2026年12月20日 17:50', items:[
+    { k:'修复假旋转', d:'修复竖屏手机下假旋转失效：新春灯笼/对联/横批原先挂在 body 下没跟着游戏整页旋转，导致方向不一致；现装饰层与游戏本体同步旋转，横过手机看是完整正立的喜庆画面' },
+    { k:'兼容内置浏览器', d:'竖屏判定不再依赖 pointer:coarse（部分浏览器/内置浏览器误报 false），只要竖屏(高>宽)就触发假旋转' }
+  ]},
   { v:'W19.25', t:'2026年12月20日 16:12', items:[
     { k:'新春喜庆红', d:'S3 测试服换上新春喜庆红主题：主界面大红底 + 金色灯笼摇曳 + 上联「壮志凌云接好运」/下联「豪气冲天迎新年」/横批「新春大吉·恭喜发财」；仓库、商店、结算、好友、设置等所有界面都透着喜庆红' },
     { k:'恭喜发财', d:'默认固定循环播放刘德华《恭喜发财》，进战局自动暂停、回大厅继续；点歌面板仍可自由切换其它歌曲' }
@@ -16723,6 +16730,15 @@ html.cny .acct-btn, html.cny .mini-btn, html.cny .ghost-btn, html.cny .close-btn
 html.cny .primary-btn { background:linear-gradient(94deg,#ffcf5c,#e11d2a) !important; color:#3a0a08 !important; border-color:#ffd166 !important; }
 /* 灯笼（全界面可见，pointer-events:none 不挡操作） */
 #cny-lanterns { position:fixed; inset:0; pointer-events:none; z-index:210; }
+/* W19.26：装饰层跟随假旋转 —— 竖屏手机整页 rotate(90deg) 时，
+   装饰层用与 #rotate-stage 完全相同的变换，保证灯笼/对联与游戏本体方向一致，
+   玩家横过手机看到的是完整正立的喜庆横屏画面（不再一半歪一半正） */
+html.pl-rotated #cny-lanterns, html.pl-rotated #cny-couplets {
+  left:50% !important; top:50% !important; right:auto !important; bottom:auto !important;
+  width:100dvh !important; height:100vw !important;
+  transform:translate(-50%,-50%) rotate(90deg) !important;
+  transform-origin:center center !important;
+}
 #cny-lanterns .cny-lantern { position:absolute; width:60px; height:100px; transform-origin:50% 0;
   animation:cnySwing 3.2s ease-in-out infinite alternate; filter:drop-shadow(0 6px 14px rgba(0,0,0,.5)); }
 @keyframes cnySwing { from{rotate:-7deg} to{rotate:7deg} }
