@@ -282,7 +282,7 @@
 (function () {
   'use strict';
   /* 控制台自身版本号 —— 每次改完 dev.html 记得同步改这里，玩家端「检查更新」靠它对比 */
-  var DEV_VERSION = 'W19.17';
+  var DEV_VERSION = 'W19.22';
   /* ---------- 后端（与游戏同一套 anon 通道） ---------- */
   var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
@@ -485,6 +485,46 @@
              a: d.armor || 0, b: d.slotBonus || 0, h: d.heal || 0, l: d.look || null, s: d.secure || 0 };
   }
 
+/* ===== W19.22：玩家数字ID体系（绑定 uid，改名不变）=====
+   0001~0004 固定官方（策划/副策划），其余按注册时间(id升序)从 0005 递增。
+   数字ID仅用于后台认人，不在游戏界面显示。 */
+var OFFICIAL_PID = {
+  'ace835c0-dca0-456d-a510-e3198207b612': '0001',  /* 曼巴红狼 · 策划 */
+  '9bbdd140-e192-4b4b-ae65-289862c88d0c': '0002',  /* 彦祖是我 · 副策划 */
+  '6a008138-cc48-4e9f-ae88-dee183843e8b': '0003',  /* 双子星 · 副策划 */
+  'c77da376-1b51-4d98-9d6e-82d67ef1e54a': '0004'   /* 听雨 · 副策划 */
+};
+var PID_SEQ = {};   /* uid -> 数字ID，fetchAll 时按 users 表 id 升序构建 */
+function pidOfUid(uid) {
+  if (!uid) return '';
+  uid = String(uid);
+  if (OFFICIAL_PID[uid]) return OFFICIAL_PID[uid];
+  return PID_SEQ[uid] || '';
+}
+function pidBadge(uid) {
+  var p = pidOfUid(uid);
+  return p || '—';
+}
+/* 用已加载的 users 数组构建 uid->数字ID（官方固定不占递增位，其余按 id 升序从0005） */
+function buildPidFromUsers(rows) {
+  rows = (rows || []).slice().sort(function (a, b) { return (a.id || 0) - (b.id || 0); });
+  var map = {}, n = 5;
+  rows.forEach(function (r) {
+    if (!r.uid) return;
+    if (OFFICIAL_PID[r.uid]) { map[r.uid] = OFFICIAL_PID[r.uid]; return; }
+    map[r.uid] = ('000' + n).slice(-4); n++;
+  });
+  for (var u in OFFICIAL_PID) if (!map[u]) map[u] = OFFICIAL_PID[u];
+  PID_SEQ = map;
+  return map;
+}
+/* W19.22：系统键（非真人玩家）—— 封禁名单/设备记录/启动次数/兑换码/语音直播临时数据
+   这些 user_id 不是账号，绝不物理删除（删了会毁封禁系统与设备历史），仅从玩家列表隐藏。 */
+function isSystemKey(k) {
+  k = String(k || '');
+  return k.indexOf('__') === 0 || k.indexOf('sys:') === 0 || k.indexOf('lc:') === 0 || k.indexOf('rc:') === 0;
+}
+
   /* ---------- 数据 ---------- */
   var players = [], sel = null, filter = '', selKey = '';
   function selItem(merged) {
@@ -509,7 +549,7 @@
     setStatus('加载中…');
     return withRetry(function () {
       return Promise.all([
-        api('/rest/v1/users?select=uid,nick,v,salt,hash&order=nick.asc'),
+        api('/rest/v1/users?select=uid,nick,v,salt,hash,id&order=nick.asc'),
         api('/rest/v1/saves?select=user_id,data,updated_at'),
         api('/rest/v1/user_nicks?select=uid,nick').catch(function () { return []; }),
         api('/rest/v1/leaderboard?select=user_id,nick,total,money,kills,extracts').catch(function () { return []; })
@@ -527,7 +567,8 @@
         map[s.user_id].save = s;
       });
       lb.forEach(function (l) { if (map[l.user_id]) map[l.user_id].lb = l; else if (!map[l.user_id]) map[l.user_id] = { uid: l.user_id, nick: l.nick, hasAcct: false, save: null, lb: l }; });
-      players = Object.keys(map).filter(function (k) { return k.indexOf('__') !== 0; }).map(function (k) {
+      buildPidFromUsers(users);   /* W19.22：构建数字ID映射 */
+      players = Object.keys(map).filter(function (k) { return !isSystemKey(k); }).map(function (k) {
         var p = map[k];
         if (!p.nick && p.save && p.save.data && p.save.data.nick) p.nick = p.save.data.nick;
         if (!p.nick) p.nick = '未知玩家';
@@ -558,7 +599,7 @@
     if (!rows.length) { box.innerHTML = '<div class="empty">没有匹配的玩家</div>'; return; }
     box.innerHTML = rows.map(function (p) {
       return '<div class="prow' + (sel && sel.uid === p.uid ? ' sel' : '') + '" data-uid="' + esc(p.uid) + '">' +
-        '<div class="pn">' + esc(p.nick) + (p.hasAcct ? '' : ' <span style="color:var(--sub);font-size:11px">(无账号)</span>') + '</div>' +
+        '<div class="pn"><span style="display:inline-block;min-width:30px;color:#38bdf8;font-size:11px;font-weight:700;font-family:monospace">#' + pidBadge(p.uid) + '</span> ' + esc(p.nick) + (p.hasAcct ? '' : ' <span style="color:var(--sub);font-size:11px">(无账号)</span>') + '</div>' +
         '<div class="pm">仓库 ' + p.stash.length + ' 件 · ' + (p.money == null ? '无存档' : '$' + gnum(p.money)) + (p.lb ? ' · 榜' : '') + '</div>' +
       '</div>';
     }).join('');
@@ -711,6 +752,7 @@
       '<div class="card">' +
         '<h2>' + esc(p.nick) + '</h2>' +
         '<div class="kv">' +
+          '<span>数字ID</span><b style="color:#38bdf8;font-family:monospace;font-size:14px">#' + pidBadge(p.uid) + '</b>' +
           '<span>UID</span><b style="word-break:break-all">' + esc(p.uid) + '</b>' +
           '<span>账号</span><b>' + (p.hasAcct ? '有' : '无（仅存档）') + '</b>' +
           '<span>对局</span><b>' + (st.runs || (lb.total || 0)) + '</b>' +
