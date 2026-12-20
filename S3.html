@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.24 2026-12-20 16:00';   // S3测试服：账号信息行点开=账号设置（改昵称/改密码/注销账号）；与 S2 账号互通   // S3 测试服「聚金」开服：继承 S2 全部功能，账号与 S2 互通，S3 新春活动(对联/鱼挂饰/红包/爆竹/大红)
+  var BUILD = 'W19.25 2026-12-20 16:12';   // S3测试服：新春喜庆红主题（全界面大红+灯笼+对联）+ 默认固定播放《恭喜发财》
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -3484,6 +3484,7 @@ document.getElementById('sfx-toggle').addEventListener('click', toggleSfx);
 /* ============ W16.13：点歌模式 —— 本地曲库 + 全网搜歌点所有歌曲 ============ */
 function initBgm() {
   var TRACKS = [
+    { id: 'cny',        name: '恭喜发财 · 新春喜庆' },
     { id: 'off',        name: '关闭' },
     { id: 'bgm_lobby',  name: '拾荒假日 · 大厅' },
     { id: 'bgm_combat', name: '铁雨 · 战斗' },
@@ -3492,7 +3493,15 @@ function initBgm() {
   ];
   var LS_CUSTOM = 'bgm.custom', LS_LAST = 'bgm.track';
   var audio = null, cur = 'off', custom = null, vol = 40, pending = false;
-  try { cur = localStorage.getItem(LS_LAST) || 'bgm_lobby'; } catch (e) { cur = 'bgm_lobby'; }   // W16.81：默认大厅歌曲《拾荒假日》
+  /* W19.25 S3 新春：默认固定播放《恭喜发财》。用一次性标记把老玩家从旧默认曲切过来，
+     只在首次打标记时强制一次，之后尊重玩家在点歌面板的手动选择，不反复覆盖。 */
+  try {
+    if (!localStorage.getItem('cny.bgm.migrated')) {
+      localStorage.setItem(LS_LAST, 'cny');
+      localStorage.setItem('cny.bgm.migrated', '1');
+    }
+  } catch (e) {}
+  try { cur = localStorage.getItem(LS_LAST) || 'cny'; } catch (e) { cur = 'cny'; }   // W19.25：默认《恭喜发财》
   try { custom = JSON.parse(localStorage.getItem(LS_CUSTOM) || 'null'); } catch (e) { custom = null; }
   if (cur !== 'off' && cur !== 'local' && TRACKS.every(function(t){return t.id!==cur;})) cur = 'custom';
   if (cur === 'custom' && !custom) cur = 'off';
@@ -15039,6 +15048,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.25', t:'2026年12月20日 16:12', items:[
+    { k:'新春喜庆红', d:'S3 测试服换上新春喜庆红主题：主界面大红底 + 金色灯笼摇曳 + 上联「壮志凌云接好运」/下联「豪气冲天迎新年」/横批「新春大吉·恭喜发财」；仓库、商店、结算、好友、设置等所有界面都透着喜庆红' },
+    { k:'恭喜发财', d:'默认固定循环播放刘德华《恭喜发财》，进战局自动暂停、回大厅继续；点歌面板仍可自由切换其它歌曲' }
+  ]},
   { v:'W19.0', t:'2026年12月12日 11:40', items:[
     { k:'新赛季·聚金', d:'S3 测试服开服！赛季名「聚金」。完整继承文档全部功能：商店分类、赛季通行证、黑夜地图、1-6级子弹、主页人物图、排行榜改进、开麦键位、图形币皮肤、哈哈币，以及主页面活动与 S2 的「寻找 AR 眼镜」玩法' },
     { k:'账号互通', d:'所有测试服账号打通：S2 和 S3 使用同一套账号与存档，S2 注册的账号在 S3 直接登录即可，反之亦然；测试服账号依旧与正式服隔离，昵称统一带「（测试服）」' },
@@ -16634,6 +16647,109 @@ html.pl-rotated #ts-picker { left:50%!important; top:50%!important; right:auto!i
 html.pl-rotated #ts-picker .ts-card,
 html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none!important; margin:0!important; }
 </style>
+
+<!-- ===== W19.25 S3 新春喜庆红主题（仅 S3 测试服）===== -->
+<style id="cny-theme-style">
+html.cny { color-scheme:dark; }
+html.cny, html.cny body { background:#4a070b !important; }
+/* 全局红色氛围：连战局画面都透着喜庆红（不影响操作，pointer-events:none） */
+html.cny #rotate-stage::after {
+  content:''; position:fixed; inset:0; pointer-events:none; z-index:1;
+  background:radial-gradient(ellipse at 50% 42%, rgba(190,20,30,.05), rgba(120,6,14,.20) 78%, rgba(90,4,10,.32));
+  box-shadow:inset 0 0 220px rgba(180,20,30,.28);
+}
+/* 主界面喜庆大红底 */
+html.cny #start-screen {
+  background:
+    radial-gradient(900px 500px at 12% -8%, rgba(255,170,80,.20), transparent 60%),
+    radial-gradient(900px 500px at 92% 0%, rgba(255,80,60,.18), transparent 60%),
+    radial-gradient(700px 420px at 50% 112%, rgba(255,190,70,.16), transparent 60%),
+    linear-gradient(165deg, #8a0e13 0%, #6d0a0f 48%, #4c060b 100%) !important;
+}
+html.cny #start-screen::before {
+  background:
+    repeating-linear-gradient(0deg, transparent 0 43px, rgba(255,205,120,.06) 43px 44px),
+    repeating-linear-gradient(90deg, transparent 0 43px, rgba(255,205,120,.06) 43px 44px) !important;
+}
+/* 主界面标题/卡片金红 */
+html.cny .brand #brand-name {
+  background:linear-gradient(94deg,#fff3c4 12%,#ffd166 50%,#ffb26b 88%) !important;
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:drop-shadow(0 2px 12px rgba(255,190,70,.45));
+}
+html.cny .brand-season { color:#ffd98a !important; }
+html.cny .start-card, html.cny .profile-card {
+  background:linear-gradient(180deg, rgba(120,14,20,.82), rgba(70,7,12,.90)) !important;
+  border-color:rgba(255,190,90,.38) !important;
+}
+html.cny .card-title h2::before { background:linear-gradient(180deg,#ffd166,#ff8a3d) !important; }
+html.cny .card-title h2 { color:#fff0c8 !important; }
+html.cny .lb-big-btn, html.cny .menu-btn {
+  background:linear-gradient(180deg, rgba(150,22,28,.85), rgba(96,8,14,.92)) !important;
+  border-color:rgba(255,190,90,.34) !important;
+}
+html.cny .lb-big-btn:hover { box-shadow:0 10px 24px -14px rgba(255,180,70,.6) !important; }
+html.cny .deploy-btn { background:linear-gradient(94deg,#ffcf5c,#ff8a3d 58%,#e11d2a) !important; color:#3a0a08 !important; }
+html.cny .ghost-btn { border-color:rgba(255,190,90,.35) !important; }
+html.cny .acct-btn { border-color:rgba(255,190,90,.40) !important; }
+/* 所有面板/弹窗喜庆红（玩家不管哪个界面都是红的） */
+html.cny #music-panel .mp-card, html.cny #log-panel .cl-card,
+html.cny #cat-act-overlay .cat-panel, html.cny #cat-multi-overlay .cat-panel,
+html.cny #fr-overlay #fr-panel, html.cny #lb-overlay #lb-panel,
+html.cny #mp-overlay #mp-panel, html.cny #set-overlay #set-panel,
+html.cny #pass-overlay .s2-panel, html.cny #skin-overlay .s2-panel,
+html.cny #event-overlay .s2-panel, html.cny #stash-overlay .stash-window,
+html.cny #loot-overlay .loot-window, html.cny #settlement-overlay .settlement-window,
+html.cny #credits-overlay #credits-panel, html.cny #gift-overlay #gift-panel,
+html.cny #acct-overlay #acct-panel, html.cny #recharge-overlay .rc-panel,
+html.cny #revive-overlay .rv-panel, html.cny #dl-panel .dl-card,
+html.cny #ts-picker .ts-card, html.cny .cat-panel {
+  background:linear-gradient(165deg,#3a0a0f 0%,#260609 100%) !important;
+  border-color:rgba(255,190,90,.42) !important;
+  box-shadow:0 18px 60px rgba(0,0,0,.55), inset 0 0 42px rgba(200,30,40,.14) !important;
+}
+html.cny .panel-heading h2, html.cny .s2-panel h2, html.cny #lb-title,
+html.cny .cat-panel h3 { color:#ffe1a0 !important; }
+html.cny .ui-btn { background:rgba(120,12,18,.94) !important; border-color:rgba(255,190,90,.42) !important; }
+html.cny .ui-btn:hover { background:rgba(160,20,28,.96) !important; }
+/* 所有面板内的输入框/按钮/标签也统一喜庆红 */
+html.cny input[type=text], html.cny input[type=password], html.cny input:not([type]),
+html.cny textarea, html.cny select {
+  background:rgba(92,8,14,.75) !important; border-color:rgba(255,190,90,.38) !important; color:#fff0d6 !important;
+}
+html.cny input:focus, html.cny textarea:focus { border-color:#ffd166 !important; }
+html.cny #acct-panel label, html.cny #acct-panel .acct-hint, html.cny #acct-panel .acct-section-title { color:#ffd9a0 !important; }
+html.cny .acct-btn, html.cny .mini-btn, html.cny .ghost-btn, html.cny .close-btn { color:#ffe6bb !important; }
+html.cny .primary-btn { background:linear-gradient(94deg,#ffcf5c,#e11d2a) !important; color:#3a0a08 !important; border-color:#ffd166 !important; }
+/* 灯笼（全界面可见，pointer-events:none 不挡操作） */
+#cny-lanterns { position:fixed; inset:0; pointer-events:none; z-index:210; }
+#cny-lanterns .cny-lantern { position:absolute; width:60px; height:100px; transform-origin:50% 0;
+  animation:cnySwing 3.2s ease-in-out infinite alternate; filter:drop-shadow(0 6px 14px rgba(0,0,0,.5)); }
+@keyframes cnySwing { from{rotate:-7deg} to{rotate:7deg} }
+/* 对联（主界面专属） */
+#cny-couplets { position:fixed; inset:0; pointer-events:none; z-index:211; display:none; }
+body.in-menu #cny-couplets { display:block; }
+#cny-couplets .cny-cp {
+  position:absolute; top:50%; width:46px; padding:14px 6px;
+  writing-mode:vertical-rl; text-orientation:upright;
+  font-family:"Noto Serif CJK SC","Songti SC",serif; font-weight:800;
+  font-size:clamp(15px,2.2vw,21px); letter-spacing:6px; color:#ffe08a;
+  background:linear-gradient(180deg,#b3121a,#7d0a10);
+  border:2px solid #e8b84b; border-radius:8px;
+  box-shadow:0 6px 20px rgba(0,0,0,.45), inset 0 0 12px rgba(255,190,70,.25);
+  text-shadow:0 1px 3px rgba(0,0,0,.6);
+}
+#cny-couplets .cny-cp-l { left:8px; transform:translateY(-50%); }
+#cny-couplets .cny-cp-r { right:8px; transform:translateY(-50%); }
+#cny-couplets .cny-cp-h {
+  position:absolute; top:6px; left:50%; transform:translateX(-50%);
+  padding:5px 18px; white-space:nowrap; font-family:"Noto Serif CJK SC","Songti SC",serif;
+  font-weight:800; font-size:clamp(13px,1.9vw,17px); letter-spacing:3px; color:#ffe08a;
+  background:linear-gradient(180deg,#b3121a,#7d0a10); border:2px solid #e8b84b; border-radius:8px;
+  box-shadow:0 6px 18px rgba(0,0,0,.45);
+}
+@media (max-width:560px){ #cny-couplets .cny-cp{ width:34px; font-size:13px; letter-spacing:3px; padding:10px 4px; } }
+</style>
 <div id="ts-picker" role="dialog" aria-modal="true">
   <div class="ts-card">
     <div class="ts-logo">三 角 形 突 围</div>
@@ -16675,6 +16791,64 @@ html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none
   }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
+})();
+</script>
+
+<!-- ===== W19.25 S3 新春喜庆红主题：开主题开关 + 注入灯笼/对联装饰 ===== -->
+<script>
+(function(){
+  /* 仅 S3 本文件，直接开启新春主题 */
+  document.documentElement.classList.add('cny');
+
+  var LANTERN_SVG = '<svg viewBox="0 0 60 100" width="60" height="100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+    '<defs><radialGradient id="cnyLg" cx="40%" cy="35%" r="70%">' +
+    '<stop offset="0%" stop-color="#ff9a6b"/><stop offset="45%" stop-color="#e5251f"/><stop offset="100%" stop-color="#9a0c10"/>' +
+    '</radialGradient></defs>' +
+    '<line x1="30" y1="0" x2="30" y2="14" stroke="#e8b84b" stroke-width="2.4"/>' +
+    '<rect x="20" y="12" width="20" height="5" rx="2" fill="#e8b84b"/>' +
+    '<ellipse cx="30" cy="41" rx="24" ry="27" fill="url(#cnyLg)"/>' +
+    '<path d="M30 15 Q17 41 30 67 M30 15 Q43 41 30 67 M12 34 Q30 41 48 34 M12 48 Q30 42 48 48" stroke="#a80f12" stroke-width="1.1" fill="none" opacity=".5"/>' +
+    '<rect x="22" y="66" width="16" height="5" rx="2" fill="#e8b84b"/>' +
+    '<line x1="30" y1="71" x2="30" y2="80" stroke="#e8b84b" stroke-width="2"/>' +
+    '<path d="M24 80 L36 80 L34 96 L26 96 Z" fill="#e8b84b"/>' +
+    '</svg>';
+
+  function build(){
+    if (document.getElementById('cny-lanterns')) return;
+    /* 灯笼：屏幕四角，全界面可见 */
+    var wrap = document.createElement('div');
+    wrap.id = 'cny-lanterns';
+    var spots = [
+      { left:'3%',  top:'-6px', scale:1.0, delay:'0s' },
+      { right:'3%', top:'-6px', scale:1.0, delay:'-1.5s' },
+      { left:'11%', top:'92px', scale:0.72, delay:'-0.8s' },
+      { right:'11%', top:'92px', scale:0.72, delay:'-2.2s' }
+    ];
+    spots.forEach(function(s){
+      var d = document.createElement('div');
+      d.className = 'cny-lantern';
+      var css = 'position:absolute;';
+      if (s.left) css += 'left:' + s.left + ';'; else css += 'right:' + s.right + ';';
+      css += 'top:' + s.top + ';animation-delay:' + s.delay + ';';
+      d.style.cssText = css;
+      d.innerHTML = LANTERN_SVG;
+      d.style.transform = 'scale(' + s.scale + ')';
+      wrap.appendChild(d);
+    });
+    document.body.appendChild(wrap);
+
+    /* 对联：上联/下联 + 横批（主界面专属，CSS 用 body.in-menu 控制显隐） */
+    var cp = document.createElement('div');
+    cp.id = 'cny-couplets';
+    cp.innerHTML =
+      '<div class="cny-cp cny-cp-l">壮志凌云接好运</div>' +
+      '<div class="cny-cp cny-cp-r">豪气冲天迎新年</div>' +
+      '<div class="cny-cp-h">◆ 新春大吉 · 恭喜发财 ◆</div>';
+    document.body.appendChild(cp);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
+  else build();
 })();
 </script>
 
