@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.34 2026-12-20 19:20';   // S2测试服：去掉屏幕中央超大倒计时时钟+顶部「还有多久跨年」固定显示时:分:秒+正式模式严格按北京时间真实倒计时   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.36 2026-12-23 01:10';   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15262,6 +15262,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.36', t:'2026年12月23日 01:10', items:[
+    '跨年公共大厅：玩家撤离成功或阵亡后立即离场，不再在成员表里留下已撤离的玩家',
+    '清理其他客户端残留的队友显示（顶部队友卡、小地图绿点随成员离开同步消失）',
+    '房主撤离或断线超时后，自动把房主(slot 0)移交给下一位仍在场内的玩家，并提示接任'
+  ] },
   { v:'W19.34', t:'2026年12月20日 19:20', items:[
     '去掉屏幕中央超大的倒计时时钟（保留顶部 HUD 的跨年倒计时、地图内烟花秀与祝福语）',
     '顶部「还有多久跨年」统一显示 时:分:秒（前面固定带 00: 小时位，如 00:00:37）',
@@ -17221,7 +17226,7 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   function nyFinishJoin(nyIdx, slot, isFirst) {
     try {
       MP.roomId = NY_RID; MP.code = NY_CODE; MP.slot = slot; MP.mapIndex = nyIdx;
-      if (isFirst) MP.hostId = frMe();
+      if (isFirst || slot === 0) MP.hostId = frMe();   /* W19.36：空大厅重新进人也是房主 */
       mpConnect();                                  // 复用位置/AI/伤害同步链路
       if (typeof mpPollStart === 'function') mpPollStart();
       try { mpStartMatch(true); } catch (e) {}
@@ -17382,6 +17387,152 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   }
 })();
 
+</script>
+
+<script>
+/* ===== W19.36（仅 S2）：跨年公共大厅 —— 撤离即离场 / 清理残留队友 / 房主自动移交 =====
+   1) 撤离成功或阵亡结算时，立即退出公共大厅（删自己 mp_members 行、断同步、不关房间）
+   2) 任何人离开后，其余客户端同步清掉 MP.allies 中的幽灵队友（顶部队友卡、小地图绿点）
+   3) 房主(slot 0)离开/断线超时后，自动把 slot 0 交给下一位仍在场内的玩家 */
+(function(){
+  var NY_RID = 'ny-lobby-2026';
+  var STALE_MS = 75000;          // 75 秒无心跳视为已离场（正常心跳 0.12s 一次）
+  var syncBusy = false;
+
+  function me(){ return (typeof frMe === 'function') ? frMe() : null; }
+  function api(p, o){ return sbApi(p, o || {}); }
+
+  /* 清掉 MP.allies 里已不在成员表的幽灵队友 */
+  function pruneAllies(valid){
+    if (typeof MP === 'undefined' || !MP.allies) return;
+    var changed = false;
+    for (var id in MP.allies) {
+      if (!valid[id]) { delete MP.allies[id]; changed = true; }
+    }
+    if (changed && typeof mpRenderTeammateHud === 'function') mpRenderTeammateHud();
+  }
+
+  /* 清理过期成员 + 房主自动移交 */
+  function nyCleanupAndPromote(rid){
+    if (rid !== NY_RID || !sbSess || syncBusy) return Promise.resolve();
+    syncBusy = true;
+    return api('/rest/v1/mp_members?room_id=eq.' + NY_RID + '&select=user_id,slot,last_seen,nick&order=slot.asc')
+      .then(function(rows){
+        rows = rows || [];
+        var now = Date.now(), alive = [], stale = [];
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i], ts = r.last_seen ? Date.parse(r.last_seen) : 0;
+          if (!ts || (now - ts) > STALE_MS) stale.push(r);
+          else alive.push(r);
+        }
+        var jobs = [], myId = me();
+        for (var j = 0; j < stale.length; j++) {
+          if (stale[j].user_id === myId) continue;   // 绝不主动删自己
+          jobs.push(api('/rest/v1/mp_members?room_id=eq.' + NY_RID +
+            '&user_id=eq.' + encodeURIComponent(stale[j].user_id), { method: 'DELETE' }).catch(function(){}));
+        }
+        /* 房主移交：活成员里没有 slot 0 → 把 slot 最小的活人升为房主 */
+        var host = null;
+        for (var k = 0; k < alive.length; k++) {
+          if ((alive[k].slot || 0) === 0) { host = alive[k]; break; }
+        }
+        if (!host && alive.length) {
+          var next = alive[0];
+          jobs.push(api('/rest/v1/mp_members?room_id=eq.' + NY_RID +
+            '&user_id=eq.' + encodeURIComponent(next.user_id), {
+            method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ slot: 0 })
+          }).catch(function(){}));
+          host = next;
+        }
+        /* 同步本端 MP.slot / MP.hostId（仅仍在跨年大厅时） */
+        if (typeof MP !== 'undefined' && MP.roomId === NY_RID && myId) {
+          var mine = null;
+          for (var m = 0; m < alive.length; m++) if (alive[m].user_id === myId) { mine = alive[m]; break; }
+          if (mine) {
+            var newSlot = (mine.slot || 0);
+            if (host && host.user_id === myId) newSlot = 0;   // 数据库 PATCH 可能尚未回写
+            if (MP.slot !== newSlot) {
+              MP.slot = newSlot;
+              if (newSlot === 0 && typeof showToast === 'function') showToast('房主已撤离，你已自动接任房主');
+            }
+          }
+          if (host) MP.hostId = host.user_id;
+        }
+        /* 房间空了 → 恢复 waiting，下次进图可重新开 */
+        if (!alive.length) {
+          jobs.push(api('/rest/v1/mp_rooms?rid=eq.' + NY_RID, {
+            method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ status: 'waiting' })
+          }).catch(function(){}));
+        }
+        return Promise.all(jobs).then(function(){
+          var valid = {};
+          for (var n = 0; n < alive.length; n++) valid[alive[n].user_id] = true;
+          if (typeof MP !== 'undefined' && MP.roomId === NY_RID) {
+            pruneAllies(valid);
+            if (typeof mpRefreshMembers === 'function') mpRefreshMembers();
+          }
+        });
+      }).catch(function(){}).then(function(){ syncBusy = false; });
+  }
+
+  /* 撤离成功 / 阵亡结算：跨年大厅立即离场（只删自己成员行，房间保留供随时插入） */
+  function leaveNyHallOnSettle(){
+    if (typeof MP === 'undefined' || MP.roomId !== NY_RID) return;
+    var rid = MP.roomId;
+    try { if (typeof mpLeave === 'function') mpLeave(true); } catch(e){}
+    nyCleanupAndPromote(rid);
+  }
+  ['completeExtraction', 'settlePlayerDeath'].forEach(function(fn){
+    if (typeof window[fn] === 'function') {
+      var orig = window[fn];
+      window[fn] = function(){
+        var res = orig.apply(this, arguments);
+        try { leaveNyHallOnSettle(); } catch(e){}
+        return res;
+      };
+    }
+  });
+
+  /* WS 成员变化刷新后，清掉已不在成员表里的幽灵队友 */
+  if (typeof window.mpRefreshMembers === 'function') {
+    var _origRefresh = window.mpRefreshMembers;
+    window.mpRefreshMembers = function(){
+      var res = _origRefresh.apply(this, arguments);
+      try {
+        if (res && typeof res.then === 'function') {
+          return res.then(function(){
+            if (typeof MP !== 'undefined' && MP.roomId === NY_RID) {
+              var valid = {};
+              (MP.members || []).forEach(function(r){ valid[r.user_id] = true; });
+              pruneAllies(valid);
+            }
+          });
+        }
+      } catch(e){}
+      return res;
+    };
+  }
+
+  /* 每 2 秒兜底同步：WS 丢包时也能及时清理离开者并自动移交房主 */
+  setInterval(function(){
+    if (typeof MP === 'undefined' || MP.roomId !== NY_RID || !sbSess) return;
+    nyCleanupAndPromote(NY_RID);
+  }, 2000);
+
+  /* 关闭页面时主动删自己成员行（过期清理作兜底） */
+  window.addEventListener('beforeunload', function(){
+    var uid = me();
+    if (!uid || !sbSess) return;
+    try {
+      api('/rest/v1/mp_members?room_id=eq.' + NY_RID + '&user_id=eq.' + encodeURIComponent(uid),
+        { method: 'DELETE', keepAuth: true });
+    } catch(e){}
+  });
+
+  window.__nyCleanupAndPromote = nyCleanupAndPromote;
+})();
 </script>
 </body>
 </html>
