@@ -17534,5 +17534,61 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   window.__nyCleanupAndPromote = nyCleanupAndPromote;
 })();
 </script>
+
+<!-- W19.37：组队邀请弹窗终极修复（假旋转同步 / 层级 / 全按钮可点） -->
+<style id="invite-rotate-fix-w1937">
+/* 1) 邀请好友选择弹窗 #mpinvsel 必须为最上层模态，否则收到的邀请卡 #mpinvite
+      会盖住「取消」按钮与遮罩空白处，导致关不掉 */
+#mpinvsel { z-index:3100!important; }
+#mpinvite { pointer-events:none; }
+#mpinvite .mi-card { pointer-events:auto; }
+#mpinvite .mi-actions button { pointer-events:auto; }
+/* 2) 假旋转(pl-rotated)时两个弹窗整层跟随 #rotate-stage 旋转 90°，
+      字不再横躺、按钮点击坐标与视觉完全一致 */
+html.pl-rotated #mpinvite {
+  left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:min(320px, 70dvh)!important; max-width:none!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important;
+}
+html.pl-rotated #mpinvsel {
+  left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:100dvh!important; height:100vw!important; padding:6px!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important;
+}
+html.pl-rotated #mpinvsel .mis-box { width:min(420px,86dvh)!important; max-height:86%!important; }
+</style>
+<script>
+(function(){
+  /* W19.37：统一事件委托兜底 —— 无论按钮是否被 innerHTML 重建、
+     无论初始化顺序如何，同意 / 拒绝 / 取消 / 点空白处都能点 */
+  if (window.__inviteFixW1937) return;
+  window.__inviteFixW1937 = true;
+  document.addEventListener('click', function(e){
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#mi-yes')) {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof mpAcceptInvite === 'function') mpAcceptInvite();
+      return;
+    }
+    if (t.closest('#mi-no')) {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof mpRejectInvite === 'function') mpRejectInvite();
+      return;
+    }
+    if (t.closest('#mis-close')) {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof mpCloseInvitePicker === 'function') mpCloseInvitePicker();
+      return;
+    }
+    var sel = document.getElementById('mpinvsel');
+    if (sel && t === sel && typeof mpCloseInvitePicker === 'function') {
+      e.preventDefault();
+      mpCloseInvitePicker();
+    }
+  }, true);
+})();
+</script>
+
 </body>
 </html>
