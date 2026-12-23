@@ -2208,6 +2208,9 @@
           <button class="acct-url-btn" id="signup-avatar-url-set" type="button">用网址作头像</button>
         </div>
       </div>
+            <!-- W19.40：跳转曼信统一登录 / 注册 -->
+      <button class="acct-main acct-mx" id="acct-manxin-btn" type="button"><img src="manxin-icon.jpg" alt="曼信">用曼信登录 / 注册</button>
+      <div class="acct-mx-sep"><span>或使用账号密码</span></div>
       <button class="acct-main acct-grad" id="acct-login" type="button">登录</button>
       <button class="acct-main acct-grad" id="acct-signup" type="button" style="display:none">注册</button>
       <button class="acct-alt" id="acct-guest" type="button">以游客身份继续（存档只在本机）</button>
@@ -17053,6 +17056,117 @@ html.pl-rotated #mpinvsel .mis-box { width:min(420px,86dvh)!important; max-heigh
   }, true);
 })();
 </script>
+<style id="manxin-login-style">
+/* W19.40：登录区新增「跳转曼信」按钮 */
+#acct-manxin-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:2px;
+  padding:11px 14px;border:1px solid #07c160;border-radius:9px;background:linear-gradient(180deg,#09d067,#06ad56);
+  color:#fff;font-size:15px;font-weight:700;letter-spacing:.06em;box-shadow:0 6px 18px rgba(7,193,96,.28)}
+#acct-manxin-btn img{width:24px;height:24px;border-radius:6px;object-fit:cover;background:#fff}
+#acct-manxin-btn:hover{filter:brightness(1.08)}
+.acct-mx-sep{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:#5f8296;font-size:11px;letter-spacing:.08em}
+.acct-mx-sep:before,.acct-mx-sep:after{content:"";flex:1;height:1px;background:#26364b}
+#acct-panel{max-width:480px}
+</style>
 
+<script id="manxin-login-js">
+(function(){
+var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  function rotr(x,n){ return (x>>>n)|(x<<(32-n)); }
+  function sha256(bytes){
+    var H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    var len=bytes.length, bl=((len+9+63)>>6)<<6, m=new Uint8Array(bl);
+    m.set(bytes); m[len]=0x80;
+    var hi=Math.floor(len/0x20000000), lo=(len*8)>>>0;
+    m[bl-8]=(hi>>>24)&255; m[bl-7]=(hi>>>16)&255; m[bl-6]=(hi>>>8)&255; m[bl-5]=hi&255;
+    m[bl-4]=(lo>>>24)&255; m[bl-3]=(lo>>>16)&255; m[bl-2]=(lo>>>8)&255; m[bl-1]=lo&255;
+    var w=new Uint32Array(64);
+    for(var off=0;off<bl;off+=64){
+      for(var i=0;i<16;i++) w[i]=(m[off+i*4]<<24)|(m[off+i*4+1]<<16)|(m[off+i*4+2]<<8)|m[off+i*4+3];
+      for(i=16;i<64;i++){
+        var s0=rotr(w[i-15],7)^rotr(w[i-15],18)^(w[i-15]>>>3);
+        var s1=rotr(w[i-2],17)^rotr(w[i-2],19)^(w[i-2]>>>10);
+        w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0;
+      }
+      var a=H[0],b=H[1],c=H[2],d=H[3],e=H[4],f=H[5],g=H[6],h=H[7];
+      for(i=0;i<64;i++){
+        var S1=rotr(e,6)^rotr(e,11)^rotr(e,25), ch=(e&f)^((~e)&g);
+        var t1=(h+S1+ch+K256[i]+w[i])>>>0;
+        var S0=rotr(a,2)^rotr(a,13)^rotr(a,22), maj=(a&b)^(a&c)^(b&c);
+        var t2=(S0+maj)>>>0;
+        h=g; g=f; f=e; e=(d+t1)>>>0; d=c; c=b; b=a; a=(t1+t2)>>>0;
+      }
+      H[0]=(H[0]+a)>>>0; H[1]=(H[1]+b)>>>0; H[2]=(H[2]+c)>>>0; H[3]=(H[3]+d)>>>0;
+      H[4]=(H[4]+e)>>>0; H[5]=(H[5]+f)>>>0; H[6]=(H[6]+g)>>>0; H[7]=(H[7]+h)>>>0;
+    }
+    var out=new Uint8Array(32);
+    for(var k=0;k<8;k++){ out[k*4]=(H[k]>>>24)&255; out[k*4+1]=(H[k]>>>16)&255; out[k*4+2]=(H[k]>>>8)&255; out[k*4+3]=H[k]&255; }
+    return out;
+  }
+  
+  function utf8(s){ return new TextEncoder().encode(s); }
+  function b64url(bytes){ var s='',u=new Uint8Array(bytes); for(var i=0;i<u.length;i++) s+=String.fromCharCode(u[i]);
+    return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+  function verifyToken(tok){
+    try {
+      var parts=String(tok||'').split('.'); if(parts.length!==2) return null;
+      var payload=parts[0], sig=parts[1];
+      var key=utf8('studio-auth-hmac-2026-图形工作室-统一登录密钥'), block=new Uint8Array(64);
+      if(key.length>64) key=sha256(key);
+      block.set(key);
+      var ipad=new Uint8Array(64), opad=new Uint8Array(64);
+      for(var i=0;i<64;i++){ ipad[i]=block[i]^0x36; opad[i]=block[i]^0x5c; }
+      var inner=new Uint8Array(64+payload.length); inner.set(ipad); inner.set(utf8(payload),64);
+      var outer=new Uint8Array(96); outer.set(opad); outer.set(sha256(inner),64);
+      var want=b64url(sha256(outer));
+      if(sig.replace(/-/g,'+').replace(/_/g,'/')!==want.replace(/-/g,'+').replace(/_/g,'/')) return null;
+      var b64p=payload.replace(/-/g,'+').replace(/_/g,'/'); while(b64p.length%4) b64p+='=';
+      var pl=JSON.parse(atob(b64p));
+      if(!pl.uid || !pl.exp || pl.exp < Date.now()) return null;
+      return pl;
+    } catch(e){ return null; }
+  }
+  var isTest = /\/S[23]\.html/i.test(location.pathname);
+  function cleanReturn(){
+    var u = new URL(location.href);
+    u.searchParams.delete('manxin_token'); u.searchParams.delete('manxin_uid'); u.searchParams.delete('manxin_nick');
+    return u.pathname + u.search;
+  }
+  function bindManxin(){
+    var btn = document.getElementById('acct-manxin-btn');
+    if (!btn) return;
+    btn.addEventListener('click', function(){
+      var ret = cleanReturn();
+      location.href = 'manxin.html?app=triangle&scope=' + (isTest?'test':'formal') + '&return=' + encodeURIComponent(ret);
+    });
+  }
+  bindManxin();
+  /* 从曼信跳转回来：验签后自动登录当前作品 */
+  var QS = new URLSearchParams(location.search);
+  var tok = QS.get('manxin_token');
+  if (tok){
+    var pl = verifyToken(tok);
+    if (pl && typeof ubSetSession === 'function'){
+      var nick = QS.get('manxin_nick') || pl.nick || '';
+      ubSetSession(pl.uid, nick);
+      try { history.replaceState(null,'',cleanReturn()); } catch(e){}
+      setTimeout(function(){
+        if (typeof renderAcctUI === 'function') renderAcctUI();
+        if (typeof loadAvatars === 'function') loadAvatars();
+        var ov = document.getElementById('acct-overlay');
+        if (ov && ov.getAttribute('data-ban') !== '1' && typeof closeAcct === 'function') closeAcct();
+        if (typeof acctMsg === 'function') acctMsg('已通过曼信登录：' + nick);
+        if (typeof toast === 'function') toast('已通过曼信登录：' + nick);
+      }, 120);
+    }
+  }
+})();
+</script>
 </body>
 </html>
