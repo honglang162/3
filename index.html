@@ -35,7 +35,7 @@
       window.__devAgent = { uid: _q.get('uid') || '', nick: _q.get('nick') || '', devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.23 2026-12-20 15:30';   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.43 2026-12-23 21:35';   // index：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // 正式服：账号信息行点开=账号设置（改昵称/改密码/注销账号，同步 users/user_nicks/leaderboard）   // Windows 安装包改本站 Pages 分片下载，解决 github.com 国内超时   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -10195,9 +10195,9 @@ function frEsc(s) {
 function frLoadFriends() {
   if (!sbSess) return Promise.resolve([]);
   return sbAuth().then(function(h) {
-    return sbApi('/rest/v1/friends?select=friend&owner=eq.' + frMe(), { headers: h });
+    return sbApi('/rest/v1/friends?select=owner,friend&or=(owner.eq.' + frMe() + ',friend.eq.' + frMe() + ')', { headers: h });
   }).then(function(rows) {
-    var ids = (rows || []).map(function(r) { return r.friend; });
+    var ids = (rows || []).map(function(r) { return r.owner === frMe() ? r.friend : r.owner; }).filter(function(x) { return x && x !== frMe(); });
     if (!ids.length) { frFriends = []; return []; }
     return sbApi('/rest/v1/user_nicks?select=uid,nick&uid=in.(' + ids.join(',') + ')', {})
       .then(function(ns) {
@@ -10559,7 +10559,14 @@ function frRenderMsgs() {
   frMsgs.forEach(function(m) {
     var d = document.createElement('div');
     d.className = 'fr-msg ' + (m.sender === me ? 'me' : 'other');
-    d.textContent = m.body;
+    var txt = String(m.body == null ? '' : m.body);
+    if (txt.indexOf('__MXATT__') === 0) {
+      try {
+        var att = JSON.parse(txt.slice(9));
+        txt = att.kind === 'image' ? '[图片]' : ('[文件] ' + (att.name || '附件'));
+      } catch (e) { txt = '[附件]'; }
+    }
+    d.textContent = txt;
     var t = document.createElement('span'); t.className = 'tm';
     try { t.textContent = new Date(m.created_at).toLocaleTimeString('zh-CN', { hour:'2-digit', minute:'2-digit' }); } catch (e) {}
     d.appendChild(t);
@@ -15514,3 +15521,4 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
 </script>
 </body>
 </html>
+/* __TRI_SYNC_W1942__ W19.42：好友与消息同曼信互通 */

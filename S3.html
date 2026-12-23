@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.26 2026-12-20 17:50';   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.43 2026-12-23 21:35';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -10603,7 +10603,7 @@ function lbRender(rows) {
   /* 基础过滤：测试服玩家 + 有效昵称 + 非黑名单；物资号直接剔除 */
   rows = (rows || []).filter(function(r) {
     if (!r) return false;
-    if (typeof isS2Nick === 'function' && !isS2Nick(r.nick)) return false;
+    /* W19.42：与曼信统一账号，不再按昵称后缀隔离 */ true
     if (frIsBadNick(r.nick)) return false;
     if (r.user_id && frIsHidden(r.user_id)) return false;
     if (lbIsStockNick(r.nick)) return false;                 /* 物资号逐出排行榜 */
@@ -10813,9 +10813,9 @@ function frEsc(s) {
 function frLoadFriends() {
   if (!sbSess) return Promise.resolve([]);
   return sbAuth().then(function(h) {
-    return sbApi('/rest/v1/friends?select=friend&owner=eq.' + frMe(), { headers: h });
+    return sbApi('/rest/v1/friends?select=owner,friend&or=(owner.eq.' + frMe() + ',friend.eq.' + frMe() + ')', { headers: h });
   }).then(function(rows) {
-    var ids = (rows || []).map(function(r) { return r.friend; });
+    var ids = (rows || []).map(function(r) { return r.owner === frMe() ? r.friend : r.owner; }).filter(function(x) { return x && x !== frMe(); });
     if (!ids.length) { frFriends = []; return []; }
     return sbApi('/rest/v1/user_nicks?select=uid,nick&uid=in.(' + ids.join(',') + ')', {})
       .then(function(ns) {
@@ -10826,7 +10826,7 @@ function frLoadFriends() {
           return { id: n.uid || n.id, nick: n.nick };
         }).filter(function(n) {
           if (!n.id) return false;
-          if (typeof isS2Nick === 'function' && !isS2Nick(n.nick)) return false;   /* W18.1：好友只认测试服账号 */
+          /* W19.42：与曼信统一账号，不再按昵称后缀隔离 */ true
           if (frIsHidden(n.id) || frIsBadNick(n.nick)) return false;
           if (frSeen[n.id]) return false;               // 历史重复关系行去重
           frSeen[n.id] = 1;
@@ -10914,7 +10914,7 @@ function frLoadAll() {
   return sbApi('/rest/v1/user_nicks?select=uid,nick&order=nick.asc&limit=200', {})   /* W17.16：与正式服同一份玩家列表 */
     .then(function(rows) {
       frAll = (rows || []).filter(function(r) {
-        return isS2Nick(r.nick);                     // W18.1：先用库里原始昵称判断，玩家列表只显示测试服账号（带后缀）
+        /* W19.42：与曼信统一账号，不再按昵称后缀隔离 */ true
       }).map(function(r) {
         return { id: r.uid || r.id, nick: s1Nick(r.nick) };     /* S1：去前缀 */
       }).filter(function(r) {
@@ -10960,6 +10960,14 @@ function frSendRequest(uid, nick, btn) {
     }
     list.push({ uid: me, nick: mpMyNick(), ts: Date.now() });
     cfgSave('frreq:', uid, { list: list }).then(function(ok) {
+      /* W19.42：同步写曼信好友申请行，曼信「新的朋友」立即可见 */
+      sbApi('/rest/v1/saves?select=user_id&user_id=eq.' + encodeURIComponent('mx:frreq:' + uid + ':' + me) + '&limit=1', {})
+        .then(function(rows) {
+          if (rows && rows.length) return;
+          return sbApi('/rest/v1/saves', { method: 'POST', headers: { 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ user_id: 'mx:frreq:' + uid + ':' + me,
+              data: JSON.stringify({ from: me, fromNick: mpMyNick(), to: uid, at: Date.now(), status: 'pending' }) }) }).catch(function(){});
+        }).catch(function(){});
       if (btn) btn.textContent = ok ? '已申请' : '加好友';
       frMsg(ok ? '好友申请已发送' : '发送失败，请重试', ok ? 'ok' : 'err');
     });
@@ -10986,6 +10994,8 @@ function frRejectRequest(uid) {
 }
 function frRemoveRequestEntry(uid) {
   var me = frMe();
+  /* W19.42：同步清理曼信申请行 */
+  sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('mx:frreq:' + me + ':' + uid), { method: 'DELETE' }).catch(function(){});
   return cfgLoad('frreq:', function(all) {
     var d = all[me] || {};
     var list = (Array.isArray(d.list) ? d.list : []).filter(function(x) { return x.uid !== uid; });
@@ -11097,14 +11107,8 @@ function frSend() {
   if (!body || !frChatWith || !sbSess) return;
   var to = frChatWith.id;
   inp.value = '';
-  /* W19.24：跨服隔离 —— 正式服与测试服账号不能聊天 */
-  nickByUid(to).then(function(otherNick) {
-    if (!sameServer(mpMyNick(), otherNick)) {
-      frMsg('正式服与测试服账号不能聊天', 'err');
-      return;
-    }
-    doSend(body, to);
-  });
+  /* W19.42：与曼信统一账号，消息全互通 */
+  doSend(body, to);
 }
 function doSend(body, to) {
   /* 乐观显示 */
@@ -11313,14 +11317,10 @@ function frOpenChat(u) {
   if (chTag) { chTag.textContent = chOn ? '在线' : '离线'; chTag.className = 'fr-online' + (chOn ? ' on' : ''); }
   document.getElementById('fr-msgs').innerHTML = '<div class="fr-empty">加载中…</div>';
   frRenderList();
-  /* W19.24：跨服聊天隔离 —— 进入会话时判定 */
-  nickByUid(u.id).then(function(otherNick) {
-    var ok = sameServer(mpMyNick(), otherNick);
-    var row = document.getElementById('fr-input-row');
-    if (row) row.style.display = ok ? 'flex' : 'none';
-    if (!ok) document.getElementById('fr-msgs').innerHTML = '<div class="fr-empty"><b>无法聊天</b>正式服与测试服账号不能互相聊天</div>';
-    else frLoadMsgs(u.id).then(frRenderMsgs);
-  });
+  /* W19.42：与曼信统一账号，直接加载会话消息 */
+  var row = document.getElementById('fr-input-row');
+  if (row) row.style.display = 'flex';
+  frLoadMsgs(u.id).then(frRenderMsgs);
   /* 桌面宽屏才自动聚焦，手机上聚焦会弹键盘挡住半个屏 */
   setTimeout(function() {
     var i = document.getElementById('fr-text');
@@ -11347,7 +11347,14 @@ function frRenderMsgs() {
   frMsgs.forEach(function(m) {
     var d = document.createElement('div');
     d.className = 'fr-msg ' + (m.sender === me ? 'me' : 'other');
-    d.textContent = m.body;
+    var txt = String(m.body == null ? '' : m.body);
+    if (txt.indexOf('__MXATT__') === 0) {
+      try {
+        var att = JSON.parse(txt.slice(9));
+        txt = att.kind === 'image' ? '[图片]' : ('[文件] ' + (att.name || '附件'));
+      } catch (e) { txt = '[附件]'; }
+    }
+    d.textContent = txt;
     var t = document.createElement('span'); t.className = 'tm';
     try { t.textContent = new Date(m.created_at).toLocaleTimeString('zh-CN', { hour:'2-digit', minute:'2-digit' }); } catch (e) {}
     d.appendChild(t);
@@ -17200,3 +17207,4 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
 </script>
 </body>
 </html>
+/* __TRI_SYNC_W1942__ W19.42：好友与消息同曼信互通 */
