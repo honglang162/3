@@ -10308,37 +10308,33 @@ var DEV_CFG = { accounts: {} };                    // 云端设备档案缓存
 var DEV_BAN = { devs: {} };                        // 云端设备封禁缓存
 var DEV_LOADED = false;
 function deviceLegacyId() {
-  /* 旧随机 ID（仅作封禁兼容别名，防止老封禁被绕过） */
+  /* W19.38：本机独立随机设备 ID —— localStorage 主存 + cookie 备份，
+     同一台电脑同一浏览器稳定不变；机房不同电脑各自独立，绝不串号。 */
   try {
     var id = localStorage.getItem(DEV_KEY);
     if (!id) {
-      id = 'dv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-      localStorage.setItem(DEV_KEY, id);
+      try {
+        var cm = document.cookie.match(/(?:^|;\s*)vy_dev_id=([^;]+)/);
+        if (cm) id = decodeURIComponent(cm[1]);
+      } catch (ec) {}
     }
+    if (!id) {
+      id = 'dv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    }
+    try {
+      if (localStorage.getItem(DEV_KEY) !== id) localStorage.setItem(DEV_KEY, id);
+      document.cookie = 'vy_dev_id=' + encodeURIComponent(id) + '; path=/; max-age=' + (400 * 86400) + '; SameSite=Lax';
+    } catch (e2) {}
     return id;
   } catch (e) { return 'dv-unknown'; }
 }
 function deviceId() {
-  /* W19.15：开发者模拟指定设备登录时，直接用那台设备的 ID */
+  /* W19.38：不再用「系统 + 屏幕分辨率 + 语言 + 时区 + 核心数」算确定性指纹。
+     机房同配置电脑这些特征完全一样，会被算成一台设备，
+     导致「这台设备登录过的账号」串出别人的账号、设备名同名合并还会互相覆盖。
+     改为每台设备/浏览器独立持久化的随机 UUID。 */
   if (window.__devAgent && window.__devAgent.devId) return window.__devAgent.devId;
-  /* W19.14：确定性设备指纹 —— 同一台物理设备在 APP / 浏览器里算出相同 ID，
-     解决「同一设备被算成两台」。只取跨 webview 稳定的环境特征，不依赖 localStorage。 */
-  try {
-    var ua = navigator.userAgent || '';
-    var plat = /Android/i.test(ua) ? 'A' : /iPhone|iPad|iPod/i.test(ua) ? 'I'
-             : /Windows/i.test(ua) ? 'W' : /Macintosh|Mac OS/i.test(ua) ? 'M'
-             : /Linux/i.test(ua) ? 'L' : 'X';
-    var s = window.screen || {};
-    var dpr = window.devicePixelRatio || 1;
-    var lang = navigator.language || (navigator.languages && navigator.languages[0]) || '';
-    var tz = '';
-    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
-    var hc = navigator.hardwareConcurrency || 0;
-    var raw = [plat, s.width, s.height, s.colorDepth, dpr, lang, tz, hc].join('|');
-    var h = 2166136261;                                   /* FNV-1a 稳定哈希 */
-    for (var i = 0; i < raw.length; i++) { h ^= raw.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return 'dvfp-' + (h >>> 0).toString(36);
-  } catch (e) { return deviceLegacyId(); }
+  return deviceLegacyId();
 }
 function deviceName() {
   /* W19.15：开发者模拟指定设备登录时，用那台设备的名字 */
@@ -10403,9 +10399,9 @@ function devRecordAccount(nick) {
     var brec = null;
     try { brec = devBanned(); } catch (e) {}
     if (brec) { try { showDeviceBanned(brec); } catch (e) {} return false; }
-    /* W19.14：同名设备视为同一台（deviceName 含型号+分辨率），合并历史重复记录，
-       解决 APP / 浏览器各记一条、以及旧算法遗留的重复项。 */
-    var list = (DEV_CFG.accounts[nick] || []).filter(function(d) { return d && d.name !== nm; });
+    /* W19.38：按设备唯一 ID 去重 —— 不再按 deviceName 同名合并；
+       机房同配置电脑名称/分辨率一样，同名合并会把不同电脑的记录互相覆盖。 */
+    var list = (DEV_CFG.accounts[nick] || []).filter(function(d) { return d && d.id !== id; });
     list.push({ id: id, name: nm, at: Date.now(), alt: legacy });
     DEV_CFG.accounts[nick] = list;
     return devSave();
@@ -10422,7 +10418,7 @@ function syncDeviceNow() {
 function devBanned() {
   /* W19.15：开发者工作台直登不校验设备封禁；模拟指定设备时只校验那台设备 */
   if (window.__devAgent && !window.__devAgent.devId) return null;
-  /* W19.14：指纹 ID + 旧随机 ID 都查，任一命中即拦截（防止换算法绕过老封禁） */
+  /* W19.38：只按本机唯一 ID 检查，不再使用机房共享的 dvfp 指纹（避免一人被封全机房连坐） */
   var ids = [deviceId()];
   if (!(window.__devAgent && window.__devAgent.devId)) {
     try { var lg = deviceLegacyId(); if (lg && ids.indexOf(lg) < 0) ids.push(lg); } catch (e) {}
