@@ -2009,39 +2009,15 @@
   <div id="acct-panel">
     <button class="acct-close" id="acct-close" type="button" aria-label="关闭">×</button>
     <h2 id="acct-title">干员账号</h2>
-    <div class="acct-sub">用昵称和密码登录，仓库、金币、战绩会同步到云端</div>
+    <div class="acct-sub">使用曼信登录或注册，仓库、金币与战绩全云端同步</div>
 
     <!-- 未登录：昵称登录 / 注册 -->
-    <div id="acct-form">
-      <div class="acct-tabs" role="tablist">
-        <button class="acct-tab active" id="acct-tab-login" type="button" role="tab">登录</button>
-        <button class="acct-tab" id="acct-tab-signup" type="button" role="tab">注册</button>
+                <div id="acct-form">
+      <div class="acct-mx-hero">
+        <img src="manxin-icon.jpg" alt="曼信">
+        <div class="acct-mx-hero-txt">只支持通过曼信登录 / 注册<br><span>账号通用，仓库、金币、战绩全云端同步</span></div>
       </div>
-      <label for="acct-email">昵称</label>
-      <input id="acct-email" type="text" autocomplete="username" placeholder="中文、英文、数字都可以" maxlength="16" enterkeyhint="next">
-      <div id="acct-email-history"></div>
-      <label for="acct-pw">密码</label>
-      <input id="acct-pw" type="password" autocomplete="current-password" placeholder="至少 6 位密码" enterkeyhint="done">
-      <!-- 头像：仅注册页显示 -->
-      <div id="signup-only" style="display:none">
-        <div class="acct-avatar-edit" style="margin-top:12px">
-          <img class="av-prev" id="signup-avatar-prev" alt="头像" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">
-          <div class="av-ctrls">
-            <label for="signup-avatar-file">＋ 点击头像框上传（可选）</label>
-            <input id="signup-avatar-file" type="file" accept="image/*">
-          </div>
-        </div>
-        <div class="acct-url-row">
-          <input id="signup-avatar-url" type="text" placeholder="或粘贴头像图片网址（图床）" autocomplete="off">
-          <button class="acct-url-btn" id="signup-avatar-url-set" type="button">用网址作头像</button>
-        </div>
-      </div>
-            <!-- W19.40：跳转曼信统一登录 / 注册 -->
       <button class="acct-main acct-mx" id="acct-manxin-btn" type="button"><img src="manxin-icon.jpg" alt="曼信">用曼信登录 / 注册</button>
-      <div class="acct-mx-sep"><span>或使用账号密码</span></div>
-      <button class="acct-main acct-grad" id="acct-login" type="button">登录</button>
-      <button class="acct-main acct-grad" id="acct-signup" type="button" style="display:none">注册</button>
-      <button class="acct-alt" id="acct-guest" type="button">以游客身份继续（存档只在本机）</button>
     </div>
 
     <!-- 已登录 -->
@@ -9346,7 +9322,18 @@ function acctSignUp() {
 function acctSignOut() {
   clearTimeout(cloudTimer); cloudPending = null;
   sbStoreSess(null);
-  acctMsg('已退出登录 · 存档仍在云端', '');
+  try {
+    var _keys = [];
+    for (var _i = 0; _i < localStorage.length; _i++) {
+      var _k = localStorage.key(_i);
+      if (_k === SAVE_KEY || _k === 'lastBonus' || _k === 'fr_pinned_v1' ||
+          _k.indexOf('tut.done') === 0 || _k.indexOf(GIFT_KEY + '.') === 0) _keys.push(_k);
+    }
+    _keys.forEach(function(k){ try { localStorage.removeItem(k); } catch(e){} });
+  } catch(e){}
+  try { if (typeof newSave === 'function') newSave(); } catch(e){}
+  try { if (typeof refreshAllUI === 'function') refreshAllUI(); } catch(e){}
+  acctMsg('已退出登录 · 本机已重置为新号初始状态', '');
   renderAcctUI();
   applyAcctGate();                               // W19：退出后强制停留登录界面
 }
@@ -9852,6 +9839,7 @@ function openAcct() {
   renderAcctUI();
   acctMsg('');
   ov.classList.add('show');
+  if (!sbSess) applyAcctGate();
   if (!sbSess) setTimeout(function() { var i = document.getElementById('acct-email'); if (i) i.focus(); }, 80);
 }
 function closeAcct() {
@@ -15371,17 +15359,19 @@ html:not(.pl-rotated) #dl-panel .dl-card {
 
 </script>
 <style id="manxin-login-style">
-/* W19.40：登录区新增「跳转曼信」按钮 */
+/* W19.41：登录区只保留「用曼信登录 / 注册」一个按钮 */
+#acct-panel{max-width:440px}
+.acct-mx-hero{display:flex;align-items:center;gap:12px;padding:14px 12px;margin:4px 0 18px;
+  border:1px solid #26364b;border-radius:10px;background:rgba(10,22,36,.65);text-align:left}
+.acct-mx-hero img{width:42px;height:42px;border-radius:10px;object-fit:cover;background:#fff;flex:none}
+.acct-mx-hero-txt{font-size:13px;color:#dbeaf5;line-height:1.65;font-weight:600}
+.acct-mx-hero-txt span{font-size:11px;color:#7fa0b6;font-weight:400}
 #acct-manxin-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:2px;
-  padding:11px 14px;border:1px solid #07c160;border-radius:9px;background:linear-gradient(180deg,#09d067,#06ad56);
+  padding:13px 14px;border:1px solid #07c160;border-radius:10px;background:linear-gradient(180deg,#09d067,#06ad56);
   color:#fff;font-size:15px;font-weight:700;letter-spacing:.06em;box-shadow:0 6px 18px rgba(7,193,96,.28)}
 #acct-manxin-btn img{width:24px;height:24px;border-radius:6px;object-fit:cover;background:#fff}
 #acct-manxin-btn:hover{filter:brightness(1.08)}
-.acct-mx-sep{display:flex;align-items:center;gap:10px;margin:14px 0 10px;color:#5f8296;font-size:11px;letter-spacing:.08em}
-.acct-mx-sep:before,.acct-mx-sep:after{content:"";flex:1;height:1px;background:#26364b}
-#acct-panel{max-width:480px}
 </style>
-
 <script id="manxin-login-js">
 (function(){
 var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
@@ -15447,11 +15437,33 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     } catch(e){ return null; }
   }
   var isTest = /\/S[23]\.html/i.test(location.pathname);
+  var MX_PARAMS = ['manxin_token','manxin_uid','manxin_nick','manxin_mode','manxin_new'];
   function cleanReturn(){
     var u = new URL(location.href);
-    u.searchParams.delete('manxin_token'); u.searchParams.delete('manxin_uid'); u.searchParams.delete('manxin_nick');
+    MX_PARAMS.forEach(function(k){ u.searchParams.delete(k); });
     return u.pathname + u.search;
   }
+  /* W19.41：把本机所有账号资源重置成「全新账号」的样子 */
+  function __resetLocalAccount(){
+    try { clearTimeout(cloudTimer); cloudPending = null; cloudBusy = false; } catch(e){}
+    try { sbStoreSess(null); } catch(e){}
+    try {
+      var keys = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k === SAVE_KEY || k === 'lastBonus' || k === 'fr_pinned_v1' ||
+            k.indexOf('tut.done') === 0 || k.indexOf(GIFT_KEY + '.') === 0) keys.push(k);
+      }
+      keys.forEach(function(k){ try { localStorage.removeItem(k); } catch(e){} });
+    } catch(e){}
+    try { if (typeof newSave === 'function') newSave(); } catch(e){}
+    try { if (typeof refreshAllUI === 'function') refreshAllUI(); } catch(e){}
+  }
+  /* 登录框已无昵称/密码输入框，兜底避免旧代码取 null.value */
+  try {
+    acctEmail = function(){ var e=document.getElementById('acct-email'); return e ? (e.value||'').trim() : ''; };
+    acctPw = function(){ var e=document.getElementById('acct-pw'); return e ? (e.value||'') : ''; };
+  } catch(e){}
   function bindManxin(){
     var btn = document.getElementById('acct-manxin-btn');
     if (!btn) return;
@@ -15461,13 +15473,15 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     });
   }
   bindManxin();
-  /* 从曼信跳转回来：验签后自动登录当前作品 */
+  /* 从曼信跳转回来：验签 → 清空本机旧号数据 → 按「注册/登录」决定覆盖方向 */
   var QS = new URLSearchParams(location.search);
   var tok = QS.get('manxin_token');
   if (tok){
     var pl = verifyToken(tok);
     if (pl && typeof ubSetSession === 'function'){
       var nick = QS.get('manxin_nick') || pl.nick || '';
+      var mode = QS.get('manxin_mode') || 'login';   /* signup = 注册新号；login = 登录已有号 */
+      __resetLocalAccount();
       ubSetSession(pl.uid, nick);
       try { history.replaceState(null,'',cleanReturn()); } catch(e){}
       setTimeout(function(){
@@ -15475,8 +15489,24 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
         if (typeof loadAvatars === 'function') loadAvatars();
         var ov = document.getElementById('acct-overlay');
         if (ov && ov.getAttribute('data-ban') !== '1' && typeof closeAcct === 'function') closeAcct();
-        if (typeof acctMsg === 'function') acctMsg('已通过曼信登录：' + nick);
-        if (typeof toast === 'function') toast('已通过曼信登录：' + nick);
+        if (typeof afterAcctReady === 'function') afterAcctReady();
+        /* 门禁异步拉完封禁名单后解除时再兜底关一次遮罩 */
+        setTimeout(function(){ if (ov && ov.getAttribute('data-ban') !== '1' && typeof closeAcct === 'function') closeAcct(); }, 1200);
+        if (mode === 'signup') {
+          /* 注册：把这套干净的新号初始存档覆盖云端 */
+          if (typeof cloudPushNow === 'function') {
+            cloudPushNow().then(function(){
+              if (typeof acctMsg === 'function') acctMsg('已通过曼信注册并登录：' + nick + ' · 新号初始存档已覆盖云端', 'ok');
+            });
+          }
+        } else {
+          /* 登录：无条件从云端覆盖本机（不看时间戳） */
+          if (typeof cloudPullFirst === 'function') {
+            cloudPullFirst().then(function(r){
+              if (typeof acctMsg === 'function') acctMsg(r === 'pulled' ? ('已通过曼信登录：' + nick + ' · 已载入云端存档') : ('已通过曼信登录：' + nick), 'ok');
+            });
+          }
+        }
       }, 120);
     }
   }

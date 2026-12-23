@@ -1415,7 +1415,7 @@ function bindAuth(){
     u.searchParams.delete("manxin_token");
     u.searchParams.delete("manxin_uid");
     u.searchParams.delete("manxin_nick");
-    window.location.href = "https://honglang162.github.io/3/manxin.html?app=sabao&return=" + encodeURIComponent(u.href);
+    window.location.href = "manxin.html?app=sabao&return=" + encodeURIComponent(u.pathname + u.search);
   };
   window.addEventListener("message", async function(e){
     const d = e.data;
@@ -1456,6 +1456,7 @@ function bindAuth(){
       _u.searchParams.delete("manxin_token");
       _u.searchParams.delete("manxin_uid");
       _u.searchParams.delete("manxin_nick");
+      _u.searchParams.delete("manxin_mode");
       history.replaceState(null, "", _u.href);
     }
   }catch(e){}

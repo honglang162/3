@@ -403,7 +403,7 @@ button{cursor:pointer}
       }
       if (!nicks.length){ box.innerHTML=''; box.classList.remove('show'); return; }
       nicks.sort(function(a,b){ return String(a).localeCompare(String(b),'zh'); });
-      var html='<div class="eh-tip">这台设备登录过的账号（点击填入）：</div>';
+      var html='<div class="eh-tip">这台设备登录过的账号（点击填入，直接登录或切换为新号注册）：</div>';
       for (var j=0;j<nicks.length;j++) html += '<div class="eh-item" data-nick="'+esc(nicks[j])+'">'+esc(nicks[j])+'</div>';
       box.innerHTML=html; box.classList.add('show');
     });
@@ -465,7 +465,7 @@ button{cursor:pointer}
     var t=e.target.closest?e.target.closest('.eh-item'):null;
     if(t){ $('l-nick').value=t.getAttribute('data-nick')||''; this.classList.remove('show'); $('l-pw').focus(); }
   });
-  function loginDone(uid, nick){
+  function loginDone(uid, nick, mode){
     var token = makeToken(uid, nick);
     try { localStorage.setItem(SESS_KEY, JSON.stringify({uid:uid,nick:nick,token:token,at:Date.now()})); }catch(e){}
     /* 新注册用户自动加曼信官方好友 */
@@ -475,7 +475,7 @@ button{cursor:pointer}
     return ensure.catch(function(){}).then(function(){
       if (APP && RETURN_TO){
         var sep = RETURN_TO.indexOf('?')>=0 ? '&' : '?';
-        var dest = RETURN_TO + sep + 'manxin_token=' + encodeURIComponent(token) + '&manxin_uid=' + encodeURIComponent(uid) + '&manxin_nick=' + encodeURIComponent(nick);
+        var dest = RETURN_TO + sep + 'manxin_token=' + encodeURIComponent(token) + '&manxin_uid=' + encodeURIComponent(uid) + '&manxin_nick=' + encodeURIComponent(nick) + '&manxin_mode=' + encodeURIComponent(mode || 'login');
         $('l-msg').textContent='登录成功，正在返回作品…'; $('l-msg').className='l-msg ok';
         setTimeout(function(){ location.replace(dest); }, 700);
         return 'redirect';
@@ -499,7 +499,7 @@ button{cursor:pointer}
           return api('/rest/v1/users',{method:'POST',body:{uid:uid,nick:nick,salt:sl,hash:h,v:1}}).then(function(r){
             if(r&&r.message){ msg('注册失败：'+r.message,'err'); btn.disabled=false; return; }
             api('/rest/v1/user_nicks',{method:'POST',body:{uid:uid,nick:nick},headers:{'Prefer':'resolution=ignore-duplicates'}}).catch(function(){});
-            return saveAvatar(uid,pendingAvatar).then(function(){return devRecord(nick);}).then(function(){ return loginDone(uid,nick); });
+            return saveAvatar(uid,pendingAvatar).then(function(){return devRecord(nick);}).then(function(){ return loginDone(uid,nick,'signup'); });
           });
         });
       } else {
@@ -507,7 +507,7 @@ button{cursor:pointer}
         var u=rows[0];
         return hashPw(pw,u.salt).then(function(h){
           if(h!==u.hash){ msg('昵称或密码错误','err'); btn.disabled=false; return; }
-          return devRecord(u.nick).then(function(){ return loginDone(u.uid,u.nick); });
+          return devRecord(u.nick).then(function(){ return loginDone(u.uid,u.nick,'login'); });
         });
       }
     }).catch(function(){ msg('网络连接失败，请稍后重试','err'); btn.disabled=false; });
@@ -970,14 +970,16 @@ button{cursor:pointer}
   $('btn-switch').addEventListener('click',doLogout);
 
   /* ---------- 自动恢复会话 ---------- */
-  try{
-    var s=JSON.parse(localStorage.getItem(SESS_KEY)||'null');
-    if(s&&s.uid&&s.nick&&s.token){
-      var p=s.token.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); while(p.length%4)p+='=';
-      var pl=JSON.parse(atob(p));
-      if(pl.exp>Date.now()) enterApp(s.uid,s.nick,s.token);
-    }
-  }catch(e){}
+  if (!APP) {
+    try{
+      var s=JSON.parse(localStorage.getItem(SESS_KEY)||'null');
+      if(s&&s.uid&&s.nick&&s.token){
+        var p=s.token.split('.')[0].replace(/-/g,'+').replace(/_/g,'/'); while(p.length%4)p+='=';
+        var pl=JSON.parse(atob(p));
+        if(pl.exp>Date.now()) enterApp(s.uid,s.nick,s.token);
+      }
+    }catch(e){}
+  }
 })();
 </script>
 </body>
