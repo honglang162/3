@@ -7,7 +7,7 @@
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* __MX_SENTINEL_W1944__ */
 (function(){
-  var MX_BUILD = 'W19.52 2026-12-25 01:31';
+  var MX_BUILD = 'W19.53 2026-12-25 01:39';
   window.__MX_BUILD = MX_BUILD;
   function withV(){
     try{
@@ -422,13 +422,19 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
 </style>
 </head>
 <body>
-<script>/* __MX_W1942__ 设备区分：手机用手机样式，电脑用电脑样式 */
+<script>/* __MX_W1953__ 设备区分：手机用手机样式，电脑用电脑样式；支持手动切换并记住 */
 (function(){
-  var pref=''; try{ pref=localStorage.getItem('manxin_layout')||''; }catch(e){}
+  var qs=new URLSearchParams(location.search), pref='';
+  try{ pref=localStorage.getItem('manxin_layout')||''; }catch(e){}
   var ua=navigator.userAgent||'';
   var mob=/Android|iPhone|iPad|iPod|Mobile|Windows Phone|HarmonyOS|IEMobile|BlackBerry/i.test(ua)
       || (navigator.maxTouchPoints>1 && Math.min(screen.width,screen.height)<=1024);
-  var isM = pref==='mobile' ? true : pref==='desktop' ? false : mob;
+  /* 手机浏览器开「桌面网站」时窗口宽度 >= 900，自动识别为电脑样式 */
+  var wide = (window.innerWidth||0)>=900 || (window.outerWidth||0)>=900;
+  var q=qs.get('layout');
+  var isM = q==='mobile' ? true : q==='desktop' ? false
+          : pref==='mobile' ? true : pref==='desktop' ? false
+          : (wide ? false : mob);
   document.body.classList.add(isM?'layout-mobile':'layout-desktop');
 })();
 </script>
@@ -562,7 +568,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   function syncLayoutBtn(){
     var mob=document.body.classList.contains('layout-mobile');
     $('btn-layout').querySelector('.u-full').textContent = mob ? '🖥️ 电脑样式' : '📱 手机样式';
-    $('btn-layout').querySelector('.u-short').textContent = mob ? '🖥️' : '📱';
+    $('btn-layout').querySelector('.u-short').textContent = mob ? '🖥️ 电脑' : '📱 手机';
   }
   syncLayoutBtn();
   var THEME_KEY='manxin_theme';
@@ -574,8 +580,18 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   try{ applyTheme(localStorage.getItem(THEME_KEY)||'light'); }catch(e){}
   $('btn-layout').addEventListener('click',function(){
     var mob=document.body.classList.contains('layout-mobile');
-    try{ localStorage.setItem('manxin_layout', mob?'desktop':'mobile'); }catch(e){}
-    location.reload();
+    var want=mob?'desktop':'mobile';
+    document.body.classList.remove('layout-mobile','layout-desktop');
+    document.body.classList.add(want==='mobile'?'layout-mobile':'layout-desktop');
+    syncLayoutBtn();
+    try{ localStorage.setItem('manxin_layout', want); }catch(e){}
+    try{
+      var u=new URL(location.href);
+      u.searchParams.set('layout', want);
+      history.replaceState(null,'',u.toString());
+    }catch(e){}
+    if(typeof renderSidebar==='function') renderSidebar();
+    toast(want==='mobile'?'已切换为手机样式':'已切换为电脑样式');
   });
   $('btn-back').addEventListener('click',function(){
     document.body.classList.remove('show-chat');
@@ -911,7 +927,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
       });
       if(ME!==OFFICIAL_UID) fset[OFFICIAL_UID]=1;   /* 曼信官方默认好友 */
       friends=Object.keys(fset);
-      if(ME===OFFICIAL_UID) friends=friends.concat(us.map(function(u){return u.uid;}).filter(function(u){return u!==ME;}));
+      /* W19.53：官方账号也只按真实好友关系显示，删除好友后不会再被自动加回 */
       friends=Array.from(new Set(friends));
       groups=[];
       gr.forEach(function(r){
@@ -974,6 +990,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
       /* W19.52：只刷新已有好友/群会话的最后一条，绝不让历史消息把已删用户重新生成会话 */
       var k = m.sender===ME ? ('u:'+m.receiver) : ('u:'+m.sender);
       var c=map[k];
+      if(!c && ME===OFFICIAL_UID) c=ensure(k, m.sender===ME?nameOf(m.receiver):nameOf(m.sender), false);
       if(c && !c.last){ c.last=preview(m.body); c.at=Date.parse((m.created_at||'').replace(' ','T')+'Z')||c.at; }
     });
     /* 群最后消息 */
@@ -1198,11 +1215,12 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     sorted.forEach(function(u){
       if(u.uid===ME) return;
       if(q && String(u.nick||'').toLowerCase().indexOf(q)<0) return;
-      var isFr=!!fset[u.uid], isReq=!!reqSet[u.uid];
+      var isFr=!!fset[u.uid], isReq=!!reqSet[u.uid], isOff=ME===OFFICIAL_UID;
       h+='<div class="u-row">'+avatarHTML(u.uid,u.nick,'')+'<div class="nm">'+esc(u.nick)+'</div>'+
         (isFr?'<button class="mini ok" data-chat="u:'+esc(u.uid)+'">发消息</button><button class="mini" data-deluid="'+esc(u.uid)+'" title="删除好友">🗑</button>'
+          :(isOff?'<button class="mini ok" data-chat="u:'+esc(u.uid)+'">发消息</button>'
           :(isReq?'<button class="mini ok">已申请</button>'
-            :'<button class="mini add" data-adduid="'+esc(u.uid)+'" data-addnick="'+esc(u.nick)+'">＋ 加好友</button>'))+
+            :'<button class="mini add" data-adduid="'+esc(u.uid)+'" data-addnick="'+esc(u.nick)+'">＋ 加好友</button>')))+
         '</div>';
     });
     $('user-list').innerHTML=h || '<div style="padding:24px;text-align:center;color:var(--mx-muted);font-size:13px">没有找到用户</div>';
