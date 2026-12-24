@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.45 2026-12-24 18:50';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.46 2026-12-24 19:10';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15084,6 +15084,12 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.46', t:'2026年12月24日 19:10', items:[
+    { k:'瞄准镜', d:'恢复测试服主界面跟随指针的瞄准镜（准星指哪打哪）、按下指针响对局枪声、大厅干员立绘随指针转身与枪口瞄准指针；S2/S3 同步生效' },
+    { k:'曼信', d:'「我」页只保留设置（黑白主题）、账号管理（改头像/昵称/密码、切换/退出登录）、检测更新；底部改好友/好友圈/全部用户/我，所有列表显示头像；好友圈可发文字与任意资料并展示昵称头像；聊天三点菜单显示头像昵称与删除此用户；加好友走申请流程并集中查看全部申请' },
+    { k:'互通', d:'曼信与三角形突围头像双向同步（url/img 双写兼容）；删除用户/好友双向彻底清理好友关系、聊天消息与好友申请，界面即时刷新' },
+    { k:'部署', d:'四服统一升级 BUILD 并同步到任意传：三角形突围/WorkBuddy、沙包 AI/WorkBuddy、新建曼信/WorkBuddy 分类存放' }
+  ]},
   { v:'W19.26', t:'2026年12月20日 17:50', items:[
     { k:'修复假旋转', d:'修复竖屏手机下假旋转失效：新春灯笼/对联/横批原先挂在 body 下没跟着游戏整页旋转，导致方向不一致；现装饰层与游戏本体同步旋转，横过手机看是完整正立的喜庆画面' },
     { k:'兼容内置浏览器', d:'竖屏判定不再依赖 pointer:coarse（部分浏览器/内置浏览器误报 false），只要竖屏(高>宽)就触发假旋转' }
@@ -16190,6 +16196,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
 (function () {
   'use strict';
   function $(id) { return document.getElementById(id); }
+  var heroAimAngle = -0.5;             /* W18.6 / W19.46：主页干员朝向指针的角度 */
 
   /* ---------- 皮肤：改变玩家配色（含大厅立绘与局内角色） ---------- */
   var PLAYER_BASE = JSON.parse(JSON.stringify(TROOP_PAL.player));
@@ -16229,14 +16236,15 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     c.scale(0.5, 0.22);
     c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.arc(0, 0, 92, 0, 6.283); c.fill();
     c.restore();
-    /* 角色：复用现有绘制函数，放大到占满画布高度；固定朝向，不再跟随指针 */
+    /* 角色：复用现有绘制函数，放大到占满画布高度；W19.46 恢复随指针转身 */
     var P = TROOP_PAL.player, r = Math.min(cv.height * 0.44, 165);
     c.save();
     c.translate(cx, cv.height*0.47);
+    c.scale(heroFlip, 1);
     try {
       if (typeof drawTrooperBody === 'function') drawTrooperBody(c, r, 0, false, P, 'player', playerLookForHero());
       var heroLook = playerLookForHero();
-      if (typeof drawTrooperGun === 'function') drawTrooperGun(c, r, -0.5, P, 'player', 0, false, (heroLook||{}).weapon, (heroLook||{}).weaponSig);
+      if (typeof drawTrooperGun === 'function') drawTrooperGun(c, r, heroAimAngle, P, 'player', 0, false, (heroLook||{}).weapon, (heroLook||{}).weaponSig);
     } catch (e) {}
     c.restore();
     var nameEl = $('hp-name');
@@ -16489,6 +16497,67 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     return false;
   }
 
+
+  /* ---------- 主界面瞄准镜 + 指针朝向（W18.6 / W19.46 恢复） ---------- */
+  var heroFlip = 1;
+  function updateHeroAimFromPointer(clientX, clientY) {
+    var cv = $('hero-portrait-canvas'); if (!cv || !cv.getBoundingClientRect) return;
+    var rect = cv.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var px = clientX - (rect.left + rect.width / 2);
+    var py = clientY - (rect.top + rect.height / 2);
+    heroFlip = px < 0 ? -1 : 1;
+    /* 人物保持直立，只左右转身 + 枪口指向指针（角度限制避免倒转） */
+    heroAimAngle = Math.atan2(py, Math.abs(px) + 1);
+    heroAimAngle = Math.max(-1.45, Math.min(1.45, heroAimAngle));
+  }
+  function bindMenuAim() {
+    /* 菜单瞄准镜 DOM（跟随指针，不拦截点击） */
+    if (!$('s2-menu-scope')) {
+      var st = document.createElement('style');
+      st.textContent = '.s2-menu-scope{position:fixed;left:0;top:0;width:74px;height:74px;margin:-37px 0 0 -37px;' +
+        'pointer-events:none;z-index:9998;display:none;filter:drop-shadow(0 0 5px rgba(34,211,238,.8));}' +
+        '.s2-menu-scope::before,.s2-menu-scope::after{content:"";position:absolute;left:50%;top:50%;background:rgba(103,232,249,.9);}' +
+        '.s2-menu-scope::before{width:2px;height:100%;transform:translate(-50%,-50%);}' +
+        '.s2-menu-scope::after{width:100%;height:2px;transform:translate(-50%,-50%);}' +
+        '.s2-menu-scope i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;' +
+        'border:2px solid rgba(103,232,249,.92);border-radius:50%;box-sizing:border-box;}' +
+        '.s2-menu-scope i::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;' +
+        'background:#f0fdff;border-radius:50%;box-shadow:0 0 8px #67e8f9;}' +
+        '.s2-menu-scope.kick{animation:s2ScopeKick .14s ease-out;}' +
+        '@keyframes s2ScopeKick{0%{transform:scale(1)}45%{transform:scale(1.22)}100%{transform:scale(1)}}';
+      document.head.appendChild(st);
+      var scope = document.createElement('div'); scope.id = 's2-menu-scope'; scope.className = 's2-menu-scope';
+      scope.appendChild(document.createElement('i'));
+      document.body.appendChild(scope);
+    }
+    var scope = $('s2-menu-scope');
+    var inMenu = function () { return document.body && document.body.classList.contains('in-menu'); };
+    var raf = 0, lastX = 0, lastY = 0;
+    document.addEventListener('pointermove', function (e) {
+      if (!inMenu()) { if (scope) scope.style.display = 'none'; return; }
+      if (scope) { scope.style.display = 'block'; scope.style.left = e.clientX + 'px'; scope.style.top = e.clientY + 'px'; }
+      lastX = e.clientX; lastY = e.clientY;
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; updateHeroAimFromPointer(lastX, lastY); try { drawHeroPortrait(); } catch (err) {} });
+    }, { passive: true });
+    /* 菜单里按下指针 → 对局枪声 */
+    document.addEventListener('pointerdown', function (e) {
+      if (!inMenu()) return;
+      var t = e.target || e.srcElement, tag = t && t.tagName ? String(t.tagName).toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;   /* 输入框内不干扰打字 */
+      if (e.isComposing || e.keyCode === 229) return;
+      try { unlockAudio(); sfx('shoot'); } catch (err) {}
+      if (scope) { scope.classList.remove('kick'); void scope.offsetWidth; scope.classList.add('kick'); }
+      updateHeroAimFromPointer(e.clientX, e.clientY);
+      try { drawHeroPortrait(); } catch (err) {}
+    });
+    /* 离开菜单时收起瞄准镜 */
+    try {
+      var mo = new MutationObserver(function () { if (!inMenu() && scope) scope.style.display = 'none'; });
+      mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    } catch (err) {}
+  }
   /* ---------- 面板开关与事件 ---------- */
   function bind() {
     var passOv = $('pass-overlay'), skinOv = $('skin-overlay'), eventOv = $('event-overlay');
@@ -16519,6 +16588,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
   function init() {
     applySkin();
     bind();
+    bindMenuAim();
     refreshS2UI();
     /* 挂到主菜单刷新链：每次刷新主菜单时同步新 UI（不重复绑定） */
     var orig = window.refreshStartScreen;
