@@ -7,7 +7,7 @@
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* __MX_SENTINEL_W1944__ */
 (function(){
-  var MX_BUILD = 'W19.51 2026-12-25 01:05';
+  var MX_BUILD = 'W19.52 2026-12-25 01:31';
   window.__MX_BUILD = MX_BUILD;
   function withV(){
     try{
@@ -555,7 +555,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   var allUsers = [], moments = [], momentAtt = null;
   var activeKey = null;   /* 'u:'+uid 或 'g:'+gid */
   var sideTab = 'chat', subPage = null;
-  var pollTimer = null, lastSig = '', ready = false;
+  var pollTimer = null, lastSig = '', ready = false, loadEpoch = 0;
 
   function $(id){ return document.getElementById(id); }
   /* W19.42：手机/电脑布局切换 */
@@ -602,6 +602,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     var sep = path.indexOf('?')>=0 ? '&' : '?';
     return fetch(SB_URL+path+sep+'sharecode='+SB_SHARE, {
       method: opts.method || 'GET',
+      cache: 'no-store',
       headers: { apikey:SB_KEY, Authorization:'Bearer '+SB_KEY, 'Content-Type':'application/json' },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
     }).then(function(r){ return r.text().then(function(t){ try{ return JSON.parse(t); }catch(e){ return t; } }); })
@@ -888,6 +889,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   }
   function loadBase(){
     if(!ME) return;
+    var epoch = loadEpoch;
     Promise.all([
       api('/rest/v1/friends?select=owner,friend&or=(owner.eq.'+encodeURIComponent(ME)+',friend.eq.'+encodeURIComponent(ME)+')&limit=1000'),
       api('/rest/v1/users?select=uid,nick&limit=1000'),
@@ -897,6 +899,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
       loadAvatarMap(),
       triReqGet(ME)
     ]).then(function(res){
+      if(epoch !== loadEpoch) return;   /* W19.52：删除期间发出的旧请求直接丢弃，不许覆盖界面 */
       var fr=res[0]||[], us=res[1]||[], gr=res[2]||[], ms=res[3]||[], rq=res[4]||[], trq=res[6]||[];
       allUsers=us;
       userMap=res[5]||{};   /* W19.45：保留头像映射，不再被清空 */
@@ -968,9 +971,10 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     friends.forEach(function(uid){ if(uid!==OFFICIAL_UID) ensure('u:'+uid, nameOf(uid), false); });
     groups.forEach(function(g){ ensure('g:'+g.id, g.name, true); });
     (recentMsgs||[]).forEach(function(m){
+      /* W19.52：只刷新已有好友/群会话的最后一条，绝不让历史消息把已删用户重新生成会话 */
       var k = m.sender===ME ? ('u:'+m.receiver) : ('u:'+m.sender);
-      var c=ensure(k, m.sender===ME?nameOf(m.receiver):nameOf(m.sender), false);
-      if(!c.last){ c.last=preview(m.body); c.at=Date.parse((m.created_at||'').replace(' ','T')+'Z')||c.at; }
+      var c=map[k];
+      if(c && !c.last){ c.last=preview(m.body); c.at=Date.parse((m.created_at||'').replace(' ','T')+'Z')||c.at; }
     });
     /* 群最后消息 */
     var gids=groups.map(function(g){return g.id;});
@@ -1219,10 +1223,12 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
       toast('已添加好友'); loadBase();
     });
   }
-  /* W19.45：彻底删除用户（双向好友、消息、申请），并核对数据库残留后重试 */
+  /* W19.52：彻底删除用户，暂停轮询并阻断过期拉取，双向核对残留后重试 */
   function deleteUser(uid){
     if(!uid || uid===ME) return Promise.resolve(false);
     var e1=encodeURIComponent(ME), e2=encodeURIComponent(uid);
+    clearInterval(pollTimer); pollTimer=null;
+    loadEpoch++;   /* 让正在飞行的 loadBase 响应全部作废，杜绝删掉又加回来 */
     function clean(){
       return Promise.all([
         delRow('friends','owner=eq.'+e1+'&friend=eq.'+e2),
@@ -1230,10 +1236,18 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
         delRow('messages','sender=eq.'+e1+'&receiver=eq.'+e2),
         delRow('messages','sender=eq.'+e2+'&receiver=eq.'+e1),
         delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+ME+':'+uid)),
-        delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+uid+':'+ME)),
-        delRow('saves','user_id=eq.'+encodeURIComponent('frreq:'+ME)),
-        delRow('saves','user_id=eq.'+encodeURIComponent('frreq:'+uid))
+        delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+uid+':'+ME))
       ]);
+    }
+    function verify(n){
+      return api('/rest/v1/friends?select=owner,friend&or=(owner.eq.'+e1+',friend.eq.'+e2+')&limit=1000')
+        .then(function(rows){
+          var left=(rows||[]).filter(function(r){
+            return (r.owner===ME && r.friend===uid) || (r.owner===uid && r.friend===ME);
+          });
+          if(left.length && n<3) return clean().then(function(){ return verify(n+1); });
+          return !left.length;
+        });
     }
     /* 先本地立即清除，界面马上生效 */
     friends=friends.filter(function(f){ return f!==uid; });
@@ -1241,12 +1255,10 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     moments=moments.filter(function(m){ return m.uid!==uid; });
     conversations=conversations.filter(function(c){ return c.peer!==uid; });
     if(subPage==='requests') renderSubPage(); else renderSidebar();
-    return clean().then(function(){
-      return api('/rest/v1/friends?select=owner,friend&or=(owner.eq.'+e1+',friend.eq.'+e1+')&limit=1000');
-    }).then(function(rows){
-      var left=(rows||[]).filter(function(r){ return r.friend===uid || r.owner===uid; });
-      return left.length ? clean() : null;
-    }).then(function(){ loadBase(); return true; });
+    return clean().then(function(){ return verify(0); }).then(function(){
+      if(!pollTimer) pollTimer=setInterval(loadBase, 3000);
+      loadBase(); return true;
+    });
   }
   function rejectRequest(from){
     delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+ME+':'+from));
