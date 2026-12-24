@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.43 2026-12-23 21:35';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.45 2026-12-24 18:50';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -9710,7 +9710,8 @@ function loadAvatars() {
       var uid = String(r.user_id || '').slice(3);   /* 去掉 'av:' */
       var d = r.data;
       if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
-      if (uid && d && typeof d.img === 'string' && d.img.indexOf('data:image/') === 0) AVATAR_MAP[uid] = d.img;
+      var pic = d && (d.img || d.url);
+      if (uid && typeof pic === 'string' && (pic.indexOf('data:image/') === 0 || pic.indexOf('http') === 0)) AVATAR_MAP[uid] = pic;
     });
     refreshAvatars();
     return AVATAR_MAP;
@@ -9755,7 +9756,7 @@ function saveAvatar(uid, dataURL) {
   var hh = { 'Prefer': 'resolution=merge-duplicates,return=minimal' };
   return sbApi('/rest/v1/saves?on_conflict=user_id', {
     method: 'POST', headers: hh,
-    body: JSON.stringify({ user_id: 'av:' + uid, data: { img: dataURL, ts: Date.now() }, updated_at: new Date().toISOString() })
+    body: JSON.stringify({ user_id: 'av:' + uid, data: { img: dataURL, url: dataURL, ts: Date.now(), at: Date.now() }, updated_at: new Date().toISOString() })
   }).then(function() {
     AVATAR_MAP[uid] = dataURL;
     return true;
@@ -11194,12 +11195,18 @@ function frAdd(uid) {
 }
 function frRemove(uid) {
   return sbAuth().then(function(h) {
-    /* W16.73：双向关系要一起删，否则对方列表里还留着你 */
-    return sbApi('/rest/v1/friends?owner=eq.' + frMe() + '&friend=eq.' + uid, { method: 'DELETE', headers: h })
-      .then(function() {
-        return sbApi('/rest/v1/friends?owner=eq.' + uid + '&friend=eq.' + frMe(), { method: 'DELETE', headers: h })
-          .catch(function() {});
-      });
+    var me = frMe(), e1 = encodeURIComponent(me), e2 = encodeURIComponent(uid);
+    /* W19.45：双向好友 + 双向消息 + 双向好友申请一起删，曼信里同步消失 */
+    return Promise.all([
+      sbApi('/rest/v1/friends?owner=eq.' + e1 + '&friend=eq.' + e2, { method: 'DELETE', headers: h }).catch(function(){}),
+      sbApi('/rest/v1/friends?owner=eq.' + e2 + '&friend=eq.' + e1, { method: 'DELETE', headers: h }).catch(function(){}),
+      sbApi('/rest/v1/messages?sender=eq.' + e1 + '&receiver=eq.' + e2, { method: 'DELETE', headers: h }).catch(function(){}),
+      sbApi('/rest/v1/messages?sender=eq.' + e2 + '&receiver=eq.' + e1, { method: 'DELETE', headers: h }).catch(function(){}),
+      sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('mx:frreq:' + me + ':' + uid), { method: 'DELETE', headers: h }).catch(function(){}),
+      sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('mx:frreq:' + uid + ':' + me), { method: 'DELETE', headers: h }).catch(function(){}),
+      sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('frreq:' + me), { method: 'DELETE', headers: h }).catch(function(){}),
+      sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('frreq:' + uid), { method: 'DELETE', headers: h }).catch(function(){})
+    ]);
   }).then(function() {
     var wasChatting = frChatWith && frChatWith.id === uid;
     if (wasChatting) { frChatWith = null; }

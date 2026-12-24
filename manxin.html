@@ -7,7 +7,7 @@
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* __MX_SENTINEL_W1944__ */
 (function(){
-  var MX_BUILD = 'W19.44 2026-12-24 18:35';
+  var MX_BUILD = 'W19.45 2026-12-24 18:50';
   window.__MX_BUILD = MX_BUILD;
   function withV(){
     try{
@@ -730,14 +730,16 @@ body.theme-dark .u-row .mini.add{color:#5ce095}
   });
   function saveAvatar(uid, url){
     if(!url) return Promise.resolve();
-    return upsert('saves', 'user_id=eq.'+encodeURIComponent('av:'+uid), { user_id:'av:'+uid, data:JSON.stringify({url:url,at:Date.now()}) });
+    return upsert('saves', 'user_id=eq.'+encodeURIComponent('av:'+uid), { user_id:'av:'+uid, data:JSON.stringify({url:url,img:url,at:Date.now(),ts:Date.now()}) });
   }
   function loadAvatarMap(){
+    var map={};
     return api('/rest/v1/saves?select=user_id,data&user_id=like.av:%25&limit=1000').then(function(rows){
       (rows||[]).forEach(function(r){
-        try{ var d=typeof r.data==='string'?JSON.parse(r.data):r.data; if(d&&d.url) userMap[r.user_id.slice(3)]=d.url; }catch(e){}
+        try{ var d=typeof r.data==='string'?JSON.parse(r.data):r.data; var av=d&&(d.url||d.img); if(av) map[String(r.user_id).slice(3)]=av; }catch(e){}
       });
-    }).catch(function(){});
+      return map;
+    }).catch(function(){ return map; });
   }
   function avatarHTML(uid, nm, cls){
     var url = userMap[uid];
@@ -848,7 +850,7 @@ body.theme-dark .u-row .mini.add{color:#5ce095}
     ]).then(function(res){
       var fr=res[0]||[], us=res[1]||[], gr=res[2]||[], ms=res[3]||[], rq=res[4]||[], trq=res[6]||[];
       allUsers=us;
-      userMap={};
+      userMap=res[5]||{};   /* W19.45：保留头像映射，不再被清空 */
       us.forEach(function(u){ userMap['nick:'+u.uid]=u.nick; });
       var fset={};
       fr.forEach(function(f){
@@ -1145,7 +1147,7 @@ body.theme-dark .u-row .mini.add{color:#5ce095}
       if(q && String(u.nick||'').toLowerCase().indexOf(q)<0) return;
       var isFr=!!fset[u.uid], isReq=!!reqSet[u.uid];
       h+='<div class="u-row">'+avatarHTML(u.uid,u.nick,'')+'<div class="nm">'+esc(u.nick)+'</div>'+
-        (isFr?'<button class="mini ok" data-chat="u:'+esc(u.uid)+'">发消息</button>'
+        (isFr?'<button class="mini ok" data-chat="u:'+esc(u.uid)+'">发消息</button><button class="mini" data-deluid="'+esc(u.uid)+'" title="删除好友">🗑</button>'
           :(isReq?'<button class="mini ok">已申请</button>'
             :'<button class="mini add" data-adduid="'+esc(u.uid)+'" data-addnick="'+esc(u.nick)+'">＋ 加好友</button>'))+
         '</div>';
@@ -1163,9 +1165,39 @@ body.theme-dark .u-row .mini.add{color:#5ce095}
   function acceptRequest(from){
     api('/rest/v1/friends',{method:'POST',body:[{owner:ME,friend:from},{owner:from,friend:ME}]}).then(function(){
       delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+ME+':'+from));
+      delRow('saves','user_id=eq.'+encodeURIComponent('frreq:'+ME));
       triReqRemove(ME,from);
       toast('已添加好友'); loadBase();
     });
+  }
+  /* W19.45：彻底删除用户（双向好友、消息、申请），并核对数据库残留后重试 */
+  function deleteUser(uid){
+    if(!uid || uid===ME) return Promise.resolve(false);
+    var e1=encodeURIComponent(ME), e2=encodeURIComponent(uid);
+    function clean(){
+      return Promise.all([
+        delRow('friends','owner=eq.'+e1+'&friend=eq.'+e2),
+        delRow('friends','owner=eq.'+e2+'&friend=eq.'+e1),
+        delRow('messages','sender=eq.'+e1+'&receiver=eq.'+e2),
+        delRow('messages','sender=eq.'+e2+'&receiver=eq.'+e1),
+        delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+ME+':'+uid)),
+        delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+uid+':'+ME)),
+        delRow('saves','user_id=eq.'+encodeURIComponent('frreq:'+ME)),
+        delRow('saves','user_id=eq.'+encodeURIComponent('frreq:'+uid))
+      ]);
+    }
+    /* 先本地立即清除，界面马上生效 */
+    friends=friends.filter(function(f){ return f!==uid; });
+    requests=requests.filter(function(r){ return r.from!==uid; });
+    moments=moments.filter(function(m){ return m.uid!==uid; });
+    conversations=conversations.filter(function(c){ return c.peer!==uid; });
+    if(subPage==='requests') renderSubPage(); else renderSidebar();
+    return clean().then(function(){
+      return api('/rest/v1/friends?select=owner,friend&or=(owner.eq.'+e1+',friend.eq.'+e1+')&limit=1000');
+    }).then(function(rows){
+      var left=(rows||[]).filter(function(r){ return r.friend===uid || r.owner===uid; });
+      return left.length ? clean() : null;
+    }).then(function(){ loadBase(); return true; });
   }
   function rejectRequest(from){
     delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+ME+':'+from));
@@ -1186,11 +1218,9 @@ body.theme-dark .u-row .mini.add{color:#5ce095}
       '<button class="mx-btn gray block" id="m-close-user" type="button">关闭</button>');
     if($('m-close-user')) $('m-close-user').addEventListener('click',closeModal);
     if($('m-del-user')) $('m-del-user').addEventListener('click',function(){
-      delRow('friends','owner=eq.'+encodeURIComponent(ME)+'&friend=eq.'+encodeURIComponent(uid));
-      delRow('friends','owner=eq.'+encodeURIComponent(uid)+'&friend=eq.'+encodeURIComponent(ME));
-      delRow('messages','or=(and(sender.eq.'+encodeURIComponent(ME)+',receiver.eq.'+encodeURIComponent(uid)+'),and(sender.eq.'+encodeURIComponent(uid)+',receiver.eq.'+encodeURIComponent(ME)+'))');
       closeModal(); activeKey=null; document.body.classList.remove('show-chat');
-      $('chat-wrap').classList.add('hide'); toast('已删除此用户'); loadBase();
+      $('chat-wrap').classList.add('hide');
+      deleteUser(uid).then(function(){ toast('已删除此用户'); });
     });
   }
   function fmtTime(ms){
@@ -1486,7 +1516,9 @@ body.theme-dark .u-row .mini.add{color:#5ce095}
     var a=e.target.closest?e.target.closest('[data-adduid]'):null;
     if(a){ sendFriendRequest(a.getAttribute('data-adduid'),a.getAttribute('data-addnick')); return; }
     var c=e.target.closest?e.target.closest('[data-chat]'):null;
-    if(c){ sideTab='chat'; syncTabs(); selectConv(c.getAttribute('data-chat')); }
+    if(c){ sideTab='chat'; syncTabs(); selectConv(c.getAttribute('data-chat')); return; }
+    var d=e.target.closest?e.target.closest('[data-deluid]'):null;
+    if(d){ var duid=d.getAttribute('data-deluid'); deleteUser(duid).then(function(){ toast('已删除好友'); }); }
   });
   $('sub-view').addEventListener('click',function(e){
     var b=e.target.closest?e.target.closest('[data-sub-back]'):null;
