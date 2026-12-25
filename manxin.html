@@ -5,10 +5,30 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>曼信 · 聊天</title>
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
-<script>/* __MX_SENTINEL_W1944__ */
+<script>/* __MX_SENTINEL_W1956__ */
 (function(){
-  var MX_BUILD = 'W19.54 2026-12-25 12:53';
+  var MX_BUILD = 'W19.56 2026-12-25 13:12';
   window.__MX_BUILD = MX_BUILD;
+  var BUILD_TAG = String(MX_BUILD).split(' ')[0];
+  var STATE_KEY = 'mx_update_state_v1';
+  function readState(){ try{ return JSON.parse(localStorage.getItem(STATE_KEY)||'{}')||{}; }catch(e){ return {}; } }
+  function writeState(s){ try{ localStorage.setItem(STATE_KEY, JSON.stringify(s)); }catch(e){} }
+  function srcKey(){ try{ var u=new URL(location.href); return u.origin+u.pathname; }catch(e){ return String(location.href).split('?')[0]; } }
+  var st = readState(), sk = srcKey();
+  st.prompted = st.prompted || {}; st.stuck = st.stuck || {};
+  st.lastUpdateFrom = st.lastUpdateFrom || ''; st.lastUpdateTarget = st.lastUpdateTarget || ''; st.lastUpdateAt = st.lastUpdateAt || 0;
+  /* 上次点「现在更新」后版本没有变：说明该访问入口的缓存/镜像刷不出新版，
+     暂停自动弹窗 30 分钟，彻底避免「更新完重启又提示更新」的死循环 */
+  if (st.lastUpdateFrom && st.lastUpdateFrom === BUILD_TAG && st.lastUpdateTarget && st.lastUpdateTarget !== BUILD_TAG) {
+    st.stuck[sk] = { build: BUILD_TAG, target: st.lastUpdateTarget, at: st.lastUpdateAt || Date.now() };
+    st.lastUpdateFrom = '';
+  }
+  var stuck = st.stuck[sk];
+  if (stuck && Date.now() - (stuck.at || 0) > 30*60*1000) { delete st.stuck[sk]; stuck = null; }
+  if (st.lastBuild && st.lastBuild !== BUILD_TAG) { st.prompted = {}; st.lastUpdateFrom = ''; }
+  st.lastBuild = BUILD_TAG;
+  writeState(st);
+
   function withV(){
     try{
       var u=new URL(location.href);
@@ -24,30 +44,39 @@
   var checking=false, promptOpen=false, dismissedInSession='';
   function showPrompt(newBuild, manual){
     if(promptOpen) return;
-    if(!manual && dismissedInSession===newBuild) return;
+    var tag = String(newBuild).split(' ')[0];
+    if(!manual && (dismissedInSession===tag || (st.prompted[tag] && Date.now()-st.prompted[tag] < 30*60*1000))) return;
+    st.prompted[tag] = Date.now(); writeState(st);
     promptOpen=true;
     var d=document.createElement('div');
     d.id='mx-upd-dialog';
     d.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px';
     d.innerHTML='<div style="width:min(320px,94vw);background:#fff;border-radius:14px;padding:20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.35)">'+
-      '<div style="font-size:16px;font-weight:700;color:#191919">发现曼信新版本 '+String(newBuild).split(' ')[0]+'</div>'+
-      '<div style="font-size:13px;color:#666;margin:10px 0 16px;line-height:1.7">当前版本 '+String(MX_BUILD).split(' ')[0]+'。更新会刷新页面，聊天内容不会丢失，是否现在更新？</div>'+
+      '<div style="font-size:16px;font-weight:700;color:#191919">发现曼信新版本 '+tag+'</div>'+
+      '<div style="font-size:13px;color:#666;margin:10px 0 16px;line-height:1.7">当前版本 '+BUILD_TAG+'。更新会刷新页面，聊天内容不会丢失，是否现在更新？</div>'+
       '<div style="display:flex;gap:10px;justify-content:flex-end">'+
         '<button id="mx-upd-no" type="button" style="padding:9px 14px;font-size:13px;border-radius:7px;border:1px solid #ddd;background:#fff;color:#333;cursor:pointer">暂不更新</button>'+
         '<button id="mx-upd-yes" type="button" style="padding:9px 14px;font-size:13px;border-radius:7px;border:0;background:#07c160;color:#fff;font-weight:700;cursor:pointer">现在更新</button>'+
       '</div></div>';
     document.body.appendChild(d);
     d.querySelector('#mx-upd-no').addEventListener('click',function(){
-      dismissedInSession=newBuild; d.remove(); promptOpen=false;
-      tip('已保持当前版本 '+String(MX_BUILD).split(' ')[0]);
+      dismissedInSession=tag; d.remove(); promptOpen=false;
+      tip('已保持当前版本 '+BUILD_TAG);
     });
     d.querySelector('#mx-upd-yes').addEventListener('click',function(){
       d.remove(); promptOpen=false;
+      st.lastUpdateFrom = BUILD_TAG; st.lastUpdateTarget = tag; st.lastUpdateAt = Date.now();
+      writeState(st);
       location.replace(withV());
     });
   }
   window.__checkUpdate = function(manual){
     if(checking){ if(manual) tip('正在检测中…'); return; }
+    if(!manual){
+      if(document.hidden) return;
+      if(stuck) return;
+      if(/[?&]app=/.test(location.search)) return;   /* 授权流程中不打断登录 */
+    }
     checking=true;
     if(manual) tip('正在检测更新…');
     fetch(withV(), {cache:'no-store'})
@@ -56,12 +85,16 @@
         checking=false;
         if(!t){ if(manual) tip('检测失败，检查网络后重试'); return; }
         var m=t.match(/var MX_BUILD = '([^']+)'/);
-        if(m && m[1]!==MX_BUILD) showPrompt(m[1],manual);
-        else if(manual) tip('已是最新版本（'+String(MX_BUILD).split(' ')[0]+'）');
+        var remote = m && String(m[1]).split(' ')[0];
+        if(remote && remote!==BUILD_TAG) showPrompt(m[1],manual);
+        else if(manual){
+          if(stuck) tip('当前入口缓存旧版，请换官方入口或稍后再试');
+          else tip('已是最新版本（'+BUILD_TAG+'）');
+        }
       })
       .catch(function(){ checking=false; if(manual) tip('检测失败，检查网络后重试'); });
   };
-  function autoCheck(){ if(document.hidden) return; window.__checkUpdate(false); }
+  function autoCheck(){ window.__checkUpdate(false); }
   window.addEventListener('DOMContentLoaded',function(){
     setTimeout(autoCheck, 2200);
     setInterval(autoCheck, 120000);
