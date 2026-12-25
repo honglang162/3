@@ -7,7 +7,7 @@
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* __MX_SENTINEL_W1944__ */
 (function(){
-  var MX_BUILD = 'W19.53 2026-12-25 01:39';
+  var MX_BUILD = 'W19.54 2026-12-25 12:53';
   window.__MX_BUILD = MX_BUILD;
   function withV(){
     try{
@@ -841,7 +841,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     var t=e.target.closest?e.target.closest('.eh-item'):null;
     if(t){ $('l-nick').value=t.getAttribute('data-nick')||''; this.classList.remove('show'); $('l-pw').focus(); }
   });
-  function loginDone(uid, nick, mode){
+  function loginDone(uid, nick, mode, authPassed){
     var token = makeToken(uid, nick);
     try { localStorage.setItem(SESS_KEY, JSON.stringify({uid:uid,nick:nick,token:token,at:Date.now()})); }catch(e){}
     /* 新注册用户自动加曼信官方好友 */
@@ -850,6 +850,8 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
         .then(function(r){ if(!r||!r.length) return api('/rest/v1/friends',{method:'POST',body:[{owner:uid,friend:OFFICIAL_UID},{owner:OFFICIAL_UID,friend:uid}]}); });
     return ensure.catch(function(){}).then(function(){
       if (APP && RETURN_TO){
+        /* W19.54：登录/注册成功后先弹授权确认页，点「允许」才回跳宿主作品 */
+        if (!authPassed){ showAuthView(uid, nick); return 'auth'; }
         var sep = RETURN_TO.indexOf('?')>=0 ? '&' : '?';
         var dest = RETURN_TO + sep + 'manxin_token=' + encodeURIComponent(token) + '&manxin_uid=' + encodeURIComponent(uid) + '&manxin_nick=' + encodeURIComponent(nick) + '&manxin_mode=' + encodeURIComponent(mode || 'login');
         $('l-msg').textContent='登录成功，正在返回作品…'; $('l-msg').className='l-msg ok';
@@ -1651,6 +1653,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   $('au-app').textContent = APP_NAME;
   function showAuthView(uid, nick){
     ME = uid; MENICK = nick;
+    $('au-allow').disabled = false;
     $('auth-view').classList.remove('hide');
     $('login-view').classList.add('hide');
     $('app').classList.add('hide');
@@ -1666,7 +1669,11 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   $('au-allow').addEventListener('click', function(){
     if (!ME || !MENICK) { $('auth-view').classList.add('hide'); $('login-view').classList.remove('hide'); doLogout(false); showHistory(); return; }
     $('au-allow').disabled = true;
-    loginDone(ME, MENICK, 'login');
+    /* W19.54：按 uid 从云端核验真实昵称，保证签发的令牌与当前曼信账号严格一致，绝不串号 */
+    api('/rest/v1/users?select=uid,nick&uid=eq.'+encodeURIComponent(ME)+'&limit=1').then(function(rows){
+      if (rows && rows[0] && rows[0].nick) MENICK = rows[0].nick;
+      loginDone(ME, MENICK, 'login', true);
+    }).catch(function(){ loginDone(ME, MENICK, 'login', true); });
   });
   $('au-deny').addEventListener('click', function(){
     if (RETURN_TO) location.replace(RETURN_TO);
@@ -1690,10 +1697,17 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
       if(pl.exp>Date.now()) validSess = savedSess;
     }catch(e){}
   }
-  if (APP && RETURN_TO && validSess) {
-    showAuthView(validSess.uid, validSess.nick);
+  if (APP && RETURN_TO) {
+    /* W19.54：先走曼信登录/注册确认身份，再弹授权确认页；彻底避免旧会话串到「曼巴」等别的账号 */
+    setMode('login');
+    $('l-banner').textContent='登录或注册曼信账号后，将弹出「'+(APP==='sabao'?'沙包 AI':APP==='triangle'?'三角形突围':APP)+'」授权确认页，允许后登录对应账号。本设备登录过的账号会显示在下方可直接切换。';
+    if (validSess) {
+      $('l-nick').value = validSess.nick || '';
+      msg('当前曼信账号：' + validSess.nick + '，请输入密码确认；换号请改昵称或点下方历史账号', 'ok');
+    }
+    setTimeout(showHistory, 250);
   } else {
-    if (!APP && validSess) enterApp(validSess.uid, validSess.nick, validSess.token);
+    if (validSess) enterApp(validSess.uid, validSess.nick, validSess.token);
     setTimeout(showHistory, 250);
   }
 })();
