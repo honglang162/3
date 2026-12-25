@@ -17749,7 +17749,7 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     if (!btn) return;
     btn.addEventListener('click', function(){
       var ret = cleanReturn();
-      location.href = 'manxin.html?app=triangle&scope=' + (isTest?'test':'formal') + '&return=' + encodeURIComponent(ret);
+      location.href = 'manxin.html?app=triangle&scope=' + (isTest?'test':'formal') + '&return=' + encodeURIComponent(ret) + '&_t=' + Date.now();
     });
   }
   bindManxin();

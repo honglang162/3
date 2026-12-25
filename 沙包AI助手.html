@@ -1416,7 +1416,7 @@ function bindAuth(){
     u.searchParams.delete("manxin_token");
     u.searchParams.delete("manxin_uid");
     u.searchParams.delete("manxin_nick");
-    window.location.href = "manxin.html?app=sabao&return=" + encodeURIComponent(u.pathname + u.search);
+    window.location.href = "manxin.html?app=sabao&return=" + encodeURIComponent(u.pathname + u.search) + "&_t=" + Date.now();
   };
   window.addEventListener("message", async function(e){
     const d = e.data;

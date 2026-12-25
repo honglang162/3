@@ -4,29 +4,32 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>曼信 · 聊天</title>
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
-<script>/* __MX_SENTINEL_W1956__ */
+<script>/* 兼容已缓存的 W19.53 旧版哨兵：让它读到相同版本号，不再反复弹窗 */
+var MX_BUILD = 'W19.53 2026-12-25 01:39';
+</script>
+<script>/* __MX_SENTINEL_W1957__ */
 (function(){
-  var MX_BUILD = 'W19.56 2026-12-25 13:12';
-  window.__MX_BUILD = MX_BUILD;
-  var BUILD_TAG = String(MX_BUILD).split(' ')[0];
-  var STATE_KEY = 'mx_update_state_v1';
+  var MX_CUR_BUILD = 'W19.57 2026-12-25 13:26';
+  window.__MX_BUILD = MX_CUR_BUILD;
+  var BUILD_TAG = String(MX_CUR_BUILD).split(' ')[0];
+  var STATE_KEY = 'mx_update_state_v2';
   function readState(){ try{ return JSON.parse(localStorage.getItem(STATE_KEY)||'{}')||{}; }catch(e){ return {}; } }
   function writeState(s){ try{ localStorage.setItem(STATE_KEY, JSON.stringify(s)); }catch(e){} }
-  function srcKey(){ try{ var u=new URL(location.href); return u.origin+u.pathname; }catch(e){ return String(location.href).split('?')[0]; } }
+  function srcKey(){ try{ var u=new URL(location.href); u.searchParams.delete('__v'); u.searchParams.delete('_t'); return u.origin+u.pathname; }catch(e){ return String(location.href).split('?')[0]; } }
   var st = readState(), sk = srcKey();
-  st.prompted = st.prompted || {}; st.stuck = st.stuck || {};
+  st.shown = st.shown || {}; st.stuck = st.stuck || {};
   st.lastUpdateFrom = st.lastUpdateFrom || ''; st.lastUpdateTarget = st.lastUpdateTarget || ''; st.lastUpdateAt = st.lastUpdateAt || 0;
-  /* 上次点「现在更新」后版本没有变：说明该访问入口的缓存/镜像刷不出新版，
-     暂停自动弹窗 30 分钟，彻底避免「更新完重启又提示更新」的死循环 */
+  /* 上次点「现在更新」刷新后版本没变：说明该入口缓存卡住，停自动弹窗 24 小时 */
   if (st.lastUpdateFrom && st.lastUpdateFrom === BUILD_TAG && st.lastUpdateTarget && st.lastUpdateTarget !== BUILD_TAG) {
     st.stuck[sk] = { build: BUILD_TAG, target: st.lastUpdateTarget, at: st.lastUpdateAt || Date.now() };
     st.lastUpdateFrom = '';
   }
   var stuck = st.stuck[sk];
-  if (stuck && Date.now() - (stuck.at || 0) > 30*60*1000) { delete st.stuck[sk]; stuck = null; }
-  if (st.lastBuild && st.lastBuild !== BUILD_TAG) { st.prompted = {}; st.lastUpdateFrom = ''; }
-  st.lastBuild = BUILD_TAG;
+  if (stuck && Date.now() - (stuck.at || 0) > 24*60*60*1000) { delete st.stuck[sk]; stuck = null; }
   writeState(st);
 
   function withV(){
@@ -41,12 +44,12 @@
     var e=document.getElementById('toast');
     if(e){ e.textContent=t; e.style.display='block'; clearTimeout(e._t); e._t=setTimeout(function(){e.style.display='none';},2400); }
   }
-  var checking=false, promptOpen=false, dismissedInSession='';
+  var checking=false, promptOpen=false;
   function showPrompt(newBuild, manual){
     if(promptOpen) return;
     var tag = String(newBuild).split(' ')[0];
-    if(!manual && (dismissedInSession===tag || (st.prompted[tag] && Date.now()-st.prompted[tag] < 30*60*1000))) return;
-    st.prompted[tag] = Date.now(); writeState(st);
+    if(!manual && st.shown[tag]) return;
+    st.shown[tag] = Date.now(); writeState(st);
     promptOpen=true;
     var d=document.createElement('div');
     d.id='mx-upd-dialog';
@@ -59,10 +62,7 @@
         '<button id="mx-upd-yes" type="button" style="padding:9px 14px;font-size:13px;border-radius:7px;border:0;background:#07c160;color:#fff;font-weight:700;cursor:pointer">现在更新</button>'+
       '</div></div>';
     document.body.appendChild(d);
-    d.querySelector('#mx-upd-no').addEventListener('click',function(){
-      dismissedInSession=tag; d.remove(); promptOpen=false;
-      tip('已保持当前版本 '+BUILD_TAG);
-    });
+    d.querySelector('#mx-upd-no').addEventListener('click',function(){ d.remove(); promptOpen=false; tip('已保持当前版本 '+BUILD_TAG); });
     d.querySelector('#mx-upd-yes').addEventListener('click',function(){
       d.remove(); promptOpen=false;
       st.lastUpdateFrom = BUILD_TAG; st.lastUpdateTarget = tag; st.lastUpdateAt = Date.now();
@@ -75,7 +75,9 @@
     if(!manual){
       if(document.hidden) return;
       if(stuck) return;
-      if(/[?&]app=/.test(location.search)) return;   /* 授权流程中不打断登录 */
+      if(/[?&]app=/.test(location.search)) return;   /* 授权流程中绝不自动打断 */
+      var av=document.getElementById('auth-view');
+      if(av && !av.classList.contains('hide')) return;
     }
     checking=true;
     if(manual) tip('正在检测更新…');
@@ -84,7 +86,7 @@
       .then(function(t){
         checking=false;
         if(!t){ if(manual) tip('检测失败，检查网络后重试'); return; }
-        var m=t.match(/var MX_BUILD = '([^']+)'/);
+        var m=t.match(/var MX_CUR_BUILD = '([^']+)'/);
         var remote = m && String(m[1]).split(' ')[0];
         if(remote && remote!==BUILD_TAG) showPrompt(m[1],manual);
         else if(manual){
