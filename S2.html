@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.58 2026-12-25 18:31';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.59 2026-12-25 22:42';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15297,6 +15297,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.59', t:'2026年12月25日 22:42', items:[
+    { k:'单设备登录', d:'同一账号只允许一台设备在线：其他设备登录该账号后，原设备自动退出登录并弹窗提示「账号被某设备登录，此设备已退出登录，你的密码可能已经暴露，请及时更改你的密码」；提供「立即修改密码」直达曼信该账号改密码页与「退出登录」两个按钮' }
+  ]},
   { v:'W19.58', t:'2026年12月25日 18:31', items:[
     { k:'测试服关闭', d:'选择测试服面板中点「S2 测试服」不再跳转，弹出提示「S2 测试服即将上线，测试服已关闭，尊请期待」，S3 面板同步拦截' },
     { k:'排行榜', d:'取消「策划 · 私服专区」，策划按普通玩家身份参与正常排名；策划仍可免口令随意进入开发者控制台' },
@@ -17828,6 +17831,170 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     }
   }
 })();
+
+/* ===== W19.59：S2/S3 单设备登录互踢（同一账号只允许一台设备在线） ===== */
+(function(){
+  if (window.__devAgent) return;          /* 开发者代理登录不参与互踢 */
+  var ROW = 'sys:single_sess';            /* 云端保存行：{ active: { <uid>: {id,name,at,epoch,nick} } } */
+  var LKEY = 's2s3.single.claim';         /* 本机持有凭证 */
+  var myEpoch = '', myAt = 0, myUid = '', myDev = '';
+  var watchTimer = null, checking = false, claiming = false, kicked = false;
+
+  function escHtml(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function devTag(rec){
+    if (!rec) return '未知设备';
+    var nm = String(rec.name || '未知设备');
+    var id = String(rec.id || '');
+    var tail = id.replace(/^dv-/i,'').slice(-4);
+    return nm + (tail ? '（#' + tail + '）' : '');
+  }
+  function myLocalDev(){
+    try { return (typeof deviceId === 'function') ? deviceId() : 'dv-unknown'; } catch(e) { return 'dv-unknown'; }
+  }
+  function myLocalDevName(){
+    try { return (typeof deviceName === 'function') ? deviceName() : '未知设备'; } catch(e) { return '未知设备'; }
+  }
+  function myUidNow(){
+    try { return (sbSess && sbSess.user && sbSess.user.id) ? sbSess.user.id : ''; } catch(e) { return ''; }
+  }
+  function myNickNow(){
+    try { return (sbSess && sbSess.user) ? nickOf(sbSess.user) : ''; } catch(e) { return ''; }
+  }
+  function getLocal(){
+    try { return JSON.parse(localStorage.getItem(LKEY) || 'null'); } catch(e) { return null; }
+  }
+  function setLocal(o){
+    try { if (o) localStorage.setItem(LKEY, JSON.stringify(o)); else localStorage.removeItem(LKEY); } catch(e) {}
+  }
+  function fetchRow(){
+    return sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(ROW) + '&_t=' + Date.now(), { cache:'no-store' })
+      .then(function(rows){
+        var d = rows && rows[0] && rows[0].data;
+        if (typeof d === 'string') { try { d = JSON.parse(d); } catch(e) { d = null; } }
+        return (d && d.active && typeof d.active === 'object') ? d : { active:{} };
+      }).catch(function(){ return null; });
+  }
+  function saveRow(obj){
+    var body = JSON.stringify({ user_id: ROW, data: JSON.stringify(obj) });
+    /* saves 表无唯一约束：先 PATCH，影响 0 行再 INSERT */
+    return sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent(ROW), {
+      method:'PATCH', headers:{ 'Prefer':'return=representation' }, body: body
+    }).then(function(rows){
+      if (rows && rows.length) return true;
+      return sbApi('/rest/v1/saves', { method:'POST', headers:{ 'Prefer':'return=minimal' }, body: body })
+        .then(function(){ return true; });
+    });
+  }
+  function stopWatch(){ if (watchTimer) { clearInterval(watchTimer); watchTimer = null; } }
+  function startWatch(){
+    stopWatch();
+    watchTimer = setInterval(checkOnce, 3500);
+    setTimeout(checkOnce, 600);
+  }
+  /* 本设备登录成功 → 覆盖云端持有记录（后登录者抢占，旧设备轮询发现后下线） */
+  function claim(uid, nick){
+    if (!uid) return Promise.resolve();
+    stopWatch(); claiming = true; kicked = false;
+    myUid = uid;
+    myDev = myLocalDev();
+    myEpoch = String(Date.now()) + '-' + Math.random().toString(36).slice(2,10);
+    myAt = Date.now();
+    return fetchRow().then(function(obj){
+      if (!obj) { claiming = false; return; }
+      obj.active = obj.active || {};
+      obj.active[uid] = { id: myDev, name: myLocalDevName(), at: myAt, epoch: myEpoch, nick: nick || '' };
+      return saveRow(obj).then(function(){
+        setLocal({ uid: uid, epoch: myEpoch, at: myAt, devId: myDev });
+        claiming = false;
+        startWatch();
+      }).catch(function(){ claiming = false; });
+    }).catch(function(){ claiming = false; });
+  }
+  function showKickDialog(uid, nick, other, self){
+    var old = document.getElementById('single-kick-dialog');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var d = document.createElement('div');
+    d.id = 'single-kick-dialog';
+    d.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,-apple-system,"Microsoft YaHei",sans-serif';
+    d.innerHTML = '<div style="width:min(430px,100%);background:#fff;color:#1a1a1a;border-radius:16px;padding:24px 22px;box-shadow:0 18px 60px rgba(0,0,0,.35)">' +
+      '<div style="font-size:18px;font-weight:700;margin-bottom:12px;color:#d93636">账号已在其他设备登录</div>' +
+      '<div style="font-size:15px;line-height:1.75;color:#333">' + escHtml(nick) + '被 ' + escHtml(other) + ' 登录，此设备 ' + escHtml(self) + ' 已退出登录，你的密码可能已经暴露，请及时更改你的密码。</div>' +
+      '<div style="display:flex;gap:10px;margin-top:22px">' +
+      '<button id="single-kick-pw" type="button" style="flex:1;border:0;border-radius:10px;padding:12px 8px;font-size:15px;font-weight:700;color:#fff;background:#e5484d;cursor:pointer">立即修改密码</button>' +
+      '<button id="single-kick-out" type="button" style="flex:1;border:1px solid #d9d9d9;border-radius:10px;padding:12px 8px;font-size:15px;font-weight:600;color:#444;background:#f5f5f5;cursor:pointer">退出登录</button>' +
+      '</div></div>';
+    document.body.appendChild(d);
+    document.getElementById('single-kick-pw').onclick = function(){
+      location.href = 'manxin.html?changePw=1&targetUid=' + encodeURIComponent(uid) + '&_t=' + Date.now();
+    };
+    document.getElementById('single-kick-out').onclick = function(){
+      if (d.parentNode) d.parentNode.removeChild(d);
+      try { if (typeof applyAcctGate === 'function') applyAcctGate(); } catch(e) {}
+    };
+  }
+  function forceLogout(uid, nick, rec){
+    stopWatch();
+    try { setLocal(null); } catch(e) {}
+    try { if (typeof acctSignOut === 'function') acctSignOut(); } catch(e) {}
+    kicked = true; stopWatch();
+    var self = myLocalDevName();
+    var tail = myDev.replace(/^dv-/i,'').slice(-4);
+    if (tail) self += '（#' + tail + '）';
+    showKickDialog(uid, nick, devTag(rec), self);
+  }
+  function checkOnce(){
+    if (checking || claiming || kicked || window.__devAgent) return;
+    var uid = myUidNow();
+    if (!uid) { stopWatch(); return; }
+    var loc = getLocal();
+    if (!loc || loc.uid !== uid || loc.devId !== myLocalDev()){
+      /* 老会话升级：本设备认领为当前持有者，避免误踢 */
+      claim(uid, myNickNow()); return;
+    }
+    myEpoch = loc.epoch || myEpoch; myAt = loc.at || myAt; myDev = loc.devId || myDev;
+    checking = true;
+    fetchRow().then(function(obj){
+      checking = false;
+      if (!obj || kicked || claiming) return;
+      if (myUidNow() !== uid) return;
+      var rec = obj.active && obj.active[uid];
+      if (!rec) { claim(uid, myNickNow()); return; }
+      if (rec.epoch === myEpoch) return;
+      if (rec.id === myDev && Number(rec.at) <= Number(myAt) + 1500) return;
+      if (Number(rec.at) > Number(myAt) || rec.id !== myDev){
+        forceLogout(uid, myNickNow(), rec);
+      }
+    }).catch(function(){ checking = false; });
+  }
+  /* 所有登录路径（昵称密码 / 注册 / 曼信令牌回跳）最终都过 ubSetSession */
+  if (typeof ubSetSession === 'function'){
+    var _origSet = ubSetSession;
+    ubSetSession = function(uid, nick){
+      var r = _origSet.apply(this, arguments);
+      try { claim(uid, nick || (arguments[1] || '')); } catch(e) {}
+      return r;
+    };
+  }
+  if (typeof acctSignOut === 'function'){
+    var _origOut = acctSignOut;
+    acctSignOut = function(){
+      kicked = false; stopWatch(); setLocal(null);
+      return _origOut.apply(this, arguments);
+    };
+  }
+  /* 页面直接进入且已有登录态的老会话：认领并启动轮询 */
+  setTimeout(function(){
+    if (window.__devAgent) return;
+    var uid = myUidNow();
+    if (uid) claim(uid, myNickNow());
+  }, 1200);
+})();
+
+/* __SINGLE_SESS_W1959__ */
 </script>
 </body>
 </html>

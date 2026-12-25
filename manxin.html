@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* 兼容已缓存的 W19.53 旧版哨兵：让它读到相同版本号，不再反复弹窗 */
-var MX_BUILD = 'W19.53 2026-12-25 01:39';
+var MX_BUILD = 'W19.59 2026-12-25 22:42';
 </script>
 <script>/* __MX_SENTINEL_W1957__ */
 (function(){
@@ -578,6 +578,8 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   var APP = QS.get('app') || '';
   var RETURN_TO = QS.get('return') || '';
   var SCOPE = QS.get('scope') || '';
+  var CHANGE_PW = QS.get('changePw') === '1';   /* W19.59：被挤下线后直达账号管理改密码 */
+  var TARGET_UID = QS.get('targetUid') || '';
   var SB_URL = 'https://afdb0df1d7ec04634.app.workbuddy.host';
   var SB_SHARE = 'KANHHTEB6T';
   var SB_KEY = 'srv_xEXkyhfleMaRUsX6n8zUkKCVsOY';
@@ -932,6 +934,11 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   });
 
   /* ---------- 进入主界面 ---------- */
+  function openChangePw(){
+    sideTab='me'; subPage='account'; syncTabs(); renderSidebar();
+    var el=$('ac-pw-old');
+    if(el){ try{ el.scrollIntoView({block:'center'}); }catch(e){} setTimeout(function(){ try{ el.focus(); }catch(e){} }, 150); }
+  }
   function enterApp(uid, nick, token){
     ME=uid; MENICK=nick;
     $('login-view').classList.add('hide');
@@ -939,6 +946,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     loadBase();
     clearInterval(pollTimer);
     pollTimer=setInterval(loadBase, 3000);
+    if(CHANGE_PW) setTimeout(openChangePw, 260);
   }
   function loadBase(){
     if(!ME) return;
@@ -1094,8 +1102,12 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
         '<div class="mx-radio"><button type="button" data-theme="light" class="'+(dark?'':'sel')+'">⚪ 白色</button>'+
         '<button type="button" data-theme="dark" class="'+(dark?'sel':'')+'">⚫ 黑色</button></div></div></div>';
     } else if(subPage==='account'){
+      /* W19.59：正在输入密码时不要被 3 秒轮询重绘清空输入框 */
+      var _ae = document.activeElement, _pwTyping = _ae && /^ac-pw-/.test(_ae.id || '');
+      if(_pwTyping && $('ac-pw-old')) return;
+      var _cpTip = CHANGE_PW ? '<div style="background:#fff1f0;border:1px solid #ffccc7;color:#cf1322;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px">账号密码可能已暴露，请立即修改密码。修改完成后请重新在测试服登录。</div>' : '';
       $('sub-view').innerHTML='<div class="sub-head"><button class="icon-btn" data-sub-back="1" type="button">‹</button>账号管理</div>'+
-        '<div class="sub-body">'+
+        '<div class="sub-body">'+_cpTip+
         '<div class="mx-av-edit"><img id="ac-av-prev" src="'+esc(avatarSrc(ME,MENICK))+'" alt="头像">'+
         '<div><label class="mx-btn gray" for="ac-av-file" style="display:inline-block;margin:0">＋ 上传头像</label>'+
         '<button class="mx-btn gray" id="ac-av-url-btn" type="button" style="margin-left:6px">用图片网址</button></div></div>'+
@@ -1732,7 +1744,10 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
       if(pl.exp>Date.now()) validSess = savedSess;
     }catch(e){}
   }
-  if (APP && RETURN_TO) {
+  if (CHANGE_PW && validSess && (!TARGET_UID || validSess.uid === TARGET_UID)) {
+    /* W19.59：被挤下线，且曼信已登录该账号 → 直接打开该账号的改密码处 */
+    enterApp(validSess.uid, validSess.nick, validSess.token);
+  } else if (APP && RETURN_TO) {
     /* W19.54：先走曼信登录/注册确认身份，再弹授权确认页；彻底避免旧会话串到「曼巴」等别的账号 */
     setMode('login');
     $('l-banner').textContent='登录或注册曼信账号后，将弹出「'+(APP==='sabao'?'沙包 AI':APP==='triangle'?'三角形突围':APP)+'」授权确认页，允许后登录对应账号。本设备登录过的账号会显示在下方可直接切换。';
@@ -1742,8 +1757,15 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     }
     setTimeout(showHistory, 250);
   } else {
-    if (validSess) enterApp(validSess.uid, validSess.nick, validSess.token);
-    setTimeout(showHistory, 250);
+    if (CHANGE_PW) {
+      setMode('login');
+      $('l-banner').textContent='账号密码可能已暴露，请登录被挤下线的账号后立即修改密码。';
+      if (validSess) { $('l-nick').value = validSess.nick || ''; msg('请先验证当前账号密码，进入后立即前往修改密码', 'ok'); }
+      setTimeout(showHistory, 250);
+    } else {
+      if (validSess) enterApp(validSess.uid, validSess.nick, validSess.token);
+      setTimeout(showHistory, 250);
+    }
   }
 })();
 </script>
