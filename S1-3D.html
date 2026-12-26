@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.68 2026-12-26 17:55';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.69 2026-12-26 18:20';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1956,7 +1956,7 @@ body.df-ingame #df-hud { display:block; }
   </div></div>
 </div><canvas id="c"></canvas></div>
 <div id="df-hud" aria-label="对局操作界面">
-  <div id="df-time" class="df-el"><div class="df-cls">绝密</div><div class="df-clock" id="df-clock">07:21</div></div>
+  <div id="df-time" class="df-el"><div class="df-cls" id="df-mapname">山地雷达站</div><div class="df-clock" id="df-clock">07:21</div></div>
   <button id="df-mic" class="df-el df-btn" type="button" aria-label="开麦"><img class="df-ic" alt="" draggable="false" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAiCAYAAAA+stv/AAAC5klEQVR42t2YS2sUQRSFv84445injkHUGA2CogkiLly5NELwQVwIAQUXulUwG3Hnwp/gwp2oICgaghqNgi8CLtzEFy5EFIxC1OAjkxiMmZl2cwqKoqZN9zQEvFBMd/XtqlP3nnuqeoIwDFlIq2OBbVFM/x1AO5ADAjVjIfAH+Aw8SgpgJ/Agwn+rWk4TGjNAZoGPevY4LoD9wCZgI3Cuin8BWAFkgZImsqNQVt/qJByY1mAdwPGId0Jn9ea+ovvFQH0SAPeBl8AksKYKiJJauQqIMC65XcfbwCjwHWjzgChbAKIiVFMZ3lUkpsT4Yw5nKmouCd1WUxkOA3kxvh3oF8MLAu1OEDjXdWnowKB+t4gTGaBZ7wRVwm4mz6SlhIPAC6AoZi/R4EFEvuvSioCxG1a9d0iEfJMHnnSkJsU3xfwAWK9I+Mw3eQ8wA4zEBdCj50NWiZrQtislhg+hhwvGOpXCkbgcaNPLtt0CngLvVKaVeYS9MUoZowDkgaXAXqf/DvAMGNPK5ixdCD1SXRMHsgKCB4TRg3VAg1V6c9qWbfUsJ4nArAZtcrZjY0PAa2BcJDP7xDTwzSPfsSMwpVC2WH2rREBDzAFFCWClSrQIXPMcVGJH4KpW0+TsEw3AbqvvCvBKkfjtEPKg7n9UmyT4x6H0qGT4A3DB6u/Wjjlq9fVJtuuBrwLfrEieTQoA4IQGGnNA+OyQSrfVWvmoopn4VPxGZdYFnAR6I3wvA29F4EZxolKrFA+LaJ0iZJdEas5i+YRECkUpp/NlVmVKLSmwrVdngmVqLVrEOPAEeOhwYrPE7ItSca9WALYd0QQF4BNw2uNzANgOLBeRz6T5ZXQe+KUcz1TxuS6xmlY1nQJ2pflpFs5jjEvaO4rAWmBbWgAOK795paEvwvci8Bz4KSHbk4QD3cAGKWNOBGzV9YxqflLC896Sa9v2yX8gycdpydpYKtL3CavOM0pJySpRPOeJ1Krg//h/4C83mcXf2gSFAgAAAABJRU5ErkJggg=="></button>
   <div id="df-minimap" class="df-el" aria-label="小地图"><canvas id="df-map"></canvas></div>
   <button id="df-melee" class="df-el df-btn" type="button" aria-label="第二个攻击（刀）"><img class="df-ic" alt="" draggable="false" src="data:image/png;base64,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"></button>
@@ -8798,6 +8798,7 @@ function paintMap(g, baseX, baseY, k, isFull) {
   g.restore();
 }
 function drawMinimap() {
+  if (window.__DF_HUD_ON) return;   /* W19.69：新 HUD 有自己的圆形小地图，不再画旧右上角小图 */
   var m = miniGeometry();
   MINI_RECT = { x:m.x, y:m.y, w:m.w, h:m.h };
   ctx.save();
@@ -8847,6 +8848,7 @@ function drawFullMap() {
 }
 /* 点击右上角小地图即展开 */
 function hitMinimap(cx, cy) {
+  if (window.__DF_HUD_ON) return false;   /* W19.69：旧右上角命中区已停用，仅左上角圆形小地图可展开 */
   var p = toCanvas(cx, cy);
   return p.x >= MINI_RECT.x && p.x <= MINI_RECT.x + MINI_RECT.w &&
          p.y >= MINI_RECT.y && p.y <= MINI_RECT.y + MINI_RECT.h;
@@ -15518,6 +15520,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.69', t:'2026年12月26日 18:20', items:[
+      '修复点击右上角也会误打开战术地图：新对局 HUD 下停用旧版右上角小地图命中区与旧小地图绘制，只由左上角圆形小地图展开',
+      '左上角由写死的「绝密」改为显示本局真实地图名称'
+    ] },
   { v:'W19.68', t:'2026年12月26日 17:55', items:[
       '3D 对局按钮图标全部换成三角洲行动参考图原图，不再使用自绘图标',
       '移动端点击屏幕不再发射子弹，只保留视角跟随；仅电脑鼠标点击或按攻击按钮才开火'
@@ -19072,7 +19078,8 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
 (function () {
   var hud = document.getElementById('df-hud');
   if (!hud) return;
-  var clockEl = document.getElementById('df-clock'), hpBar = document.getElementById('df-bar'),
+  var clockEl = document.getElementById('df-clock'), mapNameEl = document.getElementById('df-mapname'),
+      hpBar = document.getElementById('df-bar'),
       armorEl = document.getElementById('df-armor'), mapCv = document.getElementById('df-map'),
       atkIc = document.getElementById('df-attack-ic'), micBtn = document.getElementById('df-mic'),
       aimBtn = document.getElementById('df-aim'), fireBtn = document.getElementById('df-attack'),
@@ -19180,6 +19187,10 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     document.body.classList.toggle('df-ingame', show);
     window.__DF_HUD_ON = show;
     if (!show) { if (aimHeld || fireHeld) releaseAll(); return; }
+    /* W19.69：左上角显示本局真实地图名称 */
+    if (mapNameEl && typeof selectedMap !== 'undefined' && selectedMap) {
+      if (mapNameEl.textContent !== selectedMap.name) mapNameEl.textContent = selectedMap.name;
+    }
     /* 对局倒计时（与参考图 07:21 同款） */
     if (clockEl && typeof RUN_LIMIT_MS !== 'undefined') {
       var sec = Math.max(0, Math.ceil((RUN_LIMIT_MS - (performance.now() - runStart)) / 1000));
