@@ -9,11 +9,11 @@
 <meta http-equiv="Expires" content="0">
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* 兼容已缓存的 W19.53 旧版哨兵：让它读到相同版本号，不再反复弹窗 */
-var MX_BUILD = 'W19.60 2026-12-26 08:25';
+var MX_BUILD = 'W19.62 2026-12-26 08:53';
 </script>
 <script>/* __MX_SENTINEL_W1957__ */
 (function(){
-  var MX_CUR_BUILD = 'W19.57 2026-12-25 13:26';
+  var MX_CUR_BUILD = 'W19.62 2026-12-26 08:53';
   window.__MX_BUILD = MX_CUR_BUILD;
   var BUILD_TAG = String(MX_CUR_BUILD).split(' ')[0];
   var STATE_KEY = 'mx_update_state_v2';
@@ -1747,14 +1747,22 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   if (CHANGE_PW && validSess && (!TARGET_UID || validSess.uid === TARGET_UID)) {
     /* W19.59：被挤下线，且曼信已登录该账号 → 直接打开该账号的改密码处 */
     enterApp(validSess.uid, validSess.nick, validSess.token);
+  } else if (APP && RETURN_TO && validSess) {
+    /* W19.62：曼信已登录 → 按 uid 云端核验真实昵称后直接签发令牌回跳宿主，不再要求重复登录曼信 */
+    var _uid = validSess.uid, _nick = validSess.nick;
+    api('/rest/v1/users?select=uid,nick&uid=eq.'+encodeURIComponent(_uid)+'&limit=1').then(function(rows){
+      if (rows && rows[0] && rows[0].nick) _nick = rows[0].nick;
+      var _tok = makeToken(_uid, _nick);
+      try { localStorage.setItem(SESS_KEY, JSON.stringify({uid:_uid,nick:_nick,token:_tok,at:Date.now()})); }catch(e){}
+      var sep = RETURN_TO.indexOf('?')>=0 ? '&' : '?';
+      var dest = RETURN_TO + sep + 'manxin_token=' + encodeURIComponent(_tok) + '&manxin_uid=' + encodeURIComponent(_uid) + '&manxin_nick=' + encodeURIComponent(_nick) + '&manxin_mode=login';
+      $('l-msg').textContent='已登录曼信，正在返回作品…'; $('l-msg').className='l-msg ok';
+      location.replace(dest);
+    }).catch(function(){ showAuthView(_uid, _nick); });
   } else if (APP && RETURN_TO) {
-    /* W19.54：先走曼信登录/注册确认身份，再弹授权确认页；彻底避免旧会话串到「曼巴」等别的账号 */
+    /* W19.54：未登录曼信 → 先登录/注册确认身份，再弹授权确认页；彻底避免旧会话串到「曼巴」等别的账号 */
     setMode('login');
     $('l-banner').textContent='登录或注册曼信账号后，将弹出「'+(APP==='sabao'?'沙包 AI':APP==='triangle'?'三角形突围':APP)+'」授权确认页，允许后登录对应账号。本设备登录过的账号会显示在下方可直接切换。';
-    if (validSess) {
-      $('l-nick').value = validSess.nick || '';
-      msg('当前曼信账号：' + validSess.nick + '，请输入密码确认；换号请改昵称或点下方历史账号', 'ok');
-    }
     setTimeout(showHistory, 250);
   } else {
     if (CHANGE_PW) {
