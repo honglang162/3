@@ -9,7 +9,7 @@
 <meta http-equiv="Expires" content="0">
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* 兼容已缓存的 W19.53 旧版哨兵：让它读到相同版本号，不再反复弹窗 */
-var MX_BUILD = 'W19.59 2026-12-25 22:42';
+var MX_BUILD = 'W19.60 2026-12-26 08:25';
 </script>
 <script>/* __MX_SENTINEL_W1957__ */
 (function(){
@@ -1105,7 +1105,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
       /* W19.59：正在输入密码时不要被 3 秒轮询重绘清空输入框 */
       var _ae = document.activeElement, _pwTyping = _ae && /^ac-pw-/.test(_ae.id || '');
       if(_pwTyping && $('ac-pw-old')) return;
-      var _cpTip = CHANGE_PW ? '<div style="background:#fff1f0;border:1px solid #ffccc7;color:#cf1322;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px">账号密码可能已暴露，请立即修改密码。修改完成后请重新在测试服登录。</div>' : '';
+      var _cpTip = CHANGE_PW ? '<div style="background:#fff1f0;border:1px solid #ffccc7;color:#cf1322;border-radius:8px;padding:10px 12px;font-size:13px;line-height:1.6;margin-bottom:14px">账号密码可能已暴露，请立即修改密码。修改完成后请重新登录游戏。</div>' : '';
       $('sub-view').innerHTML='<div class="sub-head"><button class="icon-btn" data-sub-back="1" type="button">‹</button>账号管理</div>'+
         '<div class="sub-body">'+_cpTip+
         '<div class="mx-av-edit"><img id="ac-av-prev" src="'+esc(avatarSrc(ME,MENICK))+'" alt="头像">'+
