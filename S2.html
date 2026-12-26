@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.59 2026-12-25 22:42';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.60 2026-12-26 08:19';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2020,7 +2020,7 @@
     <div class="brand-row">
       <div class="brand">
         <h1 id="brand-name">三角形突围</h1>
-        <h2 class="brand-season">S2 赛季 · 破阵 · 测试服</h2>
+        <h2 class="brand-season">S2 赛季 · 破阵</h2>
         <div class="brand-btns">
           <button id="set-open-big" class="lb-big-btn cfg" type="button">⚙️ 设置<small>画质 · 操作 · 布局</small></button>
           <button id="cat-act-open" class="lb-big-btn cat" type="button">🎁 活动<small>新手福利 · 赛季活动</small></button>
@@ -3759,7 +3759,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else initBgm();
 
 /* ============ W5：仓库、买卖、配装、localStorage 存档 ============ */
-var SAVE_KEY = 'extractionS2.save.v1', SAVE_VER = 2;   // S2 测试服本地存档（与正式服隔离）   // W6：新存档结构（安全箱）
+var SAVE_KEY = 'extractionS1.save.v1', SAVE_VER = 2;   // W19.60：正式服本地存档（兼容迁移 S2 老存档）
+/* W19.60：S2 玩家本机老存档自动迁移到正式服 key，进度不丢 */
+(function(){ try { if(!localStorage.getItem('extractionS1.save.v1')){ var _o=localStorage.getItem('extractionS2.save.v1'); if(_o) localStorage.setItem('extractionS1.save.v1',_o); } } catch(e){} })();
 var equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:null, safebox:null, cardpack:null, nv:null };  // 装备实例（S1 头盔/卡包；S2 W18.4 夜视仪槽）
 /* W6.3：安全箱两格存放在 SECURE_SLOTS（见上方定义），死亡也不掉落 */
 var stash = [], money = 4500, totalRuns = 0, totalExtracts = 0, totalKills = 0, kindStats = {};
@@ -9438,7 +9440,9 @@ var OLD_SB_URL = 'https://nshatkznozyhdxdvxtfq.supabase.co';   // 老后端：�
 /* OhBase 的 anon key 只读；写入用 service_role key 绕过 RLS，行为与旧 unbase 一致（游戏全程用这一把） */
 var SB_KEY = 'srv_xEXkyhfleMaRUsX6n8zUkKCVsOY';
 var OLD_SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5zaGF0a3pub3p5aGR4ZHZ4dGZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1MDE0NjAsImV4cCI6MjEwOTA3NzQ2MH0.9A2wLsb9nu-qpkxWAPIrrkGxs9CnIQoBwYqpIKgbZAY';
-var SB_SESSION_KEY = 'extractionS2.acct.sess';   // S2 测试服登录态（与正式服隔离）   // 登录态（access/refresh token）
+var SB_SESSION_KEY = 'extractionS1.acct.sess';   // W19.60：正式服登录态（兼容迁移 S2 老登录态）
+/* W19.60：S2 玩家本机登录态自动迁移，避免上线后被踢下登录 */
+(function(){ try { if(!localStorage.getItem('extractionS1.acct.sess')){ var _o=localStorage.getItem('extractionS2.acct.sess'); if(_o) localStorage.setItem('extractionS1.acct.sess',_o); } } catch(e){} })();
 var sbSess = null;            // { access_token, refresh_token, expires_at, user }
 var cloudTimer = 0, cloudBusy = false, cloudPending = null, cloudErrCount = 0;
 
@@ -9669,8 +9673,7 @@ function showDeviceAccountHistory() {
   devFetch(function() {
     var nicks = [];
     for (var nick in DEV_CFG.accounts) {
-      /* W19.17：测试服设备历史只显示测试服账号（带（测试服）后缀），不混入正式服账号 */
-      if (!/(（测试服）)$/.test(String(nick))) continue;
+      /* W19.60：正式服上线，本设备登录过的正式服账号与 S2 历史账号统一显示 */
       var arr = DEV_CFG.accounts[nick] || [];
       for (var i = 0; i < arr.length; i++) {
         if (arr[i] && arr[i].id === myId) { nicks.push(nick); break; }
@@ -9890,9 +9893,9 @@ function s1BaseNick(nick) {
     .replace(/·测试号$/, '')
     .trim();
 }
-function s1StoreNick(nick) { var b = s1BaseNick(nick); return b ? (b + '（测试服）') : b; }   /* 库内存储名：带测试服后缀 */
-function s1Nick(nick) { var b = s1BaseNick(nick); return b ? (b + '（测试服）') : b; }   /* 界面显示名：带测试服后缀 */
-function isS2Nick(nick) { return /（测试服）$/.test(String(nick || '')); }   /* W18.1：只认测试服账号（名字带后缀），把正式服玩家挡在榜单/好友/玩家列表之外 */
+function s1StoreNick(nick) { return s1BaseNick(nick); }   /* W19.60：正式服存储纯昵称，不再加（测试服）后缀 */
+function s1Nick(nick) { return String(nick || '').trim(); }   /* W19.60：按库内真实昵称显示（兼容 S2 历史带后缀账号） */
+function isS2Nick(nick) { return /（测试服）$/.test(String(nick || '')); }   /* 仅用于识别 S2 历史账号，不再做跨服隔离 */
 function ubB64(buf) { var s2 = '', u = new Uint8Array(buf); for (var i = 0; i < u.length; i++) s2 += String.fromCharCode(u[i]); return btoa(s2); }
 function ubUnb64(str) { var bin = atob(str), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 function ubSalt() { var u = new Uint8Array(16); (crypto.getRandomValues ? crypto.getRandomValues(u) : u.forEach(function(_, i) { u[i] = Math.random() * 256 | 0; })); return ubB64(u); }
@@ -9923,8 +9926,16 @@ function ubSetSession(uid, nick) {
   sbStoreSess(sbSess);
   buildPidMap();   /* W19.21：登录后构建玩家数字ID映射（uid 绑定，改名不变） */
 }
-function ubFindUser(nick) {   /* W18.1：只查测试服账号（nick 带（测试服）后缀），与正式服账号精确隔离 */
-  return sbApi(UB_USERS + '?nick=eq.' + encodeURIComponent(s1StoreNick(nick)) + '&select=uid,nick,salt,hash&limit=1', {});
+function ubFindUserExact(nick) {
+  return sbApi(UB_USERS + '?nick=eq.' + encodeURIComponent(nick) + '&select=uid,nick,salt,hash&limit=1', {});
+}
+function ubFindUser(nick) {   /* W19.60：正式服纯昵称优先；查不到再兼容 S2 历史带后缀账号 */
+  var base = s1StoreNick(nick);
+  return ubFindUserExact(base).then(function(rows){
+    if (rows && rows.length) return rows;
+    if (String(nick || '').trim() !== base) return [];
+    return ubFindUserExact(base + '（测试服）');
+  });
 }
 function ubCreateUser(nick, pw, uid) {
   var salt = ubSalt();
@@ -9987,25 +9998,35 @@ function acctSignIn() {
     afterAcctReady();
   }
   function fail(msg) { acctBusy(false); acctMsg(msg, 'err'); }
-  ubFindUser(nick).then(function(rows) {
-    if (rows && rows.length) {
-      var u = rows[0];
-      return ubHash(p, u.salt).then(function(h) {
-        if (h !== u.hash) { fail('昵称或密码错误'); return; }
-        ubSetSession(u.uid, u.nick);   /* W18.1：测试服独立身份，仓库/榜单/好友与正式服隔离 */
-        acctMsg('登录成功，正在拉取云端存档…', 'ok');
-        return cloudPullFirst().then(function(r) {
-          if (r === 'pulled') acctMsg('登录成功 · 已载入云端存档', 'ok');
-          else if (r === 'empty') { acctMsg('登录成功 · 云端暂无存档，本机进度将上传', 'ok'); cloudPushNow(); }
-          else acctMsg('登录成功 · 本机进度较新，正在上传', 'ok');
-          acctCloudRuns = totalRuns; acctCloudChecked = true;
-          renderAcctUI();
-          afterAcctReady();
-        });
+  function loginRows(rows) {
+    if (!rows || !rows.length) return Promise.resolve(false);
+    var u = rows[0];
+    return ubHash(p, u.salt).then(function(h) {
+      if (h !== u.hash) return false;
+      ubSetSession(u.uid, u.nick);   /* W19.60：以库内真实昵称登录，正式服账号与 S2 老账号都能用 */
+      acctMsg('登录成功，正在拉取云端存档…', 'ok');
+      return cloudPullFirst().then(function(r) {
+        if (r === 'pulled') acctMsg('登录成功 · 已载入云端存档', 'ok');
+        else if (r === 'empty') { acctMsg('登录成功 · 云端暂无存档，本机进度将上传', 'ok'); cloudPushNow(); }
+        else acctMsg('登录成功 · 本机进度较新，正在上传', 'ok');
+        acctCloudRuns = totalRuns; acctCloudChecked = true;
+        renderAcctUI();
+        afterAcctReady();
+        return true;
       });
-    }
-    /* W18.1：测试服账号独立 —— 表里没有就是没注册 */
-    fail('没有这个测试服账号（测试服与正式服账号完全隔离，请在测试服单独注册一个）');
+    });
+  }
+  ubFindUser(nick).then(function(rows) {
+    return loginRows(rows).then(function(ok) {
+      if (ok) return true;
+      var base = s1StoreNick(nick);
+      if (String(nick || '').trim() === base) {
+        return ubFindUserExact(base + '（测试服）').then(loginRows);
+      }
+      return false;
+    });
+  }).then(function(ok) {
+    if (!ok) fail('昵称或密码错误，或账号不存在，请先注册');
   }).catch(function(e) { fail('连接失败：' + (e.message || e)); });
 }
 function acctSignUp() {
@@ -10015,7 +10036,7 @@ function acctSignUp() {
   if (p.length < 6) { acctMsg('密码至少 6 位', 'err'); return; }
   acctBusy(true, '注册中…'); acctMsg('正在创建账号…');
   ubFindUser(nick).then(function(rows) {
-    if (rows && rows.length) { acctBusy(false); acctMsg('这个测试服昵称已被占用，换一个或直接登录', 'err'); return; }
+    if (rows && rows.length) { acctBusy(false); acctMsg('这个昵称已被占用，换一个或直接登录', 'err'); return; }
     var uid = ubUuid();
     return ubCreateUser(nick, p, uid).then(function() {
       ubSetSession(uid, nick);
@@ -10023,7 +10044,7 @@ function acctSignUp() {
       /* W19.23：注册时选了头像就保存到云端 */
       try { if (typeof window.__signupAvatar === 'function' && window.__signupAvatar()) saveAvatar(uid, window.__signupAvatar()); } catch (e) {}
       try { if (typeof window.__clearSignupAvatar === 'function') window.__clearSignupAvatar(); } catch (e) {}
-      acctMsg('注册成功，欢迎回来，' + s1Nick(nick) + '（测试服账号，与正式服完全隔离）', 'ok');
+      acctMsg('注册成功，欢迎回来，' + s1Nick(nick), 'ok');
       renderAcctUI();
       lbPush();                                // W16.72：注册完立刻进榜单，别等第一次同步
       cloudPushNow();                          // 把本机进度作为初始云端存档
@@ -10271,7 +10292,7 @@ function acctChangePw() {
   if (p1 !== p2) { acctMsg('两次输入的新密码不一致', 'err'); return; }
   var uid = sbSess.user.id, cur = nickOf(sbSess.user);
   acctBusyManage(true); acctMsg('正在验证当前密码…');
-  ubFindUser(cur).then(function(rows) {
+  ubFindUserExact(cur).then(function(rows) {
     if (!rows || !rows.length) throw new Error('账号不存在，请重新登录');
     var u = rows[0];
     return ubHash(oldPw, u.salt).then(function(h) {
@@ -10926,7 +10947,7 @@ function nickByUid(uid) {
     .catch(function() { return ''; });
 }
 /* 跨服判定：测试服账号昵称带「（测试服）」后缀；两人必须同服才能聊天 */
-function sameServer(nickA, nickB) { return isS2Nick(nickA) === isS2Nick(nickB); }
+function sameServer(nickA, nickB) { return true; }   /* W19.60：正式服全服互通，不再按昵称后缀分服 */
 
 /* ============ W10：好友 · 私聊（Supabase 表 + Realtime 推送） ============ */
 var frFriends = [];        // [{id, nick}]
@@ -15297,6 +15318,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.60', t:'2026年12月26日 08:19', items:[
+    { k:'S2 正式上线', d:'S2 破阵赛季正式服上线：正式服切换至 S2 全部内容（赛季通行证、图形币皮肤、1~6 级子弹、暗夜封锁区、干员立绘、10 件新物品、组队邀请弹窗、单设备登录互踢等），版本号 W19.59 → W19.60' },
+    { k:'账号互通', d:'正式服原账号与 S2 历史账号均可直接登录，昵称不再加「（测试服）」后缀；全服玩家互通，榜单/好友/私聊/组队不再分服；本机旧存档与登录态自动迁移' },
+    { k:'测试服入口', d:'正式服移除「选择测试服」面板；测试服 S3 删除跳转 S2 的入口与关闭提示，仅保留 S3 测试服' }
+  ]},
   { v:'W19.59', t:'2026年12月25日 22:42', items:[
     { k:'单设备登录', d:'同一账号只允许一台设备在线：其他设备登录该账号后，原设备自动退出登录并弹窗提示「账号被某设备登录，此设备已退出登录，你的密码可能已经暴露，请及时更改你的密码」；提供「立即修改密码」直达曼信该账号改密码页与「退出登录」两个按钮' }
   ]},
@@ -16759,8 +16785,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
           <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
           <button id="mp-open" class="lb-big-btn mp" type="button">🤝 组队开黑<small>2~4 人一起打 · 倒地可互救</small></button>
           <button id="lb-open" class="lb-big-btn" type="button">🏆 干员财富榜<small>全区总价值排名 · 点开围观</small></button>
-          <button id="ts-switch" class="lb-big-btn" type="button">🔀 切换测试服<small>重新选择 S2 / S3 测试服</small></button>
-    </div>
+              </div>
     <button class="cat-close" type="button">关闭</button>
   </div>
 </div>
@@ -16900,19 +16925,6 @@ html:not(.pl-rotated) #dl-panel .dl-card {
   color:#9fd8ff; border:1px solid #34567a; border-radius:6px; padding:2px 6px; }
 #ts-picker .ts-btn small { display:block; margin-top:8px; color:#8fa6bd; font-size:12px; font-weight:400; letter-spacing:0; }
 #ts-picker .ts-tip { margin:18px 0 0; color:#5f748b; font-size:11px; }
-#ts-closed-tip { position:fixed; inset:0; z-index:2300; display:none; align-items:center; justify-content:center;
-  background:rgba(4,9,18,.78); padding:18px; }
-#ts-closed-tip.show { display:flex; }
-#ts-closed-tip .tc-card { width:min(360px,94%); padding:24px 20px 20px; text-align:center;
-  background:linear-gradient(180deg,#162742,#0d1728); border:1px solid #3b648c; border-radius:14px;
-  box-shadow:0 20px 60px rgba(0,0,0,.6); }
-#ts-closed-tip .tc-ico { font-size:34px; margin-bottom:10px; }
-#ts-closed-tip .tc-title { color:#ffd98a; font-size:17px; font-weight:800; letter-spacing:.06em; margin-bottom:10px; }
-#ts-closed-tip .tc-msg { color:#e6f1ff; font-size:15px; line-height:1.7; margin-bottom:18px; }
-#ts-closed-tip button { width:100%; padding:11px; border:0; border-radius:9px; background:#07c160;
-  color:#fff; font-size:15px; font-weight:700; cursor:pointer; }
-#ts-picker .ts-btn.closed { opacity:.62; border-style:dashed; }
-#ts-picker .ts-btn.closed small { color:#ffb26b; }
 html.pl-rotated #ts-picker { left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
   width:100dvh!important; height:100vw!important; padding:8px!important;
   transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important; }
@@ -16950,54 +16962,19 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   transform-origin:center center!important;
 }
 </style>
-<div id="ts-closed-tip" role="dialog" aria-modal="true">
-  <div class="tc-card">
-    <div class="tc-ico">🔒</div>
-    <div class="tc-title">S2 测试服</div>
-    <div class="tc-msg">S2 测试服即将上线，测试服已关闭，尊请期待</div>
-    <button id="ts-closed-ok" type="button">知道了</button>
-  </div>
-</div>
-<div id="ts-picker" role="dialog" aria-modal="true">
-  <div class="ts-card">
-    <div class="ts-logo">三 角 形 突 围</div>
-    <h3>选择测试服</h3>
-    <p class="ts-sub">账号与存档全服互通，选一个进入</p>
-    <div class="ts-grid">
-      <button class="ts-btn closed" data-ts="S2" type="button">S2 测试服<small>已关闭</small></button>
-      <button class="ts-btn " data-ts="S3" type="button">S3 测试服<small>聚金赛季</small></button>
-    </div>
-    <p class="ts-tip">当前打开：S2 测试服 · 破阵 · 选择后自动跳转</p>
-  </div>
-</div>
 <script>
 (function(){
-  function needPicker(){
-    if (/[?&]ts=done/.test(location.search)) return false;
-    return true;
-  }
+  function needPicker(){ return false; }   /* W19.60：正式服不弹选服面板 */
   function showPicker(){ var ov=document.getElementById('ts-picker'); if(ov) ov.classList.add('show'); }
   window.tsNeedPicker = needPicker;
   window.tsShowPicker = showPicker;
-  function go(code){
-    if (code === 'S2') {
-      var tip = document.getElementById('ts-closed-tip');
-      if (tip) tip.classList.add('show');
-      return;
-    }
-    location.href = 'S3.html?ts=done';
-  }
+  function go(code){ /* W19.60：正式服无测试服跳转 */ }
   function init(){
     var ov = document.getElementById('ts-picker');
     if(!ov) return;
     ov.addEventListener('click', function(e){
       var b = e.target.closest ? e.target.closest('.ts-btn') : null;
       if(b) go(b.getAttribute('data-ts'));
-    });
-    var ok = document.getElementById('ts-closed-ok');
-    if(ok) ok.addEventListener('click', function(){
-      var tip = document.getElementById('ts-closed-tip');
-      if(tip) tip.classList.remove('show');
     });
     var sw = document.getElementById('ts-switch');
     if(sw) sw.addEventListener('click', function(e){
@@ -17756,7 +17733,7 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
       return pl;
     } catch(e){ return null; }
   }
-  var isTest = /\/S[23]\.html/i.test(location.pathname);
+  var isTest = false;   /* W19.60：index/S1/S2 均为正式服，曼信统一 scope=formal */
   var MX_PARAMS = ['manxin_token','manxin_uid','manxin_nick','manxin_mode','manxin_new'];
   function cleanReturn(){
     var u = new URL(location.href);

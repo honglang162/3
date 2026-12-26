@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.59 2026-12-25 22:42';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.60 2026-12-26 08:19';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15116,6 +15116,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.60', t:'2026年12月26日 08:19', items:[
+    { k:'S2 正式上线', d:'S2 破阵赛季已发布为正式服（W19.60）；测试服 S3 中删除「S2 测试服」跳转入口与「即将上线」提示弹窗，仅保留 S3 测试服' }
+  ]},
   { v:'W19.59', t:'2026年12月25日 22:42', items:[
     { k:'单设备登录', d:'同一账号只允许一台设备在线：其他设备登录该账号后，原设备自动退出登录并弹窗提示「账号被某设备登录，此设备已退出登录，你的密码可能已经暴露，请及时更改你的密码」；提供「立即修改密码」直达曼信该账号改密码页与「退出登录」两个按钮' }
   ]},
@@ -16607,7 +16610,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
           <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
           <button id="mp-open" class="lb-big-btn mp" type="button">🤝 组队开黑<small>2~4 人一起打 · 倒地可互救</small></button>
           <button id="lb-open" class="lb-big-btn" type="button">🏆 干员财富榜<small>全区总价值排名 · 点开围观</small></button>
-          <button id="ts-switch" class="lb-big-btn" type="button">🔀 切换测试服<small>重新选择 S2 / S3 测试服</small></button>
+          <button id="ts-switch" class="lb-big-btn" type="button">🔀 切换测试服<small>重新选择 S3 测试服</small></button>
     </div>
     <button class="cat-close" type="button">关闭</button>
   </div>
@@ -16735,19 +16738,6 @@ html:not(.pl-rotated) #dl-panel .dl-card {
   color:#9fd8ff; border:1px solid #34567a; border-radius:6px; padding:2px 6px; }
 #ts-picker .ts-btn small { display:block; margin-top:8px; color:#8fa6bd; font-size:12px; font-weight:400; letter-spacing:0; }
 #ts-picker .ts-tip { margin:18px 0 0; color:#5f748b; font-size:11px; }
-#ts-closed-tip { position:fixed; inset:0; z-index:2300; display:none; align-items:center; justify-content:center;
-  background:rgba(4,9,18,.78); padding:18px; }
-#ts-closed-tip.show { display:flex; }
-#ts-closed-tip .tc-card { width:min(360px,94%); padding:24px 20px 20px; text-align:center;
-  background:linear-gradient(180deg,#162742,#0d1728); border:1px solid #3b648c; border-radius:14px;
-  box-shadow:0 20px 60px rgba(0,0,0,.6); }
-#ts-closed-tip .tc-ico { font-size:34px; margin-bottom:10px; }
-#ts-closed-tip .tc-title { color:#ffd98a; font-size:17px; font-weight:800; letter-spacing:.06em; margin-bottom:10px; }
-#ts-closed-tip .tc-msg { color:#e6f1ff; font-size:15px; line-height:1.7; margin-bottom:18px; }
-#ts-closed-tip button { width:100%; padding:11px; border:0; border-radius:9px; background:#07c160;
-  color:#fff; font-size:15px; font-weight:700; cursor:pointer; }
-#ts-picker .ts-btn.closed { opacity:.62; border-style:dashed; }
-#ts-picker .ts-btn.closed small { color:#ffb26b; }
 html.pl-rotated #ts-picker { left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
   width:100dvh!important; height:100vw!important; padding:8px!important;
   transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important; }
@@ -16866,22 +16856,13 @@ body.in-menu #cny-couplets { display:block; }
 }
 @media (max-width:560px){ #cny-couplets .cny-cp{ width:34px; font-size:13px; letter-spacing:3px; padding:10px 4px; } }
 </style>
-<div id="ts-closed-tip" role="dialog" aria-modal="true">
-  <div class="tc-card">
-    <div class="tc-ico">🔒</div>
-    <div class="tc-title">S2 测试服</div>
-    <div class="tc-msg">S2 测试服即将上线，测试服已关闭，尊请期待</div>
-    <button id="ts-closed-ok" type="button">知道了</button>
-  </div>
-</div>
 <div id="ts-picker" role="dialog" aria-modal="true">
   <div class="ts-card">
     <div class="ts-logo">三 角 形 突 围</div>
     <h3>选择测试服</h3>
     <p class="ts-sub">账号与存档全服互通，选一个进入</p>
     <div class="ts-grid">
-      <button class="ts-btn closed" data-ts="S2" type="button">S2 测试服<small>已关闭</small></button>
-      <button class="ts-btn cur" data-ts="S3" type="button">S3 测试服<small>聚金赛季</small></button>
+            <button class="ts-btn cur" data-ts="S3" type="button">S3 测试服<small>聚金赛季</small></button>
     </div>
     <p class="ts-tip">当前打开：S3 测试服 · 聚金 · 选择后自动跳转</p>
   </div>
@@ -16896,11 +16877,7 @@ body.in-menu #cny-couplets { display:block; }
   window.tsNeedPicker = needPicker;
   window.tsShowPicker = showPicker;
   function go(code){
-    if (code === 'S2') {
-      var tip = document.getElementById('ts-closed-tip');
-      if (tip) tip.classList.add('show');
-      return;
-    }
+    /* W19.60：S2 已上线为正式服，测试服不再有跳转 S2 的入口 */
     location.href = 'S3.html?ts=done';
   }
   function init(){
@@ -16909,11 +16886,6 @@ body.in-menu #cny-couplets { display:block; }
     ov.addEventListener('click', function(e){
       var b = e.target.closest ? e.target.closest('.ts-btn') : null;
       if(b) go(b.getAttribute('data-ts'));
-    });
-    var ok = document.getElementById('ts-closed-ok');
-    if(ok) ok.addEventListener('click', function(){
-      var tip = document.getElementById('ts-closed-tip');
-      if(tip) tip.classList.remove('show');
     });
     var sw = document.getElementById('ts-switch');
     if(sw) sw.addEventListener('click', function(e){
