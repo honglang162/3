@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.65 2026-12-26 11:18';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.66 2026-12-26 12:04';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1837,8 +1837,6 @@
 .cat-close { display:block; margin:18px auto 0; padding:8px 30px; background:#16233a; color:#cbd5e1;
   border:1px solid #334155; border-radius:8px; cursor:pointer; font-size:14px; }
 .cat-close:hover { background:#1e293b; border-color:#4a7fa8; }
-</style>
-
 /* ===== W19.65：3D 容器 + 瞄准镜 + 3D 加载进度条 ===== */
 #game-root { background:#0b1220; }
 #three-container { position:absolute; inset:0; z-index:0; overflow:hidden; background:#0b1220; }
@@ -1863,6 +1861,33 @@ canvas#c { position:absolute; left:0; top:0; z-index:1; background:transparent; 
   font-size:11px; letter-spacing:.08em; color:#67e8f9; border:1px solid rgba(103,232,249,.35);
   background:rgba(8,47,73,.45); }
 
+/* ===== W19.66：3D 横屏圆形动作按钮（参考页同款布局，横屏舞台内定位） ===== */
+#fps-pad { position:absolute; inset:0; z-index:34; pointer-events:none; display:none; }
+#fps-pad.on { display:block; }
+#fps-pad .fp { position:absolute; pointer-events:auto; display:flex; align-items:center; justify-content:center;
+  width:clamp(68px,10.5vh,96px); height:clamp(68px,10.5vh,96px); border-radius:50%;
+  border:1.5px solid rgba(178,206,168,.45); background:rgba(46,54,46,.74); color:#eef5e9;
+  font-size:clamp(14px,2.2vh,20px); font-weight:800; letter-spacing:.02em; text-align:center; line-height:1.15;
+  touch-action:none; user-select:none; -webkit-user-select:none; backdrop-filter:blur(3px);
+  box-shadow:0 4px 14px rgba(0,0,0,.34); }
+#fps-pad .fp.act { background:rgba(96,146,94,.88); border-color:#a7f3a0; color:#fff; }
+#fps-pad .fp.fp-fire { width:clamp(96px,16vh,150px); height:clamp(96px,16vh,150px);
+  background:rgba(190,92,92,.76); border-color:rgba(255,185,185,.68); font-size:clamp(20px,3vh,28px); }
+#fps-pad .fp.fp-fire.act { background:rgba(225,68,68,.92); }
+#fps-pad .fp.fp-aim.act { background:rgba(70,132,148,.88); border-color:#67e8f9; }
+#fps-pad .fp-sprint { left:3.5%; top:24%; }
+#fps-pad .fp-crouch { left:3.5%; top:38%; }
+#fps-pad .fp-jump   { left:3.5%; top:52%; }
+#fps-pad .fp-shoulder { right:3.5%; top:18%; }
+#fps-pad .fp-aim    { right:3.5%; top:33%; }
+#fps-pad .fp-fire   { right:2.5%; top:47%; }
+#fps-pad .fp-joyhint { position:absolute; left:6%; bottom:10%; width:clamp(94px,14vh,136px);
+  height:clamp(94px,14vh,136px); border-radius:50%; border:1.5px dashed rgba(120,220,235,.34);
+  background:rgba(12,32,44,.18); display:flex; align-items:center; justify-content:center;
+  color:rgba(165,243,252,.55); font-size:12px; font-weight:700; pointer-events:none; }
+#btn-scope3d { display:none !important; }   /* W19.66：已由「瞄」按钮接管开镜，避免与换弹键重叠 */
+</style>
+
 </head>
 <body>
 <div id="rotate-stage">
@@ -1885,6 +1910,15 @@ canvas#c { position:absolute; left:0; top:0; z-index:1; background:transparent; 
     </svg><div class="scope-glare"></div>
   </div></div>
 </div><canvas id="c"></canvas></div>
+<div id="fps-pad" aria-label="3D 动作按钮">
+  <button class="fp fp-sprint" type="button" data-act="sprint">疾跑</button>
+  <button class="fp fp-crouch" type="button" data-act="crouch">蹲</button>
+  <button class="fp fp-jump" type="button" data-act="jump">跳</button>
+  <button class="fp fp-shoulder" type="button" data-act="shoulder">切越肩</button>
+  <button class="fp fp-aim" type="button" data-act="aim">瞄</button>
+  <button class="fp fp-fire" type="button" data-act="fire">射击</button>
+  <div class="fp-joyhint">摇杆</div>
+</div>
 <button id="bag-btn" class="ui-btn" type="button" aria-label="打开背包，快捷键 I">背包 I <span id="bag-count-top">0/24</span></button>
 <button id="interact-btn" class="ui-btn" type="button" hidden>搜刮容器 F</button>
 <button id="heal-btn" class="ui-btn" type="button" aria-label="使用医疗品，快捷键 H"><svg class="heal-ic" viewBox="0 0 60.82559 62.82559" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g transform="translate(-209.3372,-136.83721)"><g stroke="none" stroke-width="0"><path d="M233,199.6628v-39.32559h14v39.32559z" fill="#1cff00"/><path d="M220.33721,173l39.32559,0v14h-39.32559z" fill="#1cff00"/><path d="M257.06003,164.1628v-19.32559h6.87995v19.32559z" fill="#1cff00"/><path d="M250.83721,151.06002l19.32559,0v6.87995h-19.32559z" fill="#1cff00"/><path d="M215.56003,156.16279v-19.32559h6.87995v19.32559z" fill="#ffffff"/><path d="M209.33721,143.06003h19.32559v6.87995h-19.32559z" fill="#ffffff"/></g></g></svg><span class="heal-n" id="heal-n">0</span></button>
@@ -6262,6 +6296,7 @@ SCOPE_IMG.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABXgAAADICAYAAABS+
 var scopeHitAt = -1e9, scopeHitLast = -1e9;
 function triggerScopeHit() { var t = performance.now(); scopeHitAt = t; scopeHitLast = t; }
 function drawScopeHud() {
+  if (window.THREE3D && THREE3D.active && THREE3D.scope) return;   /* W19.66：开镜时用镜筒分划，不叠像素准星 */
   if (!SCOPE_IMG.complete || !SCOPE_IMG.naturalWidth) return;
   var sz = Math.max(56, Math.min(84, viewW * 0.075));
   var x = aimPos.x, y = aimPos.y;
@@ -7584,7 +7619,9 @@ function update(dt) {
   /* W12：滑铲期间由滑行接管位移，忽略常规移动（但保留墙壁碰撞） */
   if (!MP.downed) updateSlide(dt);
   if (slideT <= 0 && !MP.downed) {
-    var nx = player.x + mx * player.speed * dt, ny = player.y + my * player.speed * dt;
+    var _spd = player.speed;
+    if (window.THREE3D && THREE3D.active && THREE3D.fps) _spd *= THREE3D.crouch ? 0.55 : (THREE3D.sprint ? 1.45 : 1);
+    var nx = player.x + mx * _spd * dt, ny = player.y + my * _spd * dt;
     if (!hitWallFast(nx, player.y, player.r)) player.x = nx;
     if (!hitWallFast(player.x, ny, player.r)) player.y = ny;
     player.x = Math.max(-PAD_X + player.r, Math.min(WORLD.w + PAD_X - player.r, player.x));
@@ -15416,6 +15453,11 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.66', t:'2026年12月26日 12:04', items:[
+      '修复 3D 容器样式作用域：摇杆、右半屏射击、血条、小地图与 W19.48 原图像素准星全部恢复显示',
+      '保持横屏布局不变，补齐参考页同款圆形动作按钮：蹲、跳、疾跑、射击、瞄准、切越肩（均接真实操作）',
+      '开光学瞄准镜时自动隐藏像素准星，镜筒分划与 3D 视野放大同步'
+    ] },
   { v:'W19.65', t:'2026年12月26日 11:18', items:[
     { k:'3D 同步 S2', d:'3D 测试服内容同步至 S2 破阵赛季（含玩法、物品、跨年活动与更新确认弹窗）；账号仍为独立的测试服账号（带「（测试服）」后缀），与正式服彻底隔离' },
     { k:'3D 容器', d:'建立独立 3D 容器与光学瞄准镜，装配精细化枪械与三角形突围自有敌兵/BOSS；3D 初始化分阶段显示真实加载进度条' }
@@ -18057,6 +18099,8 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
   var renderer, scene, camera, raycaster, groundPlane, playerLight, viewGun;
   // 第一人称状态：默认第一人称，V 键可切回第三人称
   var fpsMode = true, fpsYaw = 0, fpsPitch = -0.04, fpsInit = false;
+  /* W19.66：蹲 / 跳 / 疾跑动作状态 */
+  var crouch3d = false, sprint3d = false, jumpZ = 0, jumpV = 0;
   // 视角增量（鼠标/触屏共用）
   function addLook(dyaw, dpitch) {
     fpsYaw += dyaw;
@@ -18268,7 +18312,12 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
         fpsYaw = (typeof player !== 'undefined' && typeof player.angle === 'number') ? player.angle : 0;
         fpsPitch = -0.04; fpsInit = true;
       }
-      var eyeH = 52, cp = Math.cos(fpsPitch);
+      if (jumpV !== 0 || jumpZ > 0) {
+        jumpV -= 640 * (dt || 0.016);
+        jumpZ += jumpV * (dt || 0.016);
+        if (jumpZ <= 0) { jumpZ = 0; jumpV = 0; }
+      }
+      var eyeH = 52 - (crouch3d ? 22 : 0) + jumpZ, cp = Math.cos(fpsPitch);
       var fx = Math.cos(fpsYaw) * cp, fy = Math.sin(fpsPitch), fz = Math.sin(fpsYaw) * cp;
       camera.position.set(p.x, eyeH, p.y);
       camera.up.set(0, 1, 0);
@@ -18822,7 +18871,12 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
                            if (viewGun) viewGun.visible = fpsMode && !scopeOn; },
     buildGun: buildViewGun,
     setScope: setScope,
-    get scope() { return scopeOn; }
+    get scope() { return scopeOn; },
+    setCrouch: function (v) { crouch3d = !!v; },
+    get crouch() { return crouch3d; },
+    setSprint: function (v) { sprint3d = !!v; },
+    get sprint() { return sprint3d; },
+    jump: function () { if (jumpZ <= 0 && jumpV === 0) jumpV = 210; }
   };
 })();
 
@@ -18870,6 +18924,64 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     }, 250);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+})();
+</script>
+
+<script>
+/* ===== W19.66：横屏 3D 动作按钮接线（与摇杆、右半屏拖动、像素准星共存） ===== */
+(function () {
+  var pad = document.getElementById('fps-pad');
+  if (!pad) return;
+  var crouchOn = false, sprintOn = false, aimOn = false, fireOn = false;
+  function resetAll() {
+    crouchOn = sprintOn = aimOn = fireOn = false;
+    if (window.THREE3D) { THREE3D.setCrouch(false); THREE3D.setSprint(false); THREE3D.setScope(false); }
+    firing = false; mouseDown = false;
+    pad.querySelectorAll('.fp').forEach(function (b) { b.classList.remove('act'); });
+  }
+  pad.addEventListener('pointerdown', function (e) {
+    var btn = e.target.closest('.fp[data-act]');
+    if (!btn) return;
+    e.preventDefault(); e.stopPropagation();
+    var act = btn.getAttribute('data-act');
+    if (!window.THREE3D || !THREE3D.active) return;
+    if (act === 'crouch') {
+      crouchOn = !crouchOn; THREE3D.setCrouch(crouchOn); btn.classList.toggle('act', crouchOn); return;
+    }
+    if (act === 'shoulder') {
+      THREE3D.setFps(!THREE3D.fps); return;
+    }
+    if (act === 'jump') { THREE3D.jump(); btn.classList.add('act'); return; }
+    if (act === 'sprint') { sprintOn = true; THREE3D.setSprint(true); btn.classList.add('act'); return; }
+    if (act === 'aim') { aimOn = true; THREE3D.setScope(true); btn.classList.add('act'); return; }
+    if (act === 'fire') { fireOn = true; firing = true; mouseDown = true; btn.classList.add('act'); }
+  });
+  var release = function (e) {
+    var btn = e.target.closest ? e.target.closest('.fp[data-act]') : null;
+    var act = btn ? btn.getAttribute('data-act') : '';
+    if (act === 'sprint' || !btn) { sprintOn = false; THREE3D.setSprint(false); }
+    if (act === 'aim' || !btn) { aimOn = false; THREE3D.setScope(false); }
+    if (act === 'fire' || !btn) { fireOn = false; firing = false; mouseDown = false; }
+    if (btn && act !== 'crouch' && act !== 'shoulder') btn.classList.remove('act');
+  };
+  pad.addEventListener('pointerup', release);
+  pad.addEventListener('pointercancel', release);
+  pad.addEventListener('pointerleave', release);
+  addEventListener('blur', resetAll);
+  setInterval(function () {
+    var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 ||
+                (typeof SET !== 'undefined' && SET.dev === 'mobile') ||
+                document.documentElement.classList.contains('pl-rotated');
+    var inGame = !document.body.classList.contains('in-menu') &&
+                 document.getElementById('start-screen') &&
+                 document.getElementById('start-screen').style.display === 'none' &&
+                 !(typeof lootOpen !== 'undefined' && lootOpen) &&
+                 !(typeof stashOpen !== 'undefined' && stashOpen) &&
+                 !(typeof runEnded !== 'undefined' && runEnded);
+    var show = touch && inGame && window.THREE3D && THREE3D.active && THREE3D.fps;
+    pad.classList.toggle('on', !!show);
+    if (!show && (crouchOn || sprintOn || aimOn || fireOn)) resetAll();
+  }, 200);
 })();
 </script>
 </body>
