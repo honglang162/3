@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.62 2026-12-26 08:53';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.63 2026-12-26 09:01';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -76,17 +76,17 @@
       if (manual && typeof showToast === 'function') showToast('想更新可再到设置里检测');
     });
     d.querySelector('#upd-yes').addEventListener('click', function() {
-      try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
-      location.replace(withV());
+      d.remove(); promptOpen = false;
+      fetch(withV(), { cache: 'no-store' })
+        .then(function(r){ return r.ok ? r.text() : null; })
+        .then(function(html){ if (html) applyUpdateHtml(html, newBuild); else location.replace(withV()); })
+        .catch(function(){ location.replace(withV()); });
     });
   }
-  /* W19.13：静默自动更新 —— 检测到新版后，用 no-store 抓到的新版 HTML 直接覆盖当前文档。
-     不再用 location.replace 刷新页面：PWA/软件 webview 会命中旧 HTML 缓存，导致一直停在旧版、反复弹更新。 */
-  function silentApplyUpdate(newHtml, newBuild) {
-    if (promptOpen) return;
-    promptOpen = true;
+  /* W19.63：确认更新后用 no-store 抓到的新版 HTML 直接覆盖当前文档，绕开 PWA/软件 webview 的旧缓存 */
+  function applyUpdateHtml(newHtml, newBuild) {
     try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
-    try { if (typeof showToast === 'function') showToast('发现新版本 ' + String(newBuild).split(' ')[0] + '，正在自动更新…'); } catch (e) {}
+    try { if (typeof showToast === 'function') showToast('发现新版本 ' + String(newBuild).split(' ')[0] + '，正在更新…'); } catch (e) {}
     try { history.replaceState(null, '', withV()); } catch (e) {}
     setTimeout(function () {
       try { document.open(); document.write(newHtml); document.close(); }
@@ -105,7 +105,7 @@
         if (!t) { if (manual && typeof showToast === 'function') showToast('检测失败，检查网络后重试'); return; }
         var m = t.match(/var BUILD = '([^']+)'/);
         if (m && m[1] !== BUILD) {
-          silentApplyUpdate(t, m[1]);              // W19.13：静默自动更新，直接覆盖新版HTML，彻底绕开缓存
+          showUpdatePrompt(m[1], manual);          // W19.63：恢复「发现新版本，是否现在更新」确认弹窗
         } else if (manual && typeof showToast === 'function') {
           showToast('已是最新版本（' + BUILD + '）');
         }
@@ -9928,14 +9928,7 @@ function ubSetSession(uid, nick) {
 function ubFindUserExact(nick) {
   return sbApi(UB_USERS + '?nick=eq.' + encodeURIComponent(nick) + '&select=uid,nick,salt,hash&limit=1', {});
 }
-function ubFindUser(nick) {   /* W19.60：正式服纯昵称优先；查不到再兼容 S2 历史带后缀账号 */
-  var base = s1StoreNick(nick);
-  return ubFindUserExact(base).then(function(rows){
-    if (rows && rows.length) return rows;
-    if (String(nick || '').trim() !== base) return [];
-    return ubFindUserExact(base + '（测试服）');
-  });
-}
+function ubFindUser(nick) { return ubFindUserExact(s1StoreNick(nick)); }   /* W19.63：正式服纯昵称账号，S2 遗留测试服账号已全部转正 */
 function ubCreateUser(nick, pw, uid) {
   var salt = ubSalt();
   return ubHash(pw, salt).then(function(hash) {
@@ -10015,16 +10008,7 @@ function acctSignIn() {
       });
     });
   }
-  ubFindUser(nick).then(function(rows) {
-    return loginRows(rows).then(function(ok) {
-      if (ok) return true;
-      var base = s1StoreNick(nick);
-      if (String(nick || '').trim() === base) {
-        return ubFindUserExact(base + '（测试服）').then(loginRows);
-      }
-      return false;
-    });
-  }).then(function(ok) {
+  ubFindUser(nick).then(function(rows) { return loginRows(rows); }).then(function(ok) {
     if (!ok) fail('昵称或密码错误，或账号不存在，请先注册');
   }).catch(function(e) { fail('连接失败：' + (e.message || e)); });
 }
@@ -15317,6 +15301,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.63', t:'2026年12月26日 09:01', items:[
+    { k:'账号转正', d:'S2 遗留带「（测试服）」后缀的账号全部转为正式服账号（去掉后缀；与正式服重名的加「·破阵」区分），正式服登录不再兼容/混入测试服后缀账号；全服账号、存档与排行榜统一为正式服' },
+    { k:'更新弹窗', d:'恢复「发现新版本，是否现在更新？」确认弹窗（暂不更新 / 现在更新），不再静默自动刷新；点「现在更新」以无缓存方式载入最新版' }
+  ]},
   { v:'W19.62', t:'2026年12月26日 08:53', items:[
     { k:'曼信登录', d:'修复每次登录游戏都要重新登录曼信的问题：已登录曼信时直接按 uid 云端核验并自动回跳完成游戏登录，只有未登录曼信时才需要走曼信登录/注册' }
   ]},
