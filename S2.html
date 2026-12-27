@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.70 2026-12-27 19:57';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.71 2026-12-27 20:20';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -10987,6 +10987,7 @@ function frLoadFriends() {
         }).filter(function(n) {
           if (!n.id) return false;
           /* W19.42：与曼信统一账号，不再按昵称后缀隔离 */ true
+          if (isTestServerNick(n.nick)) return false;   /* W19.71：测试服账号不进正式服好友列表 */
           if (frIsHidden(n.id) || frIsBadNick(n.nick)) return false;
           if (frSeen[n.id]) return false;               // 历史重复关系行去重
           frSeen[n.id] = 1;
@@ -11059,6 +11060,8 @@ function frIsHidden(uid) {
   }
   return false;
 }
+/* W19.71：正式服与测试服账号彻底隔离 —— 昵称带「（测试服）」/「(测试服)」的账号一律不进入正式服好友、添加好友、申请与聊天 */
+function isTestServerNick(nick) { return /[（(]测试服[）)]/.test(String(nick || '')); }
 /* 无效昵称判定：空、纯空白、或前端兜底名「无名干员」「指挥官」，一律不显示在添加好友 / 排行榜 */
 function frIsBadNick(nick) {
   var n = String(nick == null ? '' : nick).trim();
@@ -11079,6 +11082,7 @@ function frLoadAll() {
       }).map(function(r) {
         return { id: r.uid || r.id, nick: s1Nick(r.nick) };     /* S1：去前缀 */
       }).filter(function(r) {
+        if (isTestServerNick(r.nick)) return false; /* W19.71：测试服账号不进正式服添加好友列表 */
         if (frIsHidden(r.id)) return false;          // 测试号黑名单（大小写不敏感）
         if (frIsBadNick(r.nick)) return false;       // 无名/空昵称账号不显示
         return r.id !== frMe();                      // 排除自己
@@ -11096,7 +11100,7 @@ function frLoadRequests() {
     var list = Array.isArray(d.list) ? d.list : [];
     /* 过滤掉已经是好友的、无效的 */
     list = list.filter(function(x) {
-      return x && x.uid && !frIsHidden(x.uid) && !frIsBadNick(x.nick) &&
+      return x && x.uid && !isTestServerNick(x.nick) && !frIsHidden(x.uid) && !frIsBadNick(x.nick) &&
              !frFriends.some(function(f) { return f.id === x.uid; });
     });
     frRequests = list;
@@ -11105,6 +11109,8 @@ function frLoadRequests() {
 /* 发送申请：写到目标的 frreq 行 */
 function frSendRequest(uid, nick, btn) {
   if (!sbSess || !uid) return;
+  /* W19.71：正式服不得与测试服账号互加好友 */
+  if (isTestServerNick(nick)) { frMsg('测试服账号不能与正式服互通', 'err'); return; }
   var me = frMe();
   if (me === uid) return;
   /* 已经是好友就不发 */
@@ -11130,6 +11136,13 @@ function frSendRequest(uid, nick, btn) {
 /* 同意申请：双向加好友，并从自己申请列表移除 */
 function frAcceptRequest(uid) {
   if (!sbSess) return;
+  /* W19.71：拦截测试服申请者，防止跨服好友关系回灌 */
+  nickByUid(uid).then(function(un) {
+    if (isTestServerNick(un)) { frMsg('测试服账号不能与正式服互通', 'err'); return; }
+    frAcceptRequestRun(uid);
+  });
+}
+function frAcceptRequestRun(uid) {
   var me = frMe();
   frAddRaw(uid).then(function(ok) {
     return frRemoveRequestEntry(uid).then(function() { return ok; });
@@ -11162,6 +11175,13 @@ var pendingReqSave = null;
 /* frAdd 的底层（不发消息，只写双向好友关系），返回 Promise<boolean> */
 function frAddRaw(uid) {
   if (!sbSess) return Promise.resolve(false);
+  /* W19.71：写库前按 uid 核验昵称，测试服账号一律拒绝 */
+  return nickByUid(uid).then(function(un) {
+    if (isTestServerNick(un)) { frMsg('测试服账号不能与正式服互通', 'err'); return false; }
+    return frAddRawRun(uid);
+  });
+}
+function frAddRawRun(uid) {
   return sbAuth().then(function(h) {
     var hh = { 'Prefer': 'return=minimal' };
     for (var k in h) hh[k] = h[k];
@@ -11460,6 +11480,7 @@ function frRenderList() {
   });
 }
 function frOpenChat(u) {
+  if (isTestServerNick(u && u.nick)) { frMsg('测试服账号不能与正式服私聊', 'err'); return; }
   frChatWith = u;
   frUnread[u.id] = 0;
   var panel = document.getElementById('fr-panel');
@@ -15292,6 +15313,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.71', t:'2026年12月27日 20:20', items:[
+    { k:'跨服隔离', d:'清理正式服好友表中混入的 4 个测试服账号（77、彦祖是我、曼巴红狼、曼巴，带「（测试服）」后缀）；正式服好友、添加好友、好友申请、私聊与加好友写入全部硬性过滤测试服账号，测试服与正式服不再互相串号' }
+  ]},
   { v:'W19.70', t:'2026年12月27日 19:57', items:[
     { k:'好友分离', d:'曼信好友关系与三角洲突围彻底分离：曼信改用独立云端存储 mx:f:<uid>，游戏继续使用 friends 表，两边添加/删除好友互不影响；历史关系已完整迁移' },
     { k:'好友恢复', d:'恢复游戏内此前发出的好友申请对应好友关系，并修复「添加好友」栏因过滤函数漏写 return 导致整栏为空的问题' }
