@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.71 2026-12-27 20:20';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.72 2026-12-27 21:05';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -3129,6 +3129,27 @@ function mulWeights(weights, mul) {
   for (key in weights) out[key] = weights[key] * (mul[key] || 1);
   return out;
 }
+/* W19.72：S2 赛季活动「寻找 AR/VR 眼镜」—— 大幅调高 AR眼镜-1~4 爆率
+   按容器类型单独掷概率、命中对应地图的眼镜（radar→1/2，industrial→3/4），
+   不稀释正常物资爆率；用 lootRng() 保持联机两端同种子一致 */
+var EV_GLASSES_CHANCE = { supply:0.08, medical:0.08, weapon:0.12, safe:0.25 };
+function evGlassBonus(c, count, indexes) {
+  if (!selectedMap) return;
+  var pairs = { radar:['AR眼镜-1','AR眼镜-2'], industrial:['AR眼镜-3','AR眼镜-4'] };
+  var pool = pairs[selectedMap.id];
+  if (!pool) return;   /* 港口图 5/6 保持原爆率 */
+  if (lootRng() >= (EV_GLASSES_CHANCE[c.type] || 0)) return;
+  var nm = pool[Math.floor(lootRng() * pool.length)];
+  var def = ITEM_DEFS.filter(function(d) { return d.name === nm; })[0];
+  if (!def) return;
+  for (var i = Math.min(count, indexes.length) - 1; i >= 0; i--) {
+    var slot = indexes[i], cur = c.slots[slot];
+    if (cur && cur.name === def.name) return;
+    if (!cur || cur.name === '东洲之星' || cur.name === '破阵手办' || cur.kind === '房卡') continue;
+    c.slots[slot] = createItem(def);
+    return;
+  }
+}
 function generateLoot(c) {
   var prevRng = LOOT_RNG;
   if (mpInRoom()) LOOT_RNG = mulberry32(lootSeedFor(c));   // W16.82：联机同种子 → 两端物资一致
@@ -3181,6 +3202,8 @@ function generateLoot(c) {
         if (!kcur || kcur.name !== '东洲之星') { if (kcDef) c.slots[kslot] = createItem(kcDef); break; }
       }
     }
+    /* W19.72：AR眼镜-1~4 专属爆率提升 */
+    evGlassBonus(c, count, indexes);
   } finally { LOOT_RNG = prevRng; }
 }
 
@@ -15313,6 +15336,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.72', t:'2026年12月27日 21:05', items:[
+    { k:'眼镜爆率', d:'大幅调高 S2 赛季活动 AR眼镜（VR眼镜）-1、2、3、4 的爆率：雷达图开箱额外掷 8%/8%/12%/25%（补给箱/医疗柜/武器箱/保险箱）必出 1 或 2 号，工业区同概率必出 3 或 4 号，独立判定不稀释正常物资爆率，联机同种子一致' }
+  ]},
   { v:'W19.71', t:'2026年12月27日 20:20', items:[
     { k:'跨服隔离', d:'清理正式服好友表中混入的 4 个测试服账号（77、彦祖是我、曼巴红狼、曼巴，带「（测试服）」后缀）；正式服好友、添加好友、好友申请、私聊与加好友写入全部硬性过滤测试服账号，测试服与正式服不再互相串号' }
   ]},
