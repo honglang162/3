@@ -9,11 +9,11 @@
 <meta http-equiv="Expires" content="0">
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* 兼容已缓存的 W19.53 旧版哨兵：让它读到相同版本号，不再反复弹窗 */
-var MX_BUILD = 'W19.62 2026-12-26 08:53';
+var MX_BUILD = 'W19.70 2026-12-27 19:57';
 </script>
 <script>/* __MX_SENTINEL_W1957__ */
 (function(){
-  var MX_CUR_BUILD = 'W19.62 2026-12-26 08:53';
+  var MX_CUR_BUILD = 'W19.70 2026-12-27 19:57';
   window.__MX_BUILD = MX_CUR_BUILD;
   var BUILD_TAG = String(MX_CUR_BUILD).split(' ')[0];
   var STATE_KEY = 'mx_update_state_v2';
@@ -570,7 +570,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
 <script>
 /* ================= 曼信 · 统一聊天与账号登录 =================
    账号：/rest/v1/users (PBKDF2-SHA256 120000 + 随机盐)，与三角形突围、沙包 AI 共用
-   单聊：/rest/v1/messages；好友：/rest/v1/friends
+   单聊：/rest/v1/messages；好友：/rest/v1/saves（mx:f:<uid>，与三角洲突围完全独立）
    群聊/申请/附件：/rest/v1/saves（mx:group:* / mx:gmsg:* / mx:frreq:* / mx:file:* / mx:fchunk:*）
    跳转登录：签发与 server.py 一致的 HMAC-SHA256 令牌，通过 URL manxin_token 回传宿主作品 */
 (function(){
@@ -669,6 +669,35 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
   }
   function delRow(rowKey, eq){
     return api('/rest/v1/'+rowKey+'?'+eq, { method:'DELETE' }).catch(function(){ return null; });
+  }
+  /* W19.70：曼信独立好友关系（saves.mx:f:<uid>），不再与三角洲突围共用 friends 表 */
+  function mxFriendsKey(uid){ return 'mx:f:'+uid; }
+  function mxFriendsGet(uid){
+    return api('/rest/v1/saves?select=user_id,data&user_id=eq.'+encodeURIComponent(mxFriendsKey(uid))+'&limit=1').then(function(rows){
+      var d=rows&&rows[0]?rows[0].data:null;
+      if(typeof d==='string'){ try{ d=JSON.parse(d); }catch(e){ d=null; } }
+      return (d&&Array.isArray(d.list))?d.list:[];
+    }).catch(function(){ return []; });
+  }
+  function mxFriendsSave(uid,list){
+    return upsert('saves','user_id=eq.'+encodeURIComponent(mxFriendsKey(uid)),
+      {user_id:mxFriendsKey(uid),data:JSON.stringify({list:list})});
+  }
+  function mxFrAdd(a,b){
+    return Promise.all([mxFriendsGet(a),mxFriendsGet(b)]).then(function(r){
+      var la=r[0]||[], lb=r[1]||[];
+      if(la.indexOf(b)<0) la.push(b);
+      if(lb.indexOf(a)<0) lb.push(a);
+      return Promise.all([mxFriendsSave(a,la),mxFriendsSave(b,lb)]);
+    });
+  }
+  function mxFrRemove(a,b){
+    return Promise.all([mxFriendsGet(a),mxFriendsGet(b)]).then(function(r){
+      return Promise.all([
+        mxFriendsSave(a,(r[0]||[]).filter(function(x){return x!==b;})),
+        mxFriendsSave(b,(r[1]||[]).filter(function(x){return x!==a;}))
+      ]);
+    });
   }
   /* W19.42：与三角形突围共用好友申请（saves.frreq:<uid>） */
   function triReqPath(uid){ return 'frreq:'+uid; }
@@ -883,8 +912,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     try { localStorage.setItem(SESS_KEY, JSON.stringify({uid:uid,nick:nick,token:token,at:Date.now()})); }catch(e){}
     /* 新注册用户自动加曼信官方好友 */
     var ensure = uid===OFFICIAL_UID ? Promise.resolve() :
-      api('/rest/v1/friends?select=owner,friend&owner=eq.'+encodeURIComponent(uid)+'&friend=eq.'+OFFICIAL_UID+'&limit=1')
-        .then(function(r){ if(!r||!r.length) return api('/rest/v1/friends',{method:'POST',body:[{owner:uid,friend:OFFICIAL_UID},{owner:OFFICIAL_UID,friend:uid}]}); });
+      mxFriendsGet(uid).then(function(list){ if(list.indexOf(OFFICIAL_UID)<0) return mxFrAdd(uid,OFFICIAL_UID); });
     return ensure.catch(function(){}).then(function(){
       if (APP && RETURN_TO){
         /* W19.54：登录/注册成功后先弹授权确认页，点「允许」才回跳宿主作品 */
@@ -952,22 +980,20 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     if(!ME) return;
     var epoch = loadEpoch;
     Promise.all([
-      api('/rest/v1/friends?select=owner,friend&or=(owner.eq.'+encodeURIComponent(ME)+',friend.eq.'+encodeURIComponent(ME)+')&limit=1000'),
+      mxFriendsGet(ME),
       api('/rest/v1/users?select=uid,nick&limit=1000'),
       api('/rest/v1/saves?select=user_id,data&user_id=like.mx:group:%25&limit=500'),
       api('/rest/v1/messages?select=id,sender,receiver,body,created_at&or=(sender.eq.'+encodeURIComponent(ME)+',receiver.eq.'+encodeURIComponent(ME)+')&order=id.desc&limit=500'),
       api('/rest/v1/saves?select=user_id,data&user_id=like.mx:frreq:%25&limit=500'),
-      loadAvatarMap(),
-      triReqGet(ME)
+      loadAvatarMap()
     ]).then(function(res){
       if(epoch !== loadEpoch) return;   /* W19.52：删除期间发出的旧请求直接丢弃，不许覆盖界面 */
-      var fr=res[0]||[], us=res[1]||[], gr=res[2]||[], ms=res[3]||[], rq=res[4]||[], trq=res[6]||[];
+      var fr=res[0]||[], us=res[1]||[], gr=res[2]||[], ms=res[3]||[], rq=res[4]||[];
       allUsers=us;
       userMap=res[5]||{};   /* W19.45：保留头像映射，不再被清空 */
       us.forEach(function(u){ userMap['nick:'+u.uid]=u.nick; });
       var fset={};
-      fr.forEach(function(f){
-        var other = f.owner===ME ? f.friend : f.owner;
+      fr.forEach(function(other){
         if(other && other!==ME) fset[other]=1;
       });
       if(ME!==OFFICIAL_UID) fset[OFFICIAL_UID]=1;   /* 曼信官方默认好友 */
@@ -990,12 +1016,6 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
             seenReq[d.from]=1; requests.push(d);
           }
         }catch(e){}
-      });
-      trq.forEach(function(d){
-        if(d&&d.uid&&d.uid!==ME&&!seenReq[d.uid]&&friends.indexOf(d.uid)<0){
-          seenReq[d.uid]=1;
-          requests.push({from:d.uid,fromNick:d.nick||'',to:ME,at:d.ts||Date.now(),status:'pending'});
-        }
       });
       buildConversations(ms);
       ready=true;
@@ -1279,14 +1299,11 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     if(friends.indexOf(to)>=0){ toast('对方已经是你的好友'); return Promise.resolve(); }
     return upsert('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+to+':'+ME),
       {user_id:'mx:frreq:'+to+':'+ME,data:JSON.stringify({from:ME,fromNick:MENICK,to:to,at:Date.now(),status:'pending'})})
-      .then(function(){ return triReqAdd(to,{uid:ME,nick:MENICK,ts:Date.now()}); })
       .then(function(){ toast('好友申请已发送给 '+nick); loadBase(); });
   }
   function acceptRequest(from){
-    api('/rest/v1/friends',{method:'POST',body:[{owner:ME,friend:from},{owner:from,friend:ME}]}).then(function(){
+    mxFrAdd(ME,from).then(function(){
       delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+ME+':'+from));
-      delRow('saves','user_id=eq.'+encodeURIComponent('frreq:'+ME));
-      triReqRemove(ME,from);
       toast('已添加好友'); loadBase();
     });
   }
@@ -1298,8 +1315,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     loadEpoch++;   /* 让正在飞行的 loadBase 响应全部作废，杜绝删掉又加回来 */
     function clean(){
       return Promise.all([
-        delRow('friends','owner=eq.'+e1+'&friend=eq.'+e2),
-        delRow('friends','owner=eq.'+e2+'&friend=eq.'+e1),
+        mxFrRemove(ME,uid),
         delRow('messages','sender=eq.'+e1+'&receiver=eq.'+e2),
         delRow('messages','sender=eq.'+e2+'&receiver=eq.'+e1),
         delRow('saves','user_id=eq.'+encodeURIComponent('mx:frreq:'+ME+':'+uid)),
@@ -1307,14 +1323,11 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
       ]);
     }
     function verify(n){
-      return api('/rest/v1/friends?select=owner,friend&or=(owner.eq.'+e1+',friend.eq.'+e2+')&limit=1000')
-        .then(function(rows){
-          var left=(rows||[]).filter(function(r){
-            return (r.owner===ME && r.friend===uid) || (r.owner===uid && r.friend===ME);
-          });
-          if(left.length && n<3) return clean().then(function(){ return verify(n+1); });
-          return !left.length;
-        });
+      return mxFriendsGet(ME).then(function(list){
+        var left = list.indexOf(uid)>=0;
+        if(left && n<3) return clean().then(function(){ return verify(n+1); });
+        return !left;
+      });
     }
     /* 先本地立即清除，界面马上生效 */
     friends=friends.filter(function(f){ return f!==uid; });

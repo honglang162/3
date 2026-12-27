@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.64 2026-12-26 09:04';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.70 2026-12-27 19:57';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -11074,7 +11074,8 @@ function frLoadAll() {
   return sbApi('/rest/v1/user_nicks?select=uid,nick&order=nick.asc&limit=200', {})   /* W17.16：与正式服同一份玩家列表 */
     .then(function(rows) {
       frAll = (rows || []).filter(function(r) {
-        /* W19.42：与曼信统一账号，不再按昵称后缀隔离 */ true
+        /* W19.70：修复漏写 return 导致「添加好友」整栏为空 */
+        return true;
       }).map(function(r) {
         return { id: r.uid || r.id, nick: s1Nick(r.nick) };     /* S1：去前缀 */
       }).filter(function(r) {
@@ -11120,14 +11121,7 @@ function frSendRequest(uid, nick, btn) {
     }
     list.push({ uid: me, nick: mpMyNick(), ts: Date.now() });
     cfgSave('frreq:', uid, { list: list }).then(function(ok) {
-      /* W19.42：同步写曼信好友申请行，曼信「新的朋友」立即可见 */
-      sbApi('/rest/v1/saves?select=user_id&user_id=eq.' + encodeURIComponent('mx:frreq:' + uid + ':' + me) + '&limit=1', {})
-        .then(function(rows) {
-          if (rows && rows.length) return;
-          return sbApi('/rest/v1/saves', { method: 'POST', headers: { 'Prefer': 'return=minimal' },
-            body: JSON.stringify({ user_id: 'mx:frreq:' + uid + ':' + me,
-              data: JSON.stringify({ from: me, fromNick: mpMyNick(), to: uid, at: Date.now(), status: 'pending' }) }) }).catch(function(){});
-        }).catch(function(){});
+      /* W19.70：游戏好友申请仅存游戏侧，与曼信完全独立 */
       if (btn) btn.textContent = ok ? '已申请' : '加好友';
       frMsg(ok ? '好友申请已发送' : '发送失败，请重试', ok ? 'ok' : 'err');
     });
@@ -11154,8 +11148,7 @@ function frRejectRequest(uid) {
 }
 function frRemoveRequestEntry(uid) {
   var me = frMe();
-  /* W19.42：同步清理曼信申请行 */
-  sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('mx:frreq:' + me + ':' + uid), { method: 'DELETE' }).catch(function(){});
+  /* W19.70：仅清理游戏侧申请，不触碰曼信 */
   return cfgLoad('frreq:', function(all) {
     var d = all[me] || {};
     var list = (Array.isArray(d.list) ? d.list : []).filter(function(x) { return x.uid !== uid; });
@@ -11234,14 +11227,12 @@ function frAdd(uid) {
 function frRemove(uid) {
   return sbAuth().then(function(h) {
     var me = frMe(), e1 = encodeURIComponent(me), e2 = encodeURIComponent(uid);
-    /* W19.45：双向好友 + 双向消息 + 双向好友申请一起删，曼信里同步消失 */
+    /* W19.70：仅删游戏内双向好友/消息/申请，绝不影响曼信好友 */
     return Promise.all([
       sbApi('/rest/v1/friends?owner=eq.' + e1 + '&friend=eq.' + e2, { method: 'DELETE', headers: h }).catch(function(){}),
       sbApi('/rest/v1/friends?owner=eq.' + e2 + '&friend=eq.' + e1, { method: 'DELETE', headers: h }).catch(function(){}),
       sbApi('/rest/v1/messages?sender=eq.' + e1 + '&receiver=eq.' + e2, { method: 'DELETE', headers: h }).catch(function(){}),
       sbApi('/rest/v1/messages?sender=eq.' + e2 + '&receiver=eq.' + e1, { method: 'DELETE', headers: h }).catch(function(){}),
-      sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('mx:frreq:' + me + ':' + uid), { method: 'DELETE', headers: h }).catch(function(){}),
-      sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('mx:frreq:' + uid + ':' + me), { method: 'DELETE', headers: h }).catch(function(){}),
       sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('frreq:' + me), { method: 'DELETE', headers: h }).catch(function(){}),
       sbApi('/rest/v1/saves?user_id=eq.' + encodeURIComponent('frreq:' + uid), { method: 'DELETE', headers: h }).catch(function(){})
     ]);
@@ -15301,6 +15292,10 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.70', t:'2026年12月27日 19:57', items:[
+    { k:'好友分离', d:'曼信好友关系与三角洲突围彻底分离：曼信改用独立云端存储 mx:f:<uid>，游戏继续使用 friends 表，两边添加/删除好友互不影响；历史关系已完整迁移' },
+    { k:'好友恢复', d:'恢复游戏内此前发出的好友申请对应好友关系，并修复「添加好友」栏因过滤函数漏写 return 导致整栏为空的问题' }
+  ]},
   { v:'W19.64', t:'2026年12月26日 09:04', items:[
     { k:'账号修正', d:'恢复 S3 测试服原有账号（曼巴、曼巴红狼、彦祖是我、77 等带「（测试服）」后缀账号），S3 保持不变；正式服只使用正式服账号，测试服与正式服账号彻底分离' }
   ]},
