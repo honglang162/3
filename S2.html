@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.72 2026-12-27 21:05';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.76 2026-12-30 13:45';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -10018,12 +10018,13 @@ function acctSignIn() {
     var u = rows[0];
     return ubHash(p, u.salt).then(function(h) {
       if (h !== u.hash) return false;
+      window.__cloudPullLock = true;   /* W19.76：先上锁，拉取完成前禁止任何自动同步 */
       ubSetSession(u.uid, u.nick);   /* W19.60：以库内真实昵称登录，正式服账号与 S2 老账号都能用 */
       acctMsg('登录成功，正在拉取云端存档…', 'ok');
       return cloudPullFirst().then(function(r) {
         if (r === 'pulled') acctMsg('登录成功 · 已载入云端存档', 'ok');
         else if (r === 'empty') { acctMsg('登录成功 · 云端暂无存档，本机进度将上传', 'ok'); cloudPushNow(); }
-        else acctMsg('登录成功 · 本机进度较新，正在上传', 'ok');
+        else acctMsg('登录成功 · 云端存档读取失败，已暂停自动同步以防覆盖，请稍后重试', 'err');
         acctCloudRuns = totalRuns; acctCloudChecked = true;
         renderAcctUI();
         afterAcctReady();
@@ -10085,6 +10086,7 @@ function acctSignOut() {
 function cloudPushNow() {
   if (!sbSess) return Promise.resolve(false);
   if (window.__devPullLock) return Promise.resolve(false);   /* W19.15：开发者代理登录拉云端期间禁止本机空档回写 */
+  if (window.__cloudPullLock) return Promise.resolve(false); /* W19.76：登录拉云端期间/失败时禁止新号覆盖云端存档 */
   var snap;
   try { snap = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { snap = null; }
   if (!snap) return Promise.resolve(false);
@@ -10114,13 +10116,13 @@ function cloudPushNow() {
 }
 /* 存档变更后防抖 3 秒上传，避免边缘操作狂刷请求 */
 function cloudScheduleSave(data, delay) {
-  if (!sbSess) return;
+  if (!sbSess || window.__cloudPullLock) return;
   clearTimeout(cloudTimer);
   cloudTimer = setTimeout(function() { cloudPushNow(); }, delay || 3000);
 }
 /* W15.3：自动云同步 —— 进游戏 / 开局 / 结算 / 闲置每 60 秒 各同步一次 */
 function cloudAutoSync(tag) {
-  if (!sbSess) return;
+  if (!sbSess || window.__cloudPullLock) return;
   try {
     if (window.__cloudAutoLock && Date.now() - window.__cloudAutoLock < 1500) return;  // 防抖：多个触发点撞车
     window.__cloudAutoLock = Date.now();
@@ -10130,13 +10132,17 @@ function cloudAutoSync(tag) {
 }
 (function initCloudAuto() {
   /* 1) 进入游戏：等存档与登录态就绪后同步一次（延迟检查，避免脚本初始化顺序问题） */
-  setTimeout(function() { if (sbSess) cloudAutoSync('enter'); }, 3000);
+  /* W19.76：自动同步前先核对云端时间戳，云端更新则先拉取，绝不把本机旧/新号存档推上去覆盖 */
+  setTimeout(function() {
+    if (!sbSess || window.__cloudPullLock) return;
+    cloudPullIfNewer().then(function(r){ if (r !== null && sbSess && !window.__cloudPullLock) cloudAutoSync('enter'); });
+  }, 3000);
   /* 2) 闲置兜底：60 秒一次（只要没在局内） */
   setInterval(function() {
-    if (!sbSess) return;
+    if (!sbSess || window.__cloudPullLock) return;
     var inRun = (typeof inMenu === 'function') ? !inMenu() && !runEnded && !player.dead : false;
     if (inRun) return;
-    cloudAutoSync('idle');
+    cloudPullIfNewer().then(function(r){ if (r !== null && sbSess && !window.__cloudPullLock) cloudAutoSync('idle'); });
   }, 60000);
 })();
 function cloudFetch() {
@@ -10147,47 +10153,54 @@ function cloudFetch() {
     return (rows && rows.length) ? rows[0] : null;
   });
 }
-/* 登录后：云端与本机比较 updated_at / 直接以云端为准（首次登录优先云端） */
+/* 登录后：无条件以云端为准；W19.76 加拉取锁，禁止「新号初始存档」在拉取完成/失败时覆盖云端 */
 function cloudPullFirst() {
+  window.__cloudPullLock = true;
   return cloudFetch().then(function(row) {
-    if (!row || !row.data) return 'empty';
+    if (!row || !row.data) { window.__cloudPullLock = false; return 'empty'; }
     if (applySaveData(row.data)) {
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(row.data)); } catch (e) {}
       refreshAllUI();
+      window.__cloudPullLock = false;
       return 'pulled';
     }
-    return 'empty';
-  }).catch(function() { return 'failed'; });
+    setAcctStatus('云端存档版本不兼容，已暂停同步以防覆盖');
+    return 'incompat';
+  }).catch(function() {
+    /* 拉取失败绝不放开自动同步，否则本地新号会覆盖掉老存档 */
+    setAcctStatus('云端存档读取失败，已暂停同步以防覆盖，请重试');
+    return 'failed';
+  });
 }
 /* W16.9：会话恢复时按时间戳对齐云端 —— 之前只有手动登录才拉云端，
    手机刷新（会话自动恢复）永远用本地旧存档，闲置自动同步又会把旧存档
    推回云端，把云端新数据覆盖掉（东洲之星被盖掉的元凶）。
    现在恢复会话时对比 ts，谁新用谁。 */
 function cloudPullIfNewer() {
-  if (!sbSess) return;
-  cloudFetch().then(function(row) {
-    if (!row || !row.data) return;
+  if (!sbSess) return Promise.resolve(false);
+  return cloudFetch().then(function(row) {
+    if (!row || !row.data) return false;
     var cloudTs = row.data.ts || 0, localTs = 0;
-    var cloudXp = (row.data.stats && row.data.stats.xp) || 0;
     try { localTs = (JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') || {}).ts || 0; } catch (e) {}
-    if (cloudTs <= localTs) {
-      return;
-    }
+    if (cloudTs <= localTs) return false;
     if (applySaveData(row.data)) {
       try { localStorage.setItem(SAVE_KEY, JSON.stringify(row.data)); } catch (e) {}
       refreshAllUI();
+      return true;
     }
-  }).catch(function() {});
+    return false;
+  }).catch(function() { return null; });   /* null = 网络失败：跳过本次推送，避免旧档覆盖云端 */
 }
 /* 手动「从云端恢复」：无条件覆盖本机 */
 function acctPullForce() {
   if (!sbSess) return;
   acctMsg('正在从云端恢复…');
   cloudFetch().then(function(row) {
-    if (!row || !row.data) { acctMsg('云端还没有存档', 'err'); return; }
+    if (!row || !row.data) { window.__cloudPullLock = false; acctMsg('云端还没有存档', 'err'); return; }
     if (!applySaveData(row.data)) { acctMsg('云端存档版本不兼容', 'err'); return; }
     try { localStorage.setItem(SAVE_KEY, JSON.stringify(row.data)); } catch (e) {}
     refreshAllUI();
+    window.__cloudPullLock = false;
     acctMsg('已从云端恢复（' + new Date(row.updated_at).toLocaleString('zh-CN') + '）', 'ok');
   }).catch(function(e) { acctMsg('恢复失败：' + e.message, 'err'); });
 }
@@ -10280,7 +10293,7 @@ function acctChangeNick() {
         method: 'PATCH', headers: hh, body: JSON.stringify({ nick: show })
       }).catch(function(){});
     }).then(function() {
-      ubSetSession(uid, nick);   /* 会话显示名同步（s1Nick 负责测试服后缀） */
+      ubSetSession(uid, nick, true);   /* W19.76：仅同步显示名，不抢占单设备锁 */
       lbPush();
       renderAcctUI();
       acctBusyManage(false);
@@ -17728,6 +17741,8 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
   }
   /* W19.41：把本机所有账号资源重置成「全新账号」的样子 */
   function __resetLocalAccount(){
+    /* W19.76：曼信回跳先清本机再拉云端，期间上锁，绝不让新号空档存档推上云端 */
+    window.__cloudPullLock = true;
     try { clearTimeout(cloudTimer); cloudPending = null; cloudBusy = false; } catch(e){}
     try { sbStoreSess(null); } catch(e){}
     try {
@@ -17777,6 +17792,7 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
         setTimeout(function(){ if (ov && ov.getAttribute('data-ban') !== '1' && typeof closeAcct === 'function') closeAcct(); }, 1200);
         if (mode === 'signup') {
           /* 注册：把这套干净的新号初始存档覆盖云端 */
+          window.__cloudPullLock = false;
           if (typeof cloudPushNow === 'function') {
             cloudPushNow().then(function(){
               if (typeof acctMsg === 'function') acctMsg('已通过曼信注册并登录：' + nick + ' · 新号初始存档已覆盖云端', 'ok');
@@ -17786,7 +17802,11 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
           /* 登录：无条件从云端覆盖本机（不看时间戳） */
           if (typeof cloudPullFirst === 'function') {
             cloudPullFirst().then(function(r){
-              if (typeof acctMsg === 'function') acctMsg(r === 'pulled' ? ('已通过曼信登录：' + nick + ' · 已载入云端存档') : ('已通过曼信登录：' + nick), 'ok');
+              if (typeof acctMsg === 'function') acctMsg(
+                r === 'pulled' ? ('已通过曼信登录：' + nick + ' · 已载入云端存档') :
+                r === 'failed' || r === 'incompat' ? ('已通过曼信登录，但云端存档读取失败，已暂停同步以防覆盖，请稍后重试') :
+                ('已通过曼信登录：' + nick),
+                (r === 'failed' || r === 'incompat') ? 'err' : 'ok');
             });
           }
         }
@@ -17795,7 +17815,9 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
   }
 })();
 
-/* ===== W19.59：S2/S3 单设备登录互踢（同一账号只允许一台设备在线） ===== */
+/* ===== W19.76：单设备登录互踢（只有「显式登录」才抢占，后台恢复/刷新先核验云端持有者） =====
+   修复 W19.59：A 设备切后台 → B 设备登录同账号 → A 回到前台时页面 1200ms 兜底无条件 claim，
+   反而把 B 踢掉、A 自己无警告。现在启动兜底与轮询只做核验，发现持有者是别的设备立即弹警告下线。 */
 (function(){
   if (window.__devAgent) return;          /* 开发者代理登录不参与互踢 */
   var ROW = 'sys:single_sess';            /* 云端保存行：{ active: { <uid>: {id,name,at,epoch,nick} } } */
@@ -17858,7 +17880,7 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     watchTimer = setInterval(checkOnce, 3500);
     setTimeout(checkOnce, 600);
   }
-  /* 本设备登录成功 → 覆盖云端持有记录（后登录者抢占，旧设备轮询发现后下线） */
+  /* 仅显式登录调用：覆盖云端持有记录（后登录者抢占，旧设备核验发现后下线） */
   function claim(uid, nick){
     if (!uid) return Promise.resolve();
     stopWatch(); claiming = true; kicked = false;
@@ -17876,6 +17898,29 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
         startWatch();
       }).catch(function(){ claiming = false; });
     }).catch(function(){ claiming = false; });
+  }
+  /* 非登录路径（页面刷新 / 后台恢复 / 老会话）：绝不抢占，先核验云端持有者 */
+  function verifyHolder(uid, nick, loc){
+    if (!uid) return Promise.resolve();
+    var myDevNow = myLocalDev();
+    return fetchRow().then(function(obj){
+      if (!obj) { setLocal(null); return; }
+      var rec = obj.active && obj.active[uid];
+      if (!rec) { claim(uid, nick); return; }
+      if (rec.id === myDevNow){
+        /* 持有者就是本设备：补齐本地凭证，不改写云端 epoch/at */
+        setLocal({ uid:uid, epoch:rec.epoch || '', at:Number(rec.at) || Date.now(), devId:myDevNow });
+        myEpoch = rec.epoch || ''; myAt = Number(rec.at) || Date.now(); myDev = myDevNow;
+        startWatch();
+        return;
+      }
+      var localAt = (loc && Number(loc.at)) || 0, recAt = Number(rec.at) || 0;
+      if (!loc || recAt >= localAt - 1500) {
+        forceLogout(uid, nick || myNickNow(), rec);
+      } else {
+        claim(uid, nick);
+      }
+    }).catch(function(){});
   }
   function showKickDialog(uid, nick, other, self){
     var old = document.getElementById('single-kick-dialog');
@@ -17904,8 +17949,9 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     try { setLocal(null); } catch(e) {}
     try { if (typeof acctSignOut === 'function') acctSignOut(); } catch(e) {}
     kicked = true; stopWatch();
+    var selfDev = myLocalDev();
     var self = myLocalDevName();
-    var tail = myDev.replace(/^dv-/i,'').slice(-4);
+    var tail = selfDev.replace(/^dv-/i,'').slice(-4);
     if (tail) self += '（#' + tail + '）';
     showKickDialog(uid, nick, devTag(rec), self);
   }
@@ -17915,8 +17961,8 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     if (!uid) { stopWatch(); return; }
     var loc = getLocal();
     if (!loc || loc.uid !== uid || loc.devId !== myLocalDev()){
-      /* 老会话升级：本设备认领为当前持有者，避免误踢 */
-      claim(uid, myNickNow()); return;
+      /* 老会话 / 无凭证：先核验云端持有者，绝不抢占 */
+      verifyHolder(uid, myNickNow(), loc); return;
     }
     myEpoch = loc.epoch || myEpoch; myAt = loc.at || myAt; myDev = loc.devId || myDev;
     checking = true;
@@ -17925,7 +17971,7 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
       if (!obj || kicked || claiming) return;
       if (myUidNow() !== uid) return;
       var rec = obj.active && obj.active[uid];
-      if (!rec) { claim(uid, myNickNow()); return; }
+      if (!rec) { verifyHolder(uid, myNickNow(), loc); return; }
       if (rec.epoch === myEpoch) return;
       if (rec.id === myDev && Number(rec.at) <= Number(myAt) + 1500) return;
       if (Number(rec.at) > Number(myAt) || rec.id !== myDev){
@@ -17933,12 +17979,13 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
       }
     }).catch(function(){ checking = false; });
   }
-  /* 所有登录路径（昵称密码 / 注册 / 曼信令牌回跳）最终都过 ubSetSession */
+  /* 所有登录路径（昵称密码 / 注册 / 曼信令牌回跳）最终都过 ubSetSession；
+     改昵称等内部调用传第三参数 true 跳过抢占 */
   if (typeof ubSetSession === 'function'){
     var _origSet = ubSetSession;
     ubSetSession = function(uid, nick){
       var r = _origSet.apply(this, arguments);
-      try { claim(uid, nick || (arguments[1] || '')); } catch(e) {}
+      if (arguments[2] !== true) { try { claim(uid, nick || (arguments[1] || '')); } catch(e) {} }
       return r;
     };
   }
@@ -17949,12 +17996,17 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
       return _origOut.apply(this, arguments);
     };
   }
-  /* 页面直接进入且已有登录态的老会话：认领并启动轮询 */
+  /* 页面直接进入且已有登录态：只核验，不抢占 */
   setTimeout(function(){
     if (window.__devAgent) return;
     var uid = myUidNow();
-    if (uid) claim(uid, myNickNow());
+    if (uid) verifyHolder(uid, myNickNow(), getLocal());
   }, 1200);
+  /* 手机切后台回前台 / 浏览器前进后退恢复：立即核验 */
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible' && myUidNow()) checkOnce();
+  });
+  window.addEventListener('pageshow', function(){ if (myUidNow()) checkOnce(); });
 })();
 
 /* __SINGLE_SESS_W1959__ */
