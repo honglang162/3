@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.78 2026-12-30 18:20';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.79 2026-12-30 18:50';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -17988,19 +17988,17 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     });
   }
   bindManxin();
-/* ===== W19.78：单设备登录互踢（同机横竖屏/换入口不误踢；只有真·另一台设备才弹警告） =====
-   W19.76 修复 A 后台→B 登录反踢 B；W19.78 修复同一台手机横竖屏旋转 / 换入口 / 清缓存后
-   生成两个不同 deviceId 被当成「两台设备」互踢，导致「没别的设备登录，这台设备却登不上」：
-   1) 同机识别：同为手机 + 屏幕宽高互换(或相同) + 30 分钟内 → 视为同一台物理设备，静默同步凭证不弹窗
-   2) 登录宽限：claim 期间与刚登录后 8 秒内，启动兜底核验不因旧云端记录把刚登录的设备踢掉
-   3) 本机无凭证的老会话：先补凭证观察，不直接判定被踢；真有另一台设备后续抢占才下线 */
+/* ===== W19.79：严格单设备登录互踢（不同 deviceId 即为不同设备，后登录踢前登录） =====
+   W19.76：只有显式登录才抢占设备锁，后台恢复/刷新先核验云端持有者，杜绝反踢；
+   W19.78：把本块前移到曼信回跳之前，让曼信登录也立即抢占并拉云端存档；
+   W19.79：收回同机宽松放行 —— 同一台手机换入口/横竖屏会产生两个 deviceId，
+   按严格单设备处理，后登录覆盖云端持有记录，旧设备一回到前台即弹警告下线。 */
 (function(){
   if (window.__devAgent) return;          /* 开发者代理登录不参与互踢 */
   var ROW = 'sys:single_sess';            /* 云端保存行：{ active: { <uid>: {id,name,at,epoch,nick} } } */
   var LKEY = 's2s3.single.claim';         /* 本机持有凭证 */
   var myEpoch = '', myAt = 0, myUid = '', myDev = '';
   var watchTimer = null, checking = false, claiming = false, kicked = false;
-  var loginGraceUntil = 0;                /* W19.78：刚登录的宽限期 */
 
   function escHtml(s){
     return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
@@ -18031,35 +18029,6 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
   }
   function setLocal(o){
     try { if (o) localStorage.setItem(LKEY, JSON.stringify(o)); else localStorage.removeItem(LKEY); } catch(e) {}
-  }
-  /* W19.78：同一台手机横竖屏旋转时 screen.width/height 会互换；换入口或清缓存会生成新 deviceId。
-     只对手机做宽松同机判定，桌面机房电脑不参与，避免同配置电脑串号。 */
-  function parseScreen(name){
-    var m = String(name || '').match(/(\d+)\s*[×xX]\s*(\d+)/);
-    return m ? [Number(m[1]), Number(m[2])] : null;
-  }
-  function mobileKind(name){
-    var s = String(name || '');
-    if (/Android/i.test(s)) return 'android';
-    if (/iPhone/i.test(s)) return 'iphone';
-    if (/iPad/i.test(s)) return 'ipad';
-    return '';
-  }
-  function samePhysical(rec, selfName, now){
-    if (!rec) return false;
-    var k1 = mobileKind(rec.name), k2 = mobileKind(selfName);
-    if (!k1 || k1 !== k2) return false;
-    var a = parseScreen(rec.name), b = parseScreen(selfName);
-    if (!a || !b) return false;
-    var sameSize = (a[0] === b[0] && a[1] === b[1]);
-    var swapped  = (a[0] === b[1] && a[1] === b[0]);
-    if (!sameSize && !swapped) return false;
-    return Math.abs(now - (Number(rec.at) || 0)) <= 30 * 60 * 1000;
-  }
-  function adoptHolder(uid, rec, myDevNow){
-    setLocal({ uid:uid, epoch:rec.epoch || '', at:Number(rec.at) || Date.now(), devId:myDevNow });
-    myEpoch = rec.epoch || ''; myAt = Number(rec.at) || Date.now(); myDev = myDevNow;
-    startWatch();
   }
   function fetchRow(){
     return sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(ROW) + '&_t=' + Date.now(), { cache:'no-store' })
@@ -18100,7 +18069,6 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
       obj.active[uid] = { id: myDev, name: myLocalDevName(), at: myAt, epoch: myEpoch, nick: nick || '' };
       return saveRow(obj).then(function(){
         setLocal({ uid: uid, epoch: myEpoch, at: myAt, devId: myDev });
-        loginGraceUntil = Date.now() + 8000;   /* W19.78：刚登录宽限，避免旧记录把本设备踢掉 */
         claiming = false;
         startWatch();
       }).catch(function(){ claiming = false; });
@@ -18108,25 +18076,21 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
   }
   /* 非登录路径（页面刷新 / 后台恢复 / 老会话）：绝不抢占，先核验云端持有者 */
   function verifyHolder(uid, nick, loc){
-    if (!uid || claiming) return Promise.resolve();   /* W19.78：登录 claim 进行中不做核验 */
+    if (!uid || claiming) return Promise.resolve();    /* 登录 claim 进行中不做核验 */
     var myDevNow = myLocalDev();
     return fetchRow().then(function(obj){
       if (!obj) { setLocal(null); return; }
       var rec = obj.active && obj.active[uid];
       if (!rec) { claim(uid, nick); return; }
-      if (rec.id === myDevNow || samePhysical(rec, myLocalDevName(), Date.now())){
-        /* 持有者就是本设备，或同一台手机横竖屏/换入口：补齐本地凭证，不改写云端 epoch/at，不弹被踢 */
-        adoptHolder(uid, rec, myDevNow);
+      if (rec.id === myDevNow){
+        /* 持有者就是本设备：补齐本地凭证，不改写云端 epoch/at */
+        setLocal({ uid:uid, epoch:rec.epoch || '', at:Number(rec.at) || Date.now(), devId:myDevNow });
+        myEpoch = rec.epoch || ''; myAt = Number(rec.at) || Date.now(); myDev = myDevNow;
+        startWatch();
         return;
       }
       var localAt = (loc && Number(loc.at)) || 0, recAt = Number(rec.at) || 0;
-      if (!loc || loc.devId !== myDevNow){
-        /* W19.78：本机无凭证（老会话 / 新入口）不直接判定被踢，先承认当前持有者并观察；
-           若之后真有另一台设备抢占，下一轮 checkOnce 依据更新的 epoch 正确下线 */
-        adoptHolder(uid, rec, myDevNow);
-        return;
-      }
-      if (recAt >= localAt - 1500) {
+      if (!loc || loc.devId !== myDevNow || recAt >= localAt - 1500) {
         forceLogout(uid, nick || myNickNow(), rec);
       } else {
         claim(uid, nick);
@@ -18183,14 +18147,8 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
       if (myUidNow() !== uid) return;
       var rec = obj.active && obj.active[uid];
       if (!rec) { verifyHolder(uid, myNickNow(), loc); return; }
-      /* W19.78：同一台手机横竖屏/换入口产生的新登录不算「其他设备」，静默同步凭证 */
-      if (samePhysical(rec, myLocalDevName(), Date.now())){
-        adoptHolder(uid, rec, myDev);
-        return;
-      }
       if (rec.epoch === myEpoch) return;
       if (rec.id === myDev && Number(rec.at) <= Number(myAt) + 1500) return;
-      if (Date.now() < loginGraceUntil) return;   /* W19.78：刚登录宽限，避免旧记录误踢 */
       if (Number(rec.at) > Number(myAt) || rec.id !== myDev){
         forceLogout(uid, myNickNow(), rec);
       }
