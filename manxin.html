@@ -9,11 +9,11 @@
 <meta http-equiv="Expires" content="0">
 <!-- W19.44：更新哨兵 —— 进入自动检测线上版本，界面提供「检测更新」按钮 -->
 <script>/* 兼容已缓存的 W19.53 旧版哨兵：让它读到相同版本号，不再反复弹窗 */
-var MX_BUILD = 'W19.74 2026-12-29 21:10';
+var MX_BUILD = 'W19.75 2026-12-30 13:20';
 </script>
 <script>/* __MX_SENTINEL_W1957__ */
 (function(){
-  var MX_CUR_BUILD = 'W19.74 2026-12-29 21:10';
+  var MX_CUR_BUILD = 'W19.75 2026-12-30 13:20';
   window.__MX_BUILD = MX_CUR_BUILD;
   var BUILD_TAG = String(MX_CUR_BUILD).split(' ')[0];
   var STATE_KEY = 'mx_update_state_v2';
@@ -455,6 +455,51 @@ body.theme-dark .au-row{color:#e8e8e8;border-color:#333}
 body.theme-dark .au-list{border-color:#333}
 body.theme-dark .au-sub{color:#888}
 body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8d8}
+/* ===== W19.75：手机横屏适配（登录页 + 授权页改左右两栏，避免表单超出屏幕被裁切） ===== */
+@media (orientation:landscape) and (max-height:620px){
+  #login-view{padding:8px;align-items:center;justify-content:center}
+  .login-card{display:flex;flex-direction:row;align-items:stretch;gap:16px;width:min(860px,100%);max-width:100%;
+    padding:14px 18px;max-height:100%;overflow:auto}
+  .login-col-left{flex:0 0 220px;width:220px;display:flex;flex-direction:column;justify-content:center;
+    border-right:1px solid #eee;padding-right:16px}
+  .login-col-right{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+  .login-head{margin-bottom:8px;gap:9px}
+  .login-icon{width:42px;height:42px;border-radius:10px}
+  .login-title{font-size:19px}
+  .login-sub{font-size:11px;margin-top:2px}
+  .login-banner{margin-bottom:0;font-size:11px;padding:7px 9px;line-height:1.45}
+  .ltabs{margin-bottom:6px;padding:3px}
+  .ltab{padding:5px 0;font-size:14px}
+  .login-card label{margin:6px 0 3px;font-size:11px}
+  .login-card input[type=text],.login-card input[type=password]{padding:7px 10px;font-size:14px}
+  #l-history{max-height:84px;margin:3px 0}
+  #l-history .eh-item{padding:6px 9px;font-size:13px}
+  .l-avatar-row{margin-top:6px;gap:8px}
+  .l-av{width:40px;height:40px}
+  .l-av-btns{gap:4px}
+  .l-av-btns label,.l-av-btns button{padding:4px 7px;font-size:11px}
+  .l-url-row{margin-top:5px}
+  .l-url-row input{padding:6px 8px!important}
+  .l-submit{margin-top:8px;padding:8px;font-size:15px}
+  .l-msg{min-height:14px;margin-top:4px;font-size:11px}
+  .l-check-update{margin:4px 0 0;padding:5px;font-size:11px}
+  .l-foot{margin-top:5px;font-size:10px}
+  /* 授权确认页横屏：左信息与账号、右允许/拒绝按钮 */
+  #auth-view{min-height:100%;overflow:auto}
+  .au-wrap{display:grid;grid-template-columns:1fr 150px;grid-template-rows:auto auto auto;column-gap:20px;
+    width:min(860px,100%);max-width:100%;margin:auto;padding:14px 20px}
+  .au-head{grid-column:1;grid-row:1;margin-bottom:0;gap:11px}
+  .au-icon{width:48px;height:48px;border-radius:11px}
+  .au-title{font-size:17px}
+  .au-title b{font-size:20px}
+  .au-sub{grid-column:1;grid-row:2;margin:4px 0 0;font-size:13px}
+  .au-list{grid-column:1;grid-row:3;margin-bottom:0}
+  .au-row{padding:9px 2px;font-size:16px}
+  .au-row .avatar,.au-plus{width:42px;height:42px;font-size:15px}
+  .au-row .au-txt .au-nick{font-size:17px}
+  .au-btns{grid-column:2;grid-row:1/4;margin-top:0;gap:8px;justify-content:center}
+  .au-btn{padding:9px;font-size:16px}
+}
 </style>
 </head>
 <body>
@@ -494,11 +539,14 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
 
 <div id="login-view">
   <div class="login-card">
+   <div class="login-col-left">
     <div class="login-head">
       <img class="login-icon" id="l-icon" src="data:image/jpeg;base64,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" alt="曼信">
       <div><div class="login-title">曼信</div><div class="login-sub">一个账号，聊天、三角形突围、沙包 AI 通用</div></div>
     </div>
     <div class="login-banner" id="l-banner"></div>
+   </div>
+   <div class="login-col-right">
     <div class="ltabs"><button class="ltab active" id="ltab-login" type="button">登录</button><button class="ltab" id="ltab-signup" type="button">注册</button></div>
     <label for="l-nick">昵称</label>
     <input id="l-nick" type="text" autocomplete="username" maxlength="20" placeholder="输入账号昵称">
@@ -516,6 +564,7 @@ body.theme-dark .au-plus,body.theme-dark .au-deny{background:#2c2c2c;color:#d8d8
     <div class="l-msg" id="l-msg"></div>
     <button class="l-check-update js-check-update" id="l-check-update" type="button">🔄 检测更新</button>
     <div class="l-foot">曼信官方账号密码由开发者持有 · 同设备登录记录仅显示本机账号</div>
+   </div>
   </div>
 </div>
 
