@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.79 2026-12-30 18:50';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.80 2026-12-30 20:00';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -843,7 +843,7 @@
   .gift-claim:hover { filter:brightness(1.08); }
   .gift-claim:disabled { background:#334155; color:#64748b; cursor:not-allowed; opacity:.75; border:1px solid #475569; filter:grayscale(1); }
   .gift-close { position:absolute; right:8px; top:4px; background:none; border:0; color:#7f8ea3; font-size:24px; cursor:pointer; }
-  #acct-overlay { position:fixed; inset:0; z-index:1400; display:none; align-items:center; justify-content:center;
+  #acct-overlay { position:fixed; inset:0; z-index:2147482000; display:none; align-items:center; justify-content:center;
     background:rgba(2,6,12,.82); padding:16px; backdrop-filter:blur(4px); }
   /* ===== W9.5：排行榜 ==== */
   .lb-big-btn { margin-top:14px; display:inline-flex; flex-direction:column; align-items:flex-start; gap:2px;
@@ -1451,7 +1451,7 @@
     background:rgba(2,6,12,.82); padding:16px; backdrop-filter:blur(4px); }
   #credits-overlay.show { display:flex; }
   /* W19.6 设备封禁弹窗 + 登录框设备账号列表 */
-  #bdev-overlay { position:fixed; inset:0; z-index:9999; display:none; align-items:center; justify-content:center;
+  #bdev-overlay { position:fixed; inset:0; z-index:2147482000; display:none; align-items:center; justify-content:center;
     background:rgba(2,6,12,.96); padding:16px; }
   #bdev-overlay.show { display:flex; }
   #bdev-panel { width:100%; max-width:520px; border:1px solid #7f1d1d; border-radius:14px;
@@ -10596,13 +10596,13 @@ function deviceName() {
 }
 /* 拉取设备档案 + 设备封禁名单（两个配置行并行） */
 function devFetch(cb) {
-  var p1 = sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(DEV_ACC_ROW), {})
+  var p1 = sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(DEV_ACC_ROW) + '&_t=' + Date.now(), { cache:'no-store' })
     .then(function(rows) {
       var d = rows && rows[0] && rows[0].data;
       if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
       DEV_CFG = (d && d.accounts) ? d : { accounts: {} };
     }).catch(function() { DEV_CFG = { accounts: {} }; });
-  var p2 = sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(DEV_BAN_ROW), {})
+  var p2 = sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent(DEV_BAN_ROW) + '&_t=' + Date.now(), { cache:'no-store' })
     .then(function(rows) {
       var d = rows && rows[0] && rows[0].data;
       if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { d = null; } }
@@ -10638,7 +10638,7 @@ function devRecordAccount(nick) {
     /* W19.12：拉到最新封禁名单后立刻自检——被封设备直接拦截，不再放行进游戏 */
     var brec = null;
     try { brec = devBanned(); } catch (e) {}
-    if (brec) { try { showDeviceBanned(brec); } catch (e) {} return false; }
+    if (brec) { try { enforceOnlineBan('device', brec); } catch (e) {} return false; }
     /* W19.38：按设备唯一 ID 去重 —— 不再按 deviceName 同名合并；
        机房同配置电脑名称/分辨率一样，同名合并会把不同电脑的记录互相覆盖。 */
     var list = (DEV_CFG.accounts[nick] || []).filter(function(d) { return d && d.id !== id; });
@@ -10700,7 +10700,7 @@ function currentBanMsg() {
 }
 /* 从游戏后端加载封禁名单（sys:banlist 存在 saves 表） */
 function banFetch(cb) {
-  sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent('sys:banlist'), {})
+  return sbApi('/rest/v1/saves?select=data&user_id=eq.' + encodeURIComponent('sys:banlist') + '&_t=' + Date.now(), { cache:'no-store' })
     .then(function(rows) {
       try {
         var d = rows && rows[0] && rows[0].data;
@@ -14434,7 +14434,7 @@ function hideIntroStartAndLockCredits() {
   function check() {
     devFetch(function() {
       var rec = devBanned();
-      if (rec) showDeviceBanned(rec);
+      if (rec) enforceOnlineBan('device', rec);
     });
   }
   function run() {
@@ -18187,6 +18187,47 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     if (document.visibilityState === 'visible' && myUidNow()) checkOnce();
   });
   window.addEventListener('pageshow', function(){ if (myUidNow()) checkOnce(); });
+})();
+
+
+/* ===== W19.80：在线实时封禁生效（账号封禁 sys:banlist + 设备封禁 sys:bandev） =====
+   修复：玩家已经在线时，开发者在控制台封禁账号或设备没有任何作用。
+   每 4 秒无缓存复查两份云端名单，命中立即中止对局、退出联机、停音乐、回主菜单，
+   再弹出不可关闭的最高优先级封禁提示；刷新/重进同样被拦截。 */
+function enforceOnlineBan(kind, rec){
+  if (window.__onlineBanActive) return;
+  window.__onlineBanActive = true;
+  try { runEnded = true; keys = {}; joy = null; aimTouch = null; mouseDown = false; firing = false; } catch(e){}
+  try { if (typeof mpLeave === 'function') mpLeave(true); } catch(e){}
+  try { if (typeof bgmStop === 'function') bgmStop(); } catch(e){}
+  try { clearTimeout(cloudTimer); cloudPending = null; } catch(e){}
+  try { if (typeof showMenu === 'function') showMenu(); } catch(e){}
+  if (kind === 'device') {
+    try { showDeviceBanned(rec); } catch(e){}
+  } else {
+    try { applyAcctGate(); } catch(e){}
+  }
+}
+(function(){
+  var busy = false, stopped = false;
+  function tick(){
+    if (stopped || busy || window.__devAgent) return;
+    if ((typeof DEV_BLOCKED !== 'undefined' && DEV_BLOCKED) || window.__onlineBanActive) { stopped = true; return; }
+    busy = true;
+    var p1 = (typeof banFetch === 'function') ? banFetch() : Promise.resolve();
+    var p2 = (typeof devFetch === 'function') ? devFetch() : Promise.resolve();
+    Promise.all([p1, p2]).then(function(){
+      busy = false;
+      var drec = null;
+      try { drec = devBanned(); } catch(e){}
+      if (drec) { enforceOnlineBan('device', drec); stopped = true; return; }
+      try {
+        if (currentBanned()) { enforceOnlineBan('account', banRecOf(sbSess.user)); stopped = true; }
+      } catch(e){}
+    }).catch(function(){ busy = false; });
+  }
+  setTimeout(tick, 1500);
+  setInterval(tick, 4000);
 })();
 
 /* __SINGLE_SESS_W1959__ */
