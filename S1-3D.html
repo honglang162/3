@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.76 2026-12-30 13:45';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.77 2026-12-30 14:00';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -10213,6 +10213,7 @@ function acctSignUp() {
     var uid = ubUuid();
     return ubCreateUser(nick, p, uid).then(function() {
       ubSetSession(uid, nick);
+      window.__cloudPullLock = false;   /* W19.77：新注册账号云端无存档，允许上传初始存档 */
       acctBusy(false);
       /* W19.23：注册时选了头像就保存到云端 */
       try { if (typeof window.__signupAvatar === 'function' && window.__signupAvatar()) saveAvatar(uid, window.__signupAvatar()); } catch (e) {}
@@ -18201,7 +18202,12 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
     var _origSet = ubSetSession;
     ubSetSession = function(uid, nick){
       var r = _origSet.apply(this, arguments);
-      if (arguments[2] !== true) { try { claim(uid, nick || (arguments[1] || '')); } catch(e) {} }
+      if (arguments[2] !== true) {
+        try { claim(uid, nick || (arguments[1] || '')); } catch(e) {}
+        /* W19.77：任何显式登录后立即上锁并拉云端，杜绝本地新号空档存档被自动同步覆盖云端 */
+        window.__cloudPullLock = true;
+        try { if (typeof cloudPullFirst === 'function') cloudPullFirst(); } catch(e) { window.__cloudPullLock = false; }
+      }
       return r;
     };
   }
