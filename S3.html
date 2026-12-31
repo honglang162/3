@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.83 2026-12-31 19:20';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.84 2026-12-31 19:30';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -11978,6 +11978,9 @@ function mpHandleBroadcast(payload) {
     mpRenderTeammateHud();
   } else if (ev === 'kill') {
     if (typeof showToast === 'function') showToast(d.nick + ' 击杀了敌人');
+  } else if (ev === 'ny_clear') {
+    /* W19.84：跨年广场 07:00 清场广播，场内玩家立即走迷失结算 */
+    if (typeof window.__nyClearForce === 'function') window.__nyClearForce();
   } else if (ev === 'voice') {
     /* W17.23：队友语音包（PCM 16kHz 单声道，约 200ms 一包） */
     if (!d || !d.id || d.id === frMe() || !d.s) return;
@@ -15127,6 +15130,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.84', t:'2026年12月31日 19:30', items:[
+    { k:'跨年广场清场', d:'北京时间 1月1日 06:55 给仍在跨年广场内的玩家弹清场预警（5分钟后清场、急速撤离否则迷失，附倒计时与顶部横幅）；07:00 整准时删除跨年广场房间与成员，滞留玩家按「迷失」结算（战利品与带入装备遗失，安全箱与房卡保底），清场后不再允许进入' }
+  ]},
   { v:'W19.83', t:'2026年12月31日 19:20', items:[
     { k:'联机开麦修复', d:'适配实时网关订阅/广播协议（subscribe/broadcast/heartbeat），修复权限已开但队友听不到声音的问题；广播回显按发送者过滤，接收端音频上下文挂起时自动唤醒重播；好友消息实时订阅同步适配' }
   ]},
