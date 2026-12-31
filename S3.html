@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.80 2026-12-30 20:00';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.83 2026-12-31 19:20';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -8714,10 +8714,16 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (et) {
     document.addEventListener(et, function () { sharedAC(); }, { passive: true });
   });
-  function playVoice(id, b64) {
+  function playVoice(id, b64, retried) {
     try {
       playAC = sharedAC();
-      if (!playAC || playAC.state === 'suspended') return;   // 还没唤醒：丢包总比无声堆积强
+      if (!playAC) return;
+      /* W19.83：接收端音频上下文挂起时主动 resume 并重播一次，
+         避免「权限都开了、队友说话听不见」 */
+      if (playAC.state === 'suspended') {
+        if (!retried) { try { playAC.resume().then(function() { playVoice(id, b64, true); }); } catch (e) {} }
+        return;
+      }
       var pcm = int16FromB64(b64);
       if (!pcm.length) return;
       var buf = playAC.createBuffer(1, pcm.length, DOWN_SR);
@@ -11183,13 +11189,14 @@ function frInitRealtime() {
     frRealtime = ws;
     var ref = 1, topic = 'realtime:fr_' + me;
     ws.onopen = function() {
-      ws.send(JSON.stringify({ topic:topic, event:'phx_join', payload:{ config:{ broadcast:{ self:false }, presence:{ key:me }, postgres_changes:[
+      /* W19.83：OhBase 实时网关订阅协议 */
+      ws.send(JSON.stringify({ type:'subscribe', channel: topic, postgres_changes:[
         { event:'INSERT', schema:'public', table:'messages', filter:'receiver=eq.' + me }
-      ] } }, ref:ref++ }));
+      ] }));
     };
     ws.onmessage = function(ev) {
       var d = null; try { d = JSON.parse(ev.data); } catch (e) { return; }
-      if (d.event === 'postgres_changes' && d.payload && d.payload.record) {
+      if ((d.type === 'postgres_changes' || d.event === 'postgres_changes') && d.payload && d.payload.record) {
         var rec = d.payload.record;
         if (rec.sender === me) return;
         var cur = frChatWith && frChatWith.id === rec.sender;
@@ -11606,28 +11613,24 @@ function mpConnect() {
   var topic = 'realtime:mp_' + MP.roomId;
   var hb = null;
   ws.onopen = function() {
-    ws.send(JSON.stringify({
-      topic: topic, event: 'phx_join', ref: ref++,
-      payload: { config: {
-        broadcast: { self: false }, presence: { key: frMe() },
-        postgres_changes: [
-          { event: '*', schema: 'public', table: 'mp_members', filter: 'room_id=eq.' + MP.roomId },
-          { event: '*', schema: 'public', table: 'mp_rooms',   filter: 'rid=eq.' + MP.roomId }
-        ]
-      } }
-    }));
-    MP.joined = true;
+    /* W19.83：OhBase 实时网关协议为 {type:'subscribe',channel}，
+       原 Phoenix {topic,event:'phx_join'} 会一直回 unknown type: undefined，
+       导致所有 WS 广播（尤其队内语音）全部失效；位置/容器/掉落因 REST 轮询兜底才没暴露 */
+    ws.send(JSON.stringify({ type: 'subscribe', channel: topic }));
     /* 心跳，防止服务端踢掉空闲连接 */
     hb = setInterval(function() {
-      try { ws.send(JSON.stringify({ topic:'phoenix', event:'heartbeat', payload:{}, ref: ref++ })); } catch (e) {}
+      try { ws.send(JSON.stringify({ type: 'heartbeat' })); } catch (e) {}
     }, 25000);
   };
   ws.onmessage = function(ev) {
     var d = null; try { d = JSON.parse(ev.data); } catch (e) { return; }
-    if (d.event === 'postgres_changes') {
+    if (d.type === 'subscribed' || (d.type === 'phx_reply' && d.payload && d.payload.status === 'ok')) {
+      MP.joined = true;
+    } else if (d.type === 'broadcast' || d.event === 'broadcast') {
+      var bd = (d.type === 'broadcast') ? d : d.payload;
+      if (bd) mpHandleBroadcast(bd);
+    } else if (d.type === 'postgres_changes' || d.event === 'postgres_changes') {
       mpHandleDbChange(d.payload);
-    } else if (d.event === 'broadcast') {
-      mpHandleBroadcast(d.payload);
     }
   };
   ws.onclose = function() {
@@ -11657,9 +11660,11 @@ function mpBroadcast(event, payload) {
     return;
   }
   try {
+    var pl = payload || {};
+    if (typeof pl === 'object') pl.from = frMe();   /* W19.83：网关回显发送者，按 from 过滤自己 */
     MP.ws.send(JSON.stringify({
-      topic: 'realtime:mp_' + MP.roomId, event: 'broadcast',
-      payload: { type: 'broadcast', event: event, payload: payload }
+      type: 'broadcast', channel: 'realtime:mp_' + MP.roomId,
+      event: event, payload: pl
     }));
     if (window.__mpDebug) console.log('[MP] 广播发送', event);
   } catch (e) {
@@ -11908,6 +11913,8 @@ function mpMirrorKeyDoor(o) {
 function mpHandleBroadcast(payload) {
   var ev = payload && payload.event, d = payload && payload.payload;
   if (!d) return;
+  /* W19.83：OhBase 广播会回显给发送者，过滤自己，避免自伤/自己打断自己 */
+  if (d.from && d.from === frMe()) return;
   /* W16.89：广播处理兜底 —— 一条坏消息不许断掉整条同步链路（onmessage 抛异常
      后所有广播都收不到了，表现就是物资/状态全部失灵） */
   try {
@@ -15120,6 +15127,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.83', t:'2026年12月31日 19:20', items:[
+    { k:'联机开麦修复', d:'适配实时网关订阅/广播协议（subscribe/broadcast/heartbeat），修复权限已开但队友听不到声音的问题；广播回显按发送者过滤，接收端音频上下文挂起时自动唤醒重播；好友消息实时订阅同步适配' }
+  ]},
   { v:'W19.70', t:'2026年12月27日 19:57', items:[
     { k:'好友分离', d:'曼信好友关系与三角洲突围彻底分离：曼信改用独立云端存储 mx:f:<uid>，游戏继续使用 friends 表，两边添加/删除好友互不影响；历史关系已完整迁移' },
     { k:'好友恢复', d:'恢复游戏内此前发出的好友申请对应好友关系，并修复「添加好友」栏因过滤函数漏写 return 导致整栏为空的问题' }
