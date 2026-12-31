@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.81 2026-12-31 17:40';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.82 2026-12-31 18:12';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -3089,7 +3089,7 @@ function mulberry32(seed) {
 function lootSeedFor(c) {
   var idx = containers.indexOf(c);
   var map = selectedMap || MAPS[0];
-  var s = (mpInRoom() ? String(MP.roomId) : 'solo') + '|' + (map.name || '') + '|' + idx + '|' + c.type;
+  var s = (mpInRoom() ? String(MP.roomId) : 'solo') + '|' + (map.name || '') + '|' + idx + '|' + c.type + (c.nyGen ? '|g' + c.nyGen : '');
   var h = 2166136261;
   for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
@@ -5232,8 +5232,10 @@ function openLoot(c) {
   document.getElementById('loot-title').textContent = c ? '搜刮 · ' + c.name : '战术背包';
   document.getElementById('container-title').textContent = c ? c.name : '容器';
   showDetail(null); renderLoot(); document.getElementById('loot-close').focus({preventScroll:true});
+  if (c && typeof window.nyBroadcastLootOpen === 'function') window.nyBroadcastLootOpen(c, true);
 }
 function closeLoot() {
+  if (activeContainer && typeof window.nyBroadcastLootOpen === 'function') window.nyBroadcastLootOpen(activeContainer, false);
   lootOpen = false; activeContainer = null; selectedItem = null; overlay.classList.remove('open'); updateDropState();
 }
 function startSearch(c) {
@@ -5277,6 +5279,7 @@ function updateSearch(dt) {
     /* W15：搜完立刻广播，全场这个箱子变「已搜刮」，进度条隐藏 */
     document.getElementById('search-fill').style.width = '0%';
     if (mpInRoom()) { mpBroadcastContainer(c); mpPushGear(); }   // W16.84：广播丢了还有 gear_json 兜底
+    if (typeof window.nyMarkContainerRefresh === 'function') window.nyMarkContainerRefresh(c);  /* W19.82：10秒后全场无人开则刷新 */
     cancelSearch(); openLoot(c);
   }
 }
@@ -6112,7 +6115,7 @@ function startNewRun() {
   mag = MAG_SIZE; reloadT = 0; fireCd = 0; shake = 0; muzzle = 0;
   bag.fill(null); RUN_BAG = [];
   carryKeycards();   /* S1 W17.8：卡包里的房卡自动算进本局（房卡必须装卡包才能刷） */
-  containers.forEach(function(c) { c.slots.fill(null); c.opened = false; });
+  containers.forEach(function(c) { c.slots.fill(null); c.opened = false; c.nyGen = 0; c.nyRefreshDue = 0; });
   populateAIs();
   setupBossRoom();     /* W17.29：每局重新 roll 绝密图 BOSS 分支 */
   refreshRunLimit();   /* W17.29：绝密图 20 分钟 / 其它 15 分钟 */
@@ -11639,6 +11642,7 @@ var MP = {
   searchLockT: 0,              // 拿到锁的时间，用于超时自动释放
   searchLockAt: 0,             // 本地记录的锁同步时间戳
   searchLockOrder: 0,          // 抢锁序号，解决两人同时按 F 的冲突
+  nyLootOpen: {},              // W19.82：远端玩家正在打开哪个容器的搜刮面板
   /* W15.1：装备同步 */
   gearColOk: true,             // mp_members.gear_json 列是否可用
   gearSendT: 0,                // 装备上传节流
@@ -11895,6 +11899,12 @@ function mpApplyContainerState(d) {
   if (!d || d.i == null) return;
   var c = containers[d.i];
   if (!c) return;
+  /* W19.82：跨年容器刷新 / 刷新倒计时同步 */
+  if (d.reset) {
+    if (typeof window.nyResetContainer === 'function') window.nyResetContainer(c, d.gen || 0, false);
+    return;
+  }
+  if (d.nyDue) c.nyRefreshDue = Math.max(c.nyRefreshDue || 0, d.nyDue);
   /* W16.88：统一走 mpAdoptContainerState —— 本地没开过直接采纳；开过的只有
      远端更空才跟着变空。WS 重连重放旧 cont 消息也不会把搬空的箱子重新填满 */
   if (d.opened) {
@@ -11965,6 +11975,7 @@ function mpMyGear() {
   var loot = [];
   /* W16.84：把我开过的箱子也塞进 gear_json —— cont 广播走 WS 经常丢，这是
      走数据库的可靠兜底：谁先开箱谁是权威，对端没开过的直接采纳，开过的不碰 */
+  if (lootOpen && activeContainer && typeof window.nyBroadcastLootOpen === 'function') window.nyBroadcastLootOpen(activeContainer, true);
   for (var ci = 0; ci < containers.length; ci++) {
     var cc = containers[ci];
     if (!cc.opened) continue;
@@ -12115,6 +12126,11 @@ function mpHandleBroadcast(payload) {
   } else if (ev === 'keyopen') {
     /* W17.36：房主刷卡开了加密房门 → 队友本地同步移除门墙（否则被隐形墙挡住进不去） */
     mpMirrorKeyDoor(d);
+  } else if (ev === 'nyl') {
+    /* W19.82：队友打开/关闭某个容器的搜刮面板 */
+    if (!d || d.id === frMe()) return;
+    MP.nyLootOpen = MP.nyLootOpen || {};
+    MP.nyLootOpen[d.id] = d.open ? { i: d.i, t: Date.now() } : null;
   } else if (ev === 'cont') {
     /* 容器状态同步：opened / 内容 / 是否正在被搜索 */
     mpApplyContainerState(d);
@@ -13654,7 +13670,7 @@ function mpStartMatch(force) {
   /* W16.89：重置 downed 上报状态 —— 开局第一拍心跳把残留的 downed=true 清掉 */
   MP.lastDownedSent = false;
   /* W15：新一局清空搜索锁状态 */
-  MP.searchLockBy = null; MP.searchLockNick = ''; MP.searchLockT = 0; MP.searchLockOrder = 0;
+  MP.searchLockBy = null; MP.searchLockNick = ''; MP.searchLockT = 0; MP.searchLockOrder = 0; MP.nyLootOpen = {};
   MP.openedDoors = [];                  /* W17.36：本局已刷开的房卡门（快照同步用） */
   MP.myHitOut = []; MP.hitSeq = 0;      /* W17.36：命中上报出站缓冲（写自己行，杜绝竞态丢命中） */
   MP.hitSeqSeen = {};                   /* 房主已消费的各队友命中序号 */
@@ -15352,6 +15368,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.82', t:'2026年12月31日 18:12', items:[
+    { k:'跨年容器刷新', d:'跨年烟花广场容器搜索完成后 10 秒自动刷新成全新容器：只有当所有玩家都没有正在搜刮、也没有开着该容器搜刮面板时才刷新，有人占用就继续等待；刷新后编号递增换全新物资，联机两端同步倒计时、占用状态与重置结果，其它地图不受影响' }
+  ]},
   { v:'W19.81', t:'2026年12月31日 17:40', items:[
     { k:'2027跨年', d:'开启跨年烟花广场、封禁其余地图（按真实北京时间 12/31 13:00 — 1/1 07:00 自动生效）；主界面顶部与跨年局内顶部均显示真实北京时间（UTC+8，逐秒走），左上角保留跨年倒计时；北京时间 1/1 00:00 整在地图内燃放烟花秀并轮播祝福语，祝福语年份由 2026 全部改为 2027' }
   ]},
@@ -17099,6 +17118,71 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   window.nyRemainSec = nyRemainSec;
   window.nyBeijingNow = bjNow;   /* W19.81：统一取真实北京时间（UTC+8） */
 
+  /* ============ W19.82：跨年广场容器 10 秒自动刷新（确认全场无人开箱才刷新）============ */
+  var NY_REFRESH_MS = 10000;
+  function nyIsNyMap() {
+    try { return !!(typeof selectedMap !== 'undefined' && selectedMap && selectedMap.id === 'newyear'); }
+    catch (e) { return false; }
+  }
+  /* 搜索完成 → 10 秒后刷新；广播给全场同步倒计时 */
+  function nyMarkContainerRefresh(c) {
+    if (!nyIsNyMap() || !c) return;
+    c.nyRefreshDue = Date.now() + NY_REFRESH_MS;
+    if (typeof mpInRoom === 'function' && mpInRoom()) {
+      mpBroadcast('cont', { i: containers.indexOf(c), nyDue: c.nyRefreshDue });
+    }
+  }
+  /* 玩家打开/关闭某个容器的搜刮面板，广播给全场（判断「是否还有人正在开这个容器」） */
+  function nyBroadcastLootOpen(c, open) {
+    if (!nyIsNyMap() || typeof mpInRoom !== 'function' || !mpInRoom() || !c) return;
+    mpBroadcast('nyl', { i: containers.indexOf(c), open: !!open });
+  }
+  function nyContainerBusy(c) {
+    var idx = containers.indexOf(c);
+    if (typeof search !== 'undefined' && search && search.c === c) return true;
+    if (typeof lootOpen !== 'undefined' && lootOpen && activeContainer === c) return true;
+    /* 联机搜索锁被别人持有 = 有玩家正在搜刮 */
+    if (!mpSearchLockFree()) return true;   /* 搜索锁被别人持有 = 有人正在搜刮 */
+    /* 其它玩家正开着这个容器的搜刮面板（1.2s 心跳续命，6s 无心跳视为已离开） */
+    var others = (typeof MP !== 'undefined' && MP.nyLootOpen) || {};
+    for (var uid in others) {
+      var o = others[uid];
+      if (uid === frMe() || !o) continue;
+      if (o.i === idx && Date.now() - o.t < 6000) return true;
+    }
+    return false;
+  }
+  function nyResetContainer(c, gen, broadcast) {
+    if (!c) return;
+    if (typeof lootOpen !== 'undefined' && lootOpen && activeContainer === c) {
+      activeContainer = null;             /* 先清引用，避免 closeLoot 再发一次 nyl(open:false) */
+      if (typeof closeLoot === 'function') closeLoot();
+    }
+    c.nyGen = Math.max(c.nyGen || 0, gen || 0);
+    c.opened = false;
+    if (c.slots) c.slots.fill(null);
+    c.nyRefreshDue = 0;
+    if (typeof renderLoot === 'function' && lootOpen) renderLoot();
+    if (broadcast !== false && typeof mpInRoom === 'function' && mpInRoom()) {
+      mpBroadcast('cont', { i: containers.indexOf(c), reset: true, gen: c.nyGen });
+    }
+  }
+  function nyRefreshTick() {
+    if (!nyIsNyMap()) return;
+    for (var i = 0; i < containers.length; i++) {
+      var c = containers[i];
+      if (!c.nyRefreshDue || Date.now() < c.nyRefreshDue) continue;
+      if (nyContainerBusy(c)) continue;   /* 仍有玩家正在开 → 继续等，直到全场空闲 */
+      nyResetContainer(c, (c.nyGen || 0) + 1, true);
+    }
+  }
+  window.nyContainerBusy = nyContainerBusy;
+  window.nyMarkContainerRefresh = nyMarkContainerRefresh;
+  window.nyBroadcastLootOpen = nyBroadcastLootOpen;
+  window.nyResetContainer = nyResetContainer;
+  window.nyRefreshTick = nyRefreshTick;
+
+
   /* W19.81：主界面顶部真实北京时间 + 距 2027 跨年倒计时，逐秒刷新 */
   function tickBjBanner() {
     var el = document.getElementById('bj-clock-banner');
@@ -17377,6 +17461,7 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
         return;
       }
       if (!show.running && realMidnightPassed()) { hideClock(); nyStartShow(); }
+      nyRefreshTick();   /* W19.82：跨年广场容器 10 秒自动刷新 */
     }, 200);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
