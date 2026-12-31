@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.85 2026-12-31 20:58';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.86 2026-12-31 23:45';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -9253,7 +9253,7 @@ var MAPS = [
     risk:'跨年', lootLabel:'摸啥都出金/红', starChance:0.05, aiDiff:1, newyear:true,
     lootMul:{ common:0.005, uncommon:0.01, rare:0.05, epic:0.5, legendary:60, mythic:40 },
     aiDist:{ factory:{scav:4,pmc:2,sniper:1}, depot:{scav:3,pmc:3,sniper:1}, airport:{scav:3,pmc:2,sniper:1} },
-    desc:'🧨 跨年烟花广场——全图张灯结彩，人人手持烟花枪，只会放烟花不打人。摸任何容器都狂出金/红，1月1日零点整全地图燃放跨年烟花秀。限时开放：12月31日13:00 至 1月1日07:00。' }
+    desc:'🧨 跨年烟花广场——全图张灯结彩，人人手持烟花枪，只会放烟花不打人。摸任何容器都狂出金/红，1月1日零点整全地图燃放跨年烟花秀（00:00 至 00:01，共 1 分钟）。限时开放：12月31日13:00 至 1月1日07:00。' }
 ];
 /* W16.22：按存档里记住的地图恢复选中（loadGame 在 MAPS 定义之前执行，所以在这里落地） */
 var selectedMap = MAPS.filter(function(m) { return m.id === savedMapId; })[0] || MAPS[0];
@@ -15567,6 +15567,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.86', t:'2026年12月31日 23:45', items:[
+    { k:'烟花秀时长', d:'跨年烟花秀严格按北京时间 00:00 开始、00:01 整结束（由 90 秒改为 60 秒）；到 00:01 立即收尾并提示有序撤离，00:01 后进入跨年广场不再重放烟花秀' }
+  ]},
   { v:'W19.85', t:'2026年12月31日 20:58', items:[
     { k:'全图开放', d:'取消跨年期间封禁其它地图，山地雷达站/废弃工业区/港口仓储区/暗夜封锁区全部可正常进入；跨年烟花广场排到作战区域第一位并默认选中，跨年零点烟花秀、06:55 清场预警与 07:00 清场迷失照旧' }
   ]},
@@ -17311,7 +17314,7 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   var WIN_START = { m:12, d:31, h:13 };   // 12月31日 13:00
   var WIN_END   = { m:1,  d:1,  h:7  };    // 1月1日 07:00
 
-  var SHOW_MS  = 90000;   /* 烟花秀持续 90 秒后结束 */
+  var SHOW_MS  = 60000;   /* W19.86：烟花秀北京时间 00:00 开始、00:01 整结束（60 秒） */
 
   /* W19.34：所有跨年时间判断统一按北京时间（UTC+8），不受设备/浏览器时区影响 */
   var BJ_OFFSET_MS = 8 * 3600 * 1000;
@@ -17328,9 +17331,10 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
     try { return !!(typeof selectedMap !== 'undefined' && selectedMap && selectedMap.id === 'newyear' && typeof inMenu === 'function' && !inMenu()); }
     catch (e) { return false; }
   }
+  /* W19.86：烟花秀窗口 = 北京时间 1/1 00:00:00 ~ 00:01:00（整 1 分钟） */
   function realMidnightPassed() {
     var b = bjNow();
-    return (b.getUTCMonth() === 0 && b.getUTCDate() === 1);   /* 北京时间 1/1 00:00 起 */
+    return (b.getUTCMonth() === 0 && b.getUTCDate() === 1 && b.getUTCHours() === 0 && b.getUTCMinutes() === 0);
   }
   /* W19.61：跨年剩余秒数（供 HUD 顶部「还有多久跨年」）——严格按北京时间距次年 1/1 00:00 的真实秒数逐秒走 */
   function nyRemainSec() {
@@ -17506,7 +17510,7 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   }
   function fxLoop(ts) {
     if (!show.running) return;
-    /* W19.31：烟花秀持续 90 秒后自动结束，提示玩家有序撤离（性能保护，绝不长期占用设备） */
+    /* W19.86：60 秒自然结束 / 到 00:01 整立即结束，提示有序撤离 */
     if (Date.now() - show.start > SHOW_MS) { nyStopShow(true); return; }
     var dt = 0.016;
     fxCtx.clearRect(0, 0, W, H);
@@ -17558,6 +17562,8 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   }
   function nyStartShow() {
     if (show.running) return;
+    /* W19.86：严格只在北京时间 1/1 00:00~00:01 窗口内燃放 */
+    if (!realMidnightPassed()) return;
     /* W19.31：烟花秀只在跨年地图局内触发——在地图里放烟花，绝不在大厅弹全黑界面 */
     if (!nyIsActive()) { if (typeof showToast === 'function') showToast('🧨 请进入「跨年烟花广场」地图观看跨年烟花秀'); return; }
     ensureCanvas();
@@ -17585,7 +17591,7 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
     var cd = document.getElementById('ny-countdown'); if (cd) cd.classList.remove('show');
     var clk = document.getElementById('ny-clock'); if (clk) clk.classList.remove('show');
     show.rockets.length = 0; show.sparks.length = 0;
-    /* W19.31：90 秒自然结束 → 提示有序撤离；离局主动结束不提示 */
+    /* W19.86：00:01 自然结束 → 提示有序撤离；离局主动结束不提示 */
     if (naturalEnd && typeof showToast === 'function') showToast('🎆 烟花秀结束，大家可以有序撤离');
   }
   window.nyStartShow = nyStartShow;
@@ -17781,7 +17787,8 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
         if (show.running) nyStopShow(false);
         return;
       }
-      if (!show.running && realMidnightPassed()) { hideClock(); nyStartShow(); }
+      if (show.running && !realMidnightPassed()) { nyStopShow(true); }
+      else if (!show.running && realMidnightPassed()) { hideClock(); nyStartShow(); }
       nyRefreshTick();   /* W19.82：跨年广场容器 10 秒自动刷新 */
       nyClearanceTick(); /* W19.84：06:55 清场预警 / 07:00 清场迷失 */
     }, 200);
