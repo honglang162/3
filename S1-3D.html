@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.84 2026-12-31 19:30';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.85 2026-12-31 20:58';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2199,11 +2199,11 @@ body.df-ingame #df-hud { display:block; }
         <!-- W18.6：作战区域标题放到下缘，和选图按钮在一起；上面整块只展示干员皮肤 -->
         <div class="card-title zone-title"><h2>作战区域</h2><span id="map-level-hint">Lv.1 解锁</span></div>
         <div class="map-grid" id="map-grid">
+          <button class="map-mini" type="button" data-map="4" id="map-mini-newyear">🧨 跨年烟花广场<br>限时 · 跨年</button>
           <button class="map-mini" type="button" data-map="0">山地雷达站<br>低风险</button>
           <button class="map-mini" type="button" data-map="1">废弃工业区<br>中风险</button>
           <button class="map-mini" type="button" data-map="2">港口仓储区<br>超高风险</button>
           <button class="map-mini" type="button" data-map="3" id="map-mini-night">🌙 暗夜封锁区<br>绝密 · 战备3万</button>
-          <button class="map-mini" type="button" data-map="4" id="map-mini-newyear">🧨 跨年烟花广场<br>限时 · 跨年</button>
         </div>
       </section>
 
@@ -9433,7 +9433,7 @@ function renderMapCard() {
     /* W19.31：跨年地图仅在窗口期（12/31 13:00 — 1/1 07:00）或测试模式显示，其余时间彻底隐藏 */
     if (m.newyear && !nyOn) { btn.style.display = 'none'; return; }
     btn.style.display = '';
-    var disabled = nyOn && m.id !== 'newyear';
+    var disabled = false;   /* W19.85：跨年期间全图开放，仅把跨年广场排在最前 */
     btn.classList.toggle('active', m === selectedMap);
     btn.classList.toggle('locked', disabled);
     var nyTag = m.newyear ? (nyOn ? '🧨 进行中' : '🧨 限时开放') : '';
@@ -9452,11 +9452,7 @@ function refreshLevelUI() {
 function selectMap(idx) {
   var m = MAPS[idx];
   if (!m) return false;
-  /* W19.30：跨年活动窗口内，除跨年地图外其它地图全部禁用 */
-  if (typeof nyWindowActive === 'function' && nyWindowActive() && m.id !== 'newyear') {
-    showToast('🧨 跨年狂欢中，其它地图暂停开放 · 前往「跨年烟花广场」一起倒计时');
-    return false;
-  }
+  /* W19.85：跨年活动窗口内全部地图均可玩，跨年广场默认排第一 */
   if (selectedMap === m) return true;   /* W17.4：等级门槛已移除 */
   selectedMap = m;
   saveGame();
@@ -9549,11 +9545,7 @@ function deployToMap(map, firstRun) {
     window.nyLobbyEnter();
     return;
   }
-  /* W19.30：跨年活动窗口内，除跨年地图外其它地图全部禁用 */
-  if (typeof nyWindowActive === 'function' && nyWindowActive() && map.id !== 'newyear') {
-    showToast('🧨 跨年狂欢中，其它地图暂停开放 · 前往「跨年烟花广场」');
-    return;
-  }
+  /* W19.85：跨年活动窗口内全部地图均可玩 */
   /* W17.4：等级门槛已移除 */
   if (!firstRun) {                                        // W16.33：装备价值门槛（首次教程局豁免）
     var gearErr2 = gearGateFail(map);
@@ -15575,6 +15567,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.85', t:'2026年12月31日 20:58', items:[
+    { k:'全图开放', d:'取消跨年期间封禁其它地图，山地雷达站/废弃工业区/港口仓储区/暗夜封锁区全部可正常进入；跨年烟花广场排到作战区域第一位并默认选中，跨年零点烟花秀、06:55 清场预警与 07:00 清场迷失照旧' }
+  ]},
   { v:'W19.84', t:'2026年12月31日 19:30', items:[
     { k:'跨年广场清场', d:'北京时间 1月1日 06:55 给仍在跨年广场内的玩家弹清场预警（5分钟后清场、急速撤离否则迷失，附倒计时与顶部横幅）；07:00 整准时删除跨年广场房间与成员，滞留玩家按「迷失」结算（战利品与带入装备遗失，安全箱与房卡保底），清场后不再允许进入' }
   ]},
