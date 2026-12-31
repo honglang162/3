@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.80 2026-12-30 20:00';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.81 2026-12-31 17:40';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2017,6 +2017,7 @@
 
 <div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="brand-name">
   <div class="start-wrap">
+  <div id="bj-clock-banner" style="display:none">🧨 北京时间 <span id="bj-clock-txt">--</span> · 距 2027 跨年 <span id="bj-remain-txt">--</span></div>
     <div class="brand-row">
       <div class="brand">
         <h1 id="brand-name">三角形突围</h1>
@@ -8489,12 +8490,13 @@ function render() {
   if (!runEnded && !player.dead && runStart) {
     var leftSec, tTxt, label, lowT;
     if (nyHud) {
-      var nySec = (typeof nyRemainSec === 'function') ? nyRemainSec() : 0;
-      var nh = Math.floor(nySec / 3600), nm = Math.floor((nySec % 3600) / 60), nss = nySec % 60;
-      label = '还有多久跨年 ';
-      /* W19.34：固定显示 时:分:秒（不足两位补零），前面始终带小时位 00: */
-      tTxt = (nh<10?'0':'')+nh + ':' + (nm<10?'0':'')+nm + ':' + (nss<10?'0':'')+nss;
-      lowT = nySec <= 60;
+      /* W19.81：跨年局顶部居中显示真实北京时间（UTC+8），逐秒走；左上角仍保留跨年倒计时 */
+      var bj = (typeof nyBeijingNow === 'function') ? nyBeijingNow() : new Date(Date.now() + 8 * 3600 * 1000);
+      var p2 = function(v){ return (v < 10 ? '0' : '') + v; };
+      label = '北京时间 ';
+      tTxt = bj.getUTCFullYear() + '-' + p2(bj.getUTCMonth() + 1) + '-' + p2(bj.getUTCDate()) +
+             ' ' + p2(bj.getUTCHours()) + ':' + p2(bj.getUTCMinutes()) + ':' + p2(bj.getUTCSeconds());
+      lowT = false;
     } else {
       leftSec = Math.max(0, Math.ceil((RUN_LIMIT_MS - (performance.now() - runStart)) / 1000));
       var mmLeft = Math.floor(leftSec / 60), ssLeft = leftSec % 60;
@@ -15350,6 +15352,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.81', t:'2026年12月31日 17:40', items:[
+    { k:'2027跨年', d:'开启跨年烟花广场、封禁其余地图（按真实北京时间 12/31 13:00 — 1/1 07:00 自动生效）；主界面顶部与跨年局内顶部均显示真实北京时间（UTC+8，逐秒走），左上角保留跨年倒计时；北京时间 1/1 00:00 整在地图内燃放烟花秀并轮播祝福语，祝福语年份由 2026 全部改为 2027' }
+  ]},
   { v:'W19.72', t:'2026年12月27日 21:05', items:[
     { k:'眼镜爆率', d:'大幅调高 S2 赛季活动 AR眼镜（VR眼镜）-1、2、3、4 的爆率：雷达图开箱额外掷 8%/8%/12%/25%（补给箱/医疗柜/武器箱/保险箱）必出 1 或 2 号，工业区同概率必出 3 或 4 号，独立判定不稀释正常物资爆率，联机同种子一致' }
   ]},
@@ -17016,6 +17021,15 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   transform:translate(-50%,-50%) rotate(90deg)!important;
   transform-origin:center center!important;
 }
+
+/* W19.81：跨年窗口内主界面顶部真实北京时间 */
+#bj-clock-banner { position:relative; z-index:6; width:max-content; max-width:100%; margin:0 auto 8px;
+  padding:6px 16px; border:1px solid rgba(232,184,75,.6); border-radius:999px;
+  background:linear-gradient(90deg,rgba(74,13,19,.92),rgba(120,24,26,.92));
+  color:#ffe08a; font:700 13px/1.4 ui-monospace,"Noto Sans Mono CJK SC",monospace;
+  text-align:center; letter-spacing:.02em; box-shadow:0 2px 14px rgba(0,0,0,.35); }
+#bj-clock-banner span { color:#fff; }
+@media (max-width:640px) { #bj-clock-banner { font-size:11px; padding:5px 10px; } }
 </style>
 <script>
 (function(){
@@ -17083,6 +17097,22 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   window.nyWindowActive = nyWindowActive;
   window.nyIsActive = nyIsActive;
   window.nyRemainSec = nyRemainSec;
+  window.nyBeijingNow = bjNow;   /* W19.81：统一取真实北京时间（UTC+8） */
+
+  /* W19.81：主界面顶部真实北京时间 + 距 2027 跨年倒计时，逐秒刷新 */
+  function tickBjBanner() {
+    var el = document.getElementById('bj-clock-banner');
+    if (!el) return;
+    if (!nyWindowActive()) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    var b = bjNow(), p2 = function(v){ return (v < 10 ? '0' : '') + v; };
+    var t = b.getUTCFullYear() + '-' + p2(b.getUTCMonth() + 1) + '-' + p2(b.getUTCDate()) +
+            ' ' + p2(b.getUTCHours()) + ':' + p2(b.getUTCMinutes()) + ':' + p2(b.getUTCSeconds());
+    var tEl = document.getElementById('bj-clock-txt'); if (tEl) tEl.textContent = t;
+    var s = nyRemainSec(), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    var rEl = document.getElementById('bj-remain-txt');
+    if (rEl) rEl.textContent = (s <= 0 ? '已跨年 · 2027 新年快乐' : p2(h) + ':' + p2(m) + ':' + p2(ss));
+  }
 
   /* ---------- 烟花特效（世界坐标粒子，走游戏主循环对象池） ---------- */
   var NY_COLORS = ['#ff4d4f','#ffd166','#ffe08a','#4ade80','#60a5fa','#c084fc','#f472b6','#ffffff'];
@@ -17202,14 +17232,14 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
     show.raf = requestAnimationFrame(fxLoop);
   }
 
-  var WORDS = ['2026 新年快乐','恭喜发财 · 万事如意','跨年快乐 · 岁岁平安','三角形突围 祝您新年大吉'];
+  var WORDS = ['2027 新年快乐','恭喜发财 · 万事如意','跨年快乐 · 岁岁平安','三角形突围 祝您新年大吉'];
   function showWordsLoop() {
     var idx = 0;
     function step() {
       var big = document.getElementById('ny-words-big');
       var sub = document.getElementById('ny-words-sub');
       if (big) { big.textContent = WORDS[idx % WORDS.length]; big.style.animation = 'none'; void big.offsetWidth; big.style.animation = ''; }
-      if (sub) sub.textContent = 'HAPPY NEW YEAR · 2026';
+      if (sub) sub.textContent = 'HAPPY NEW YEAR · 2027';
       idx++;
     }
     step();
@@ -17224,7 +17254,7 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
     var words = document.getElementById('ny-words');
     if (!words) {
       words = document.createElement('div'); words.id = 'ny-words';
-      words.innerHTML = '<div class="ny-big" id="ny-words-big">2026 新年快乐</div><div class="ny-sub" id="ny-words-sub">HAPPY NEW YEAR · 2026</div>';
+      words.innerHTML = '<div class="ny-big" id="ny-words-big">2027 新年快乐</div><div class="ny-sub" id="ny-words-sub">HAPPY NEW YEAR · 2027</div>';
       document.body.appendChild(words);
     }
     words.classList.add('show');
@@ -17233,7 +17263,7 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
     show.running = true; show.start = Date.now(); show.lastLaunch = 0;
     showWordsLoop();
     show.raf = requestAnimationFrame(fxLoop);
-    if (typeof showToast === 'function') showToast('🎆 跨年烟花秀开始！在地图里一起迎接 2026！');
+    if (typeof showToast === 'function') showToast('🎆 跨年烟花秀开始！在地图里一起迎接 2027！');
   }
   function nyStopShow(naturalEnd) {
     show.running = false;
@@ -17326,6 +17356,8 @@ html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown
   window.nyLobbyEnter = nyLobbyEnter;
 
   function init() {
+    tickBjBanner();
+    setInterval(tickBjBanner, 1000);
     /* 主界面进入时：跨年窗口内默认选中跨年地图 */
     if (nyWindowActive()) {
       try {
