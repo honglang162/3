@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.90 2027-01-01 16:15';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.91 2027-01-01 16:40';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -76,17 +76,17 @@
       if (manual && typeof showToast === 'function') showToast('想更新可再到设置里检测');
     });
     d.querySelector('#upd-yes').addEventListener('click', function() {
-      try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
-      location.replace(withV());
+      d.remove(); promptOpen = false;
+      fetch(withV(), { cache: 'no-store' })
+        .then(function(r){ return r.ok ? r.text() : null; })
+        .then(function(html){ if (html) applyUpdateHtml(html, newBuild); else location.replace(withV()); })
+        .catch(function(){ location.replace(withV()); });
     });
   }
-  /* W19.13：静默自动更新 —— 检测到新版后，用 no-store 抓到的新版 HTML 直接覆盖当前文档。
-     不再用 location.replace 刷新页面：PWA/软件 webview 会命中旧 HTML 缓存，导致一直停在旧版、反复弹更新。 */
-  function silentApplyUpdate(newHtml, newBuild) {
-    if (promptOpen) return;
-    promptOpen = true;
+  /* W19.63：确认更新后用 no-store 抓到的新版 HTML 直接覆盖当前文档，绕开 PWA/软件 webview 的旧缓存 */
+  function applyUpdateHtml(newHtml, newBuild) {
     try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
-    try { if (typeof showToast === 'function') showToast('发现新版本 ' + String(newBuild).split(' ')[0] + '，正在自动更新…'); } catch (e) {}
+    try { if (typeof showToast === 'function') showToast('发现新版本 ' + String(newBuild).split(' ')[0] + '，正在更新…'); } catch (e) {}
     try { history.replaceState(null, '', withV()); } catch (e) {}
     setTimeout(function () {
       try { document.open(); document.write(newHtml); document.close(); }
@@ -105,7 +105,7 @@
         if (!t) { if (manual && typeof showToast === 'function') showToast('检测失败，检查网络后重试'); return; }
         var m = t.match(/var BUILD = '([^']+)'/);
         if (m && m[1] !== BUILD) {
-          silentApplyUpdate(t, m[1]);              // W19.13：静默自动更新，直接覆盖新版HTML，彻底绕开缓存
+          showUpdatePrompt(m[1], manual);          // W19.63：恢复「发现新版本，是否现在更新」确认弹窗
         } else if (manual && typeof showToast === 'function') {
           showToast('已是最新版本（' + BUILD + '）');
         }
@@ -896,11 +896,13 @@
   .lb-big-btn.cfg:hover { border-color:#9ec9e8; background:rgba(120,170,210,.26);
     box-shadow:0 0 22px rgba(158,201,232,.25); }
   /* W19.24：组队邀请弹窗 —— 固定右侧，任意界面（商店/仓库/对局）都显示 */
+  /* W19.33：拆成「定位层 #mpinvite + 视觉卡片 .mi-card」，便于假旋转时整层旋转 */
   #mpinvite { position:fixed; z-index:3000; right:16px; top:50%; transform:translateY(-50%);
-    width:min(320px, 88vw); display:none; padding:14px 16px; border-radius:14px;
-    border:1px solid #2c6e45; background:linear-gradient(180deg,#0f2018,#0a1510);
-    box-shadow:0 18px 48px rgba(0,0,0,.75), inset 0 1px 0 rgba(134,239,172,.15); color:#d5e5f0; }
+    width:min(320px, 88vw); display:none; color:#d5e5f0; }
   #mpinvite.show { display:block; }
+  #mpinvite .mi-card { padding:14px 16px; border-radius:14px;
+    border:1px solid #2c6e45; background:linear-gradient(180deg,#0f2018,#0a1510);
+    box-shadow:0 18px 48px rgba(0,0,0,.75), inset 0 1px 0 rgba(134,239,172,.15); }
   #mpinvite .mi-head { font-size:12px; color:#86efac; letter-spacing:.1em; margin-bottom:10px; font-weight:700; }
   #mpinvite .mi-body { display:flex; gap:12px; align-items:center; }
   #mpinvite .mi-av { width:52px; height:52px; flex:0 0 auto; border-radius:50%; background-size:cover; background-position:center;
@@ -2018,10 +2020,11 @@
 
 <div id="start-screen" role="dialog" aria-modal="true" aria-labelledby="brand-name">
   <div class="start-wrap">
+  <div id="bj-clock-banner" style="display:none">🧨 北京时间 <span id="bj-clock-txt">--</span> · 距 2027 跨年 <span id="bj-remain-txt">--</span></div>
     <div class="brand-row">
       <div class="brand">
         <h1 id="brand-name">三角形突围</h1>
-        <h2 class="brand-season">S3 赛季 · 聚金 · 测试服</h2>
+        <h2 class="brand-season">S2 赛季 · 破阵</h2>
         <div class="brand-btns">
           <button id="set-open-big" class="lb-big-btn cfg" type="button">⚙️ 设置<small>画质 · 操作 · 布局</small></button>
           <button id="cat-act-open" class="lb-big-btn cat" type="button">🎁 活动<small>新手福利 · 赛季活动</small></button>
@@ -2029,7 +2032,7 @@
           <button id="pass-open" class="lb-big-btn" type="button">🎖️ 赛季通行证<small id="pass-open-sub">Lv.0 · 击杀/带出升级领奖</small></button>
           <button id="skin-open" class="lb-big-btn" type="button">🎨 图形币 · 皮肤<small id="skin-open-sub">图形币 0 · 购买外观</small></button>
           <button id="music-open" class="lb-big-btn mu" type="button">🎵 点歌模式<small id="music-open-sub">全网搜歌 · 选背景音乐</small></button>
-          <button id="apk-dl" class="lb-big-btn apk" type="button">📱 下载安装包<small id="apk-dl-sub">安卓安装包 · 点击直接下载</small></button>
+          <button id="apk-dl" class="lb-big-btn apk" type="button">📱 安卓版 · 打开仓库正式服<small id="apk-dl-sub">免安装 · 直接进游戏</small></button>
         </div>
       </div>
       <div class="profile-card">
@@ -2063,6 +2066,7 @@
         <!-- W18.6：作战区域标题放到下缘，和选图按钮在一起；上面整块只展示干员皮肤 -->
         <div class="card-title zone-title"><h2>作战区域</h2><span id="map-level-hint">Lv.1 解锁</span></div>
         <div class="map-grid" id="map-grid">
+          <button class="map-mini" type="button" data-map="4" id="map-mini-newyear">🧨 跨年烟花广场<br>限时 · 跨年</button>
           <button class="map-mini" type="button" data-map="0">山地雷达站<br>低风险</button>
           <button class="map-mini" type="button" data-map="1">废弃工业区<br>中风险</button>
           <button class="map-mini" type="button" data-map="2">港口仓储区<br>超高风险</button>
@@ -2112,7 +2116,7 @@
 <div id="pass-overlay" role="dialog" aria-modal="true" aria-labelledby="pass-title">
   <div class="s2-panel">
     <button class="acct-close" id="pass-close" type="button" aria-label="关闭">×</button>
-    <h2 id="pass-title">🎖️ 赛季通行证 · S3</h2>
+    <h2 id="pass-title">🎖️ 赛季通行证 · S2</h2>
     <div class="pass-head">
       <div>当前等级 <b id="pass-lv">Lv.0</b> / 20</div>
       <div>经验 <b id="pass-xp">0</b> xp</div>
@@ -2127,7 +2131,7 @@
 <div id="event-overlay" role="dialog" aria-modal="true" aria-labelledby="event-title">
   <div class="s2-panel">
     <button class="acct-close" id="event-close" type="button" aria-label="关闭">×</button>
-    <h2 id="event-title">🎊 赛季活动 · 新春聚金</h2>
+    <h2 id="event-title">🎊 赛季活动</h2>
     <div id="event-body"></div>
   </div>
 </div>
@@ -2391,9 +2395,7 @@ var landscapeWanted = false;          // 玩家要的是「横屏」这个状态
 var lockSupported = ('orientation' in screen) && !!screen.orientation.lock;
 
 function isPortraitMobile() {
-  /* W19.26：修复假旋转失效 —— 不再依赖 pointer:coarse（部分浏览器/内置浏览器误报 false），
-     只要竖屏(高>宽)就触发假旋转，保证游戏本体转正 */
-  return innerHeight > innerWidth;
+  return matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth;
 }
 /* 强制全屏：在用户手势里请求全屏，让游戏铺满整屏、隐藏地址栏/状态栏。
    不再做系统方向锁定 —— 做不到强制旋转，只保证全屏放大。 */
@@ -2598,8 +2600,7 @@ document.addEventListener('fullscreenchange', function() {
 });
 
 function isPortraitMobile() {
-  /* W19.26：修复假旋转失效 —— 只要竖屏(高>宽)就触发，去掉 pointer:coarse 依赖 */
-  return innerHeight > innerWidth;
+  return matchMedia('(pointer: coarse)').matches && innerHeight > innerWidth;
 }
 /* 启动即横屏：竖屏手机进入后直接把整页转横（不再等待点击），桌面/横屏设备不变
    W16.54：屏幕方向改为设置项 —— 竖屏 = 不转；跟随手机 = 怎么拿就怎么显示 */
@@ -2932,18 +2933,31 @@ var ITEM_DEFS = [
   { name:'重型胸挂', short:'重挂', rarity:'epic', value:3400, kind:'胸挂', equip:'rig', slotBonus:20, sources:['safe','ai'] },
   { name:'特勤携行具', short:'特勤挂', rarity:'legendary', value:6600, kind:'胸挂', equip:'rig', slotBonus:26, sources:['safe','ai'] },
   { name:'原型智能携行具', short:'智能挂', rarity:'mythic', value:13800, kind:'胸挂', equip:'rig', slotBonus:32, sources:['safe'] },
-  /* S3 W19.0：赛季活动「新春聚金」—— 鱼挂饰/新春红包靠猜对联和彩蛋获得；爆竹局内可摸；合成新春大红 */
-  { name:'鱼挂饰', short:'鱼挂饰', rarity:'mythic', value:3200, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
-  { name:'新春红包', short:'红包', rarity:'mythic', value:3200, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
-  { name:'普通爆竹', short:'爆竹', rarity:'epic', value:280, kind:'活动', sources:['weapon','safe'], event:true, onlySource:true },
-  { name:'精品爆竹', short:'精品炮', rarity:'mythic', value:6800, kind:'活动', sources:['weapon','safe'], event:true, onlySource:true },
-  { name:'新春大红·壮志凌云', short:'新春红', rarity:'mythic', value:128888, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
+  /* S2 W18.8：赛季活动「寻找 AR 眼镜」—— AR眼镜-1~6 全部紫色，集齐兑换大红 AR眼镜 */
+  { name:'AR眼镜-1', short:'AR镜1', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true, mapPool:'radar' },
+  { name:'AR眼镜-2', short:'AR镜2', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true, mapPool:'radar' },
+  { name:'AR眼镜-3', short:'AR镜3', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true, mapPool:'industrial' },
+  { name:'AR眼镜-4', short:'AR镜4', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true, mapPool:'industrial' },
+  { name:'AR眼镜-5', short:'AR镜5', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true, mapPool:'port' },
+  { name:'AR眼镜-6', short:'AR镜6', rarity:'epic', value:2600, kind:'活动', sources:['safe','ai'], event:true, mapPool:'port' },
+  { name:'大红AR眼镜', short:'大红AR', rarity:'mythic', value:88888, kind:'活动', sources:[], event:true, exclusive:'event', noSell:true },
   /* v3文档：赛季手办 —— 价值58888、红色、爆率极低、特定容器（加密保险箱）摸出 */
-  { name:'聚金手办', short:'手办', rarity:'mythic', value:58888, kind:'收藏品', sources:[], exclusive:'figure', figureSeason:'S3', hidden:true },
+  { name:'破阵手办', short:'手办', rarity:'mythic', value:58888, kind:'收藏品', sources:[], exclusive:'figure', figureSeason:'S2', hidden:true },
   /* 赛季绝版：历史手办仅保留仓库展示，不再掉落、不上架 */
-  { name:'破阵手办', short:'手办', rarity:'mythic', value:58888, kind:'收藏品', sources:[], exclusive:'figure', figureSeason:'S2', hidden:true, archived:true },
+  { name:'聚金手办', short:'手办', rarity:'mythic', value:58888, kind:'收藏品', sources:[], exclusive:'figure', figureSeason:'S3', hidden:true, archived:true },
   /* v3文档：东洲之心 —— 牛魔王的盒子可出，红色稀世宝石（低于东洲之星，保持其全场最贵） */
   { name:'东洲之心', short:'东洲之心', rarity:'mythic', value:38888, kind:'稀世宝石', sources:[], look:'star-gem', exclusive:'heart' },
+  /* W19.58：S2 新增 10 件物品 —— 价值全部低于东洲之星($100,000)，商店自动上架、局内可摸 */
+  { name:'破阵战术罗盘', short:'罗盘', rarity:'epic',      value:3800,  kind:'情报',     sources:['safe','ai'] },
+  { name:'夜航陀螺仪',   short:'陀螺仪', rarity:'epic',    value:5400,  kind:'电子',     sources:['supply','safe','ai'] },
+  { name:'红狼徽章',     short:'徽章', rarity:'legendary', value:7200,  kind:'收藏品',   sources:['safe','ai'] },
+  { name:'破阵加密终端', short:'终端', rarity:'legendary', value:11800, kind:'电子',     sources:['safe','ai'] },
+  { name:'东洲航海日志', short:'航海志', rarity:'legendary', value:15600, kind:'情报',   sources:['safe'] },
+  { name:'赤金勋章',     short:'赤金章', rarity:'mythic',  value:24000, kind:'收藏品',   sources:['safe'] },
+  { name:'破阵战术核心', short:'战术核', rarity:'mythic',  value:32000, kind:'绝密科技', sources:['safe','ai'] },
+  { name:'星陨合金锭',   short:'合金锭', rarity:'mythic',  value:46000, kind:'电子',     sources:['safe'] },
+  { name:'红狼工作室秘卷', short:'秘卷', rarity:'mythic',  value:58000, kind:'绝密图纸', sources:['safe'] },
+  { name:'东洲星轨仪',   short:'星轨仪', rarity:'mythic',  value:68000, kind:'稀世宝石', sources:['safe'], look:'star-gem' },
 ];
 var CONTAINER_TYPES = {   /* W16.85：全图爆率上调 —— 每箱物品数量 +1 */
   supply: { name:'补给箱', size:12, min:6, max:9, weights:{common:52,uncommon:30,rare:14,epic:3,legendary:1,mythic:0.2} },
@@ -2962,8 +2976,8 @@ AMMO_LEVELS.forEach(function(a){
     kind:'子弹', sources:['supply','weapon','safe','ai'], ammoLv:a.lv });
 });
 var STAR_ITEM = ITEM_DEFS.filter(function(d) { return d.name === '东洲之星'; })[0];
-/* 赛季手办绝版：只掉当前赛季(S3)款；历史赛季手办不再产出，但仓库已有的一直保留 */
-var CUR_FIGURE_SEASON = 'S3';
+/* 赛季手办绝版：只掉当前赛季(S2)款；历史赛季手办不再产出，但仓库已有的一直保留 */
+var CUR_FIGURE_SEASON = 'S2';
 var FIGURE_ITEM = ITEM_DEFS.filter(function(d) { return d.exclusive === 'figure' && d.figureSeason === CUR_FIGURE_SEASON; })[0];
 var HEART_ITEM  = ITEM_DEFS.filter(function(d) { return d.name === '东洲之心'; })[0];
 var KEYCARDS = ITEM_DEFS.filter(function(d) { return d.card; });      /* S1 W17.29：七种房卡（含绝密 BOSS 室房卡） */
@@ -3090,7 +3104,7 @@ function mulberry32(seed) {
 function lootSeedFor(c) {
   var idx = containers.indexOf(c);
   var map = selectedMap || MAPS[0];
-  var s = (mpInRoom() ? String(MP.roomId) : 'solo') + '|' + (map.name || '') + '|' + idx + '|' + c.type;
+  var s = (mpInRoom() ? String(MP.roomId) : 'solo') + '|' + (map.name || '') + '|' + idx + '|' + c.type + (c.nyGen ? '|g' + c.nyGen : '');
   var h = 2166136261;
   for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return h >>> 0;
@@ -3110,6 +3124,11 @@ function createItem(def) {
 }
 function randomItem(source, weights) {
   var rarity = rollRarity(weights || {common:55,uncommon:28,rare:13,epic:3,legendary:1,mythic:0.2});
+  /* W19.30：跨年地图「摸啥都出金/红」—— 任何来源的物品强制升级为传说/红色。
+     用 lootRng() 保持联机同种子两端一致；东洲之星/手办是 createItem 直出，不受影响。 */
+  if (selectedMap && selectedMap.id === 'newyear') {
+    rarity = lootRng() < 0.78 ? 'legendary' : 'mythic';
+  }
   // 除东洲之星（exclusive）与安全箱本体（不可拾取）外，所有物品都能在任意来源出，只是概率不同
   var pool = ITEM_DEFS.filter(function(d) {
     return d.rarity === rarity && !d.exclusive && !d.noSell && d.equip !== 'safebox' &&
@@ -3125,6 +3144,27 @@ function mulWeights(weights, mul) {
   var out = {}, key;
   for (key in weights) out[key] = weights[key] * (mul[key] || 1);
   return out;
+}
+/* W19.72：S2 赛季活动「寻找 AR/VR 眼镜」—— 大幅调高 AR眼镜-1~4 爆率
+   按容器类型单独掷概率、命中对应地图的眼镜（radar→1/2，industrial→3/4），
+   不稀释正常物资爆率；用 lootRng() 保持联机两端同种子一致 */
+var EV_GLASSES_CHANCE = { supply:0.08, medical:0.08, weapon:0.12, safe:0.25 };
+function evGlassBonus(c, count, indexes) {
+  if (!selectedMap) return;
+  var pairs = { radar:['AR眼镜-1','AR眼镜-2'], industrial:['AR眼镜-3','AR眼镜-4'] };
+  var pool = pairs[selectedMap.id];
+  if (!pool) return;   /* 港口图 5/6 保持原爆率 */
+  if (lootRng() >= (EV_GLASSES_CHANCE[c.type] || 0)) return;
+  var nm = pool[Math.floor(lootRng() * pool.length)];
+  var def = ITEM_DEFS.filter(function(d) { return d.name === nm; })[0];
+  if (!def) return;
+  for (var i = Math.min(count, indexes.length) - 1; i >= 0; i--) {
+    var slot = indexes[i], cur = c.slots[slot];
+    if (cur && cur.name === def.name) return;
+    if (!cur || cur.name === '东洲之星' || cur.name === '破阵手办' || cur.kind === '房卡') continue;
+    c.slots[slot] = createItem(def);
+    return;
+  }
 }
 function generateLoot(c) {
   var prevRng = LOOT_RNG;
@@ -3178,6 +3218,8 @@ function generateLoot(c) {
         if (!kcur || kcur.name !== '东洲之星') { if (kcDef) c.slots[kslot] = createItem(kcDef); break; }
       }
     }
+    /* W19.72：AR眼镜-1~4 专属爆率提升 */
+    evGlassBonus(c, count, indexes);
   } finally { LOOT_RNG = prevRng; }
 }
 
@@ -3513,7 +3555,6 @@ document.getElementById('sfx-toggle').addEventListener('click', toggleSfx);
 /* ============ W16.13：点歌模式 —— 本地曲库 + 全网搜歌点所有歌曲 ============ */
 function initBgm() {
   var TRACKS = [
-    { id: 'cny',        name: '恭喜发财 · 新春喜庆' },
     { id: 'off',        name: '关闭' },
     { id: 'bgm_lobby',  name: '拾荒假日 · 大厅' },
     { id: 'bgm_combat', name: '铁雨 · 战斗' },
@@ -3522,15 +3563,7 @@ function initBgm() {
   ];
   var LS_CUSTOM = 'bgm.custom', LS_LAST = 'bgm.track';
   var audio = null, cur = 'off', custom = null, vol = 40, pending = false;
-  /* W19.25 S3 新春：默认固定播放《恭喜发财》。用一次性标记把老玩家从旧默认曲切过来，
-     只在首次打标记时强制一次，之后尊重玩家在点歌面板的手动选择，不反复覆盖。 */
-  try {
-    if (!localStorage.getItem('cny.bgm.migrated')) {
-      localStorage.setItem(LS_LAST, 'cny');
-      localStorage.setItem('cny.bgm.migrated', '1');
-    }
-  } catch (e) {}
-  try { cur = localStorage.getItem(LS_LAST) || 'cny'; } catch (e) { cur = 'cny'; }   // W19.25：默认《恭喜发财》
+  try { cur = localStorage.getItem(LS_LAST) || 'bgm_lobby'; } catch (e) { cur = 'bgm_lobby'; }   // W16.81：默认大厅歌曲《拾荒假日》
   try { custom = JSON.parse(localStorage.getItem(LS_CUSTOM) || 'null'); } catch (e) { custom = null; }
   if (cur !== 'off' && cur !== 'local' && TRACKS.every(function(t){return t.id!==cur;})) cur = 'custom';
   if (cur === 'custom' && !custom) cur = 'off';
@@ -3764,7 +3797,9 @@ if (document.readyState === 'loading') document.addEventListener('DOMContentLoad
 else initBgm();
 
 /* ============ W5：仓库、买卖、配装、localStorage 存档 ============ */
-var SAVE_KEY = 'extractionS2.save.v1', SAVE_VER = 2;   // 测试服通用本地存档（S2/S3 共用同一账号与存档；与正式服隔离）   // W6：新存档结构（安全箱）
+var SAVE_KEY = 'extractionS1.save.v1', SAVE_VER = 2;   // W19.60：正式服本地存档（兼容迁移 S2 老存档）
+/* W19.60：S2 玩家本机老存档自动迁移到正式服 key，进度不丢 */
+(function(){ try { if(!localStorage.getItem('extractionS1.save.v1')){ var _o=localStorage.getItem('extractionS2.save.v1'); if(_o) localStorage.setItem('extractionS1.save.v1',_o); } } catch(e){} })();
 var equip = { weapon:null, armor:null, pack:null, rig:null, med:null, helmet:null, safebox:null, cardpack:null, nv:null };  // 装备实例（S1 头盔/卡包；S2 W18.4 夜视仪槽）
 /* W6.3：安全箱两格存放在 SECURE_SLOTS（见上方定义），死亡也不掉落 */
 var stash = [], money = 4500, totalRuns = 0, totalExtracts = 0, totalKills = 0, kindStats = {};
@@ -3913,9 +3948,9 @@ function saveGame() {
       /* S2 新功能存档 */
       s2x:{ gcoin:gcoin, passXp:passXp, passClaimed:passClaimed, ammoLevel:ammoLevel,
             ownedAmmo:ownedAmmo, ownedSkins:ownedSkins, activeSkin:activeSkin,
-            ev3Claimed:(typeof S2_EV !== 'undefined' ? S2_EV.claimed : 0),
-            ev3Riddle:(typeof S2_EV !== 'undefined' ? S2_EV.riddleDone : 0),
-            ev3Egg:(typeof S2_EV !== 'undefined' ? S2_EV.eggDone : 0) },
+            evClaimed:(typeof S2_EV !== 'undefined' ? S2_EV.claimed : 0),
+            evRiddle:(typeof S2_EV !== 'undefined' ? S2_EV.riddleDone : 0),
+            evEgg:(typeof S2_EV !== 'undefined' ? S2_EV.eggDone : 0) },
       ts:Date.now()
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(data));
@@ -3990,9 +4025,9 @@ function readS2x(data) {
   if (ownedSkins.indexOf(activeSkin) < 0) activeSkin = 'default';
   /* W18.8：活动进度 */
   if (typeof S2_EV !== 'undefined' && S2_EV) {
-    S2_EV.claimed = Number(x.ev3Claimed) || 0;
-    S2_EV.riddleDone = Number(x.ev3Riddle) || 0;
-    S2_EV.eggDone = Number(x.ev3Egg) || 0;
+    S2_EV.claimed = Number(x.evClaimed) || 0;
+    S2_EV.riddleDone = Number(x.evRiddle) || 0;
+    S2_EV.eggDone = Number(x.evEgg) || 0;
   }
 }
 function newSave() {
@@ -5212,8 +5247,10 @@ function openLoot(c) {
   document.getElementById('loot-title').textContent = c ? '搜刮 · ' + c.name : '战术背包';
   document.getElementById('container-title').textContent = c ? c.name : '容器';
   showDetail(null); renderLoot(); document.getElementById('loot-close').focus({preventScroll:true});
+  if (c && typeof window.nyBroadcastLootOpen === 'function') window.nyBroadcastLootOpen(c, true);
 }
 function closeLoot() {
+  if (activeContainer && typeof window.nyBroadcastLootOpen === 'function') window.nyBroadcastLootOpen(activeContainer, false);
   lootOpen = false; activeContainer = null; selectedItem = null; overlay.classList.remove('open'); updateDropState();
 }
 function startSearch(c) {
@@ -5257,6 +5294,7 @@ function updateSearch(dt) {
     /* W15：搜完立刻广播，全场这个箱子变「已搜刮」，进度条隐藏 */
     document.getElementById('search-fill').style.width = '0%';
     if (mpInRoom()) { mpBroadcastContainer(c); mpPushGear(); }   // W16.84：广播丢了还有 gear_json 兜底
+    if (typeof window.nyMarkContainerRefresh === 'function') window.nyMarkContainerRefresh(c);  /* W19.82：10秒后全场无人开则刷新 */
     cancelSearch(); openLoot(c);
   }
 }
@@ -6081,12 +6119,18 @@ function startNewRun() {
   player.x = 700; player.y = 560; player.angle = 0;   // W6：从厂区西侧入口进图
   bullets = []; parts = []; floaters = []; pickups = [];
   applyLoadoutOnRun(true);
+  /* W19.31 S2 跨年局：不穿戴任何装备——裸血 100、无护甲加成，统一手持烟花枪 */
+  if (typeof nyIsActive === 'function' && nyIsActive()) {
+    player.maxHp = 100; player.hp = 100;
+    shield = 0;
+    MAG_SIZE = 30; mag = MAG_SIZE; FIRE_GAP = 0.12; RELOAD_TIME = 0;
+  }
   player.hp = player.maxHp;
   syncBagSize(false);
   mag = MAG_SIZE; reloadT = 0; fireCd = 0; shake = 0; muzzle = 0;
   bag.fill(null); RUN_BAG = [];
   carryKeycards();   /* S1 W17.8：卡包里的房卡自动算进本局（房卡必须装卡包才能刷） */
-  containers.forEach(function(c) { c.slots.fill(null); c.opened = false; });
+  containers.forEach(function(c) { c.slots.fill(null); c.opened = false; c.nyGen = 0; c.nyRefreshDue = 0; });
   populateAIs();
   setupBossRoom();     /* W17.29：每局重新 roll 绝密图 BOSS 分支 */
   refreshRunLimit();   /* W17.29：绝密图 20 分钟 / 其它 15 分钟 */
@@ -6358,6 +6402,9 @@ addEventListener('keydown', function(e) { if (matchKey(e, 'reload')) startReload
 function startReload() { if (reloadT <= 0 && mag < MAG_SIZE && !player.dead) { reloadT = RELOAD_TIME; sfx('reload'); } }
 /* W5：护甲优先承伤，护甲值不掉（简化处理，避免额外资源循环） */
 function damagePlayer(amount) {
+  /* W19.33：救起后 5 秒无敌保护 —— 刚被队友救起不再瞬间被打倒。
+     单人局 mpReviveGuarded 恒 false，完全不受影响。 */
+  if (typeof mpReviveGuarded === 'function' && mpReviveGuarded(frMe())) return 0;
   var absorb = Math.min(shield, amount);
   shield -= absorb;
   var rest = amount - absorb;
@@ -6381,6 +6428,22 @@ function emitNoise(x, y, radius) {
 }
 
 function shoot() {
+  /* W19.30 S2 跨年地图：烟花枪 —— 不消耗子弹、无伤害、发射彩色烟花 */
+  if (typeof nyIsActive === 'function' && nyIsActive()) {
+    if (fireCd > 0) return;
+    mag--; if (mag < 0) mag = MAG_SIZE;              // 烟花枪自动续弹，不卡壳
+    fireCd = FIRE_GAP; shotsFired++;
+    var _nyc = ['#ff4d4f','#ffd166','#4ade80','#60a5fa','#c084fc','#f472b6','#fff1a8'];
+    var _col = _nyc[Math.floor(Math.random() * _nyc.length)];
+    var _a = player.angle + (Math.random() - .5) * 0.12;
+    var _sp = 620;
+    bullets.push({ x: player.x + Math.cos(player.angle) * 24, y: player.y + Math.sin(player.angle) * 24,
+      vx: Math.cos(_a) * _sp, vy: Math.sin(_a) * _sp, life: 0.9, fromEnemy: false, dmg: 0,
+      firework: true, color: _col, range: 700, flown: 0 });
+    shake = Math.min(shake + 0.6, 3); muzzle = 0.03;
+    sfx('shoot');
+    return;
+  }
   /* S2/S3：必须先装备子弹才能开火 —— 没装备（或子弹等级异常）直接拒绝 */
   if (!(ownedAmmo.indexOf(ammoLevel) >= 0)) {
     if (!shoot_noammo_warned) { shoot_noammo_warned = true; showToast('未装备子弹，无法开火！去商店购买或在局内摸到子弹后装备'); setTimeout(function(){ shoot_noammo_warned=false; }, 2500); }
@@ -7336,12 +7399,17 @@ function updateAI(a, dt) {
       a.aimT = seen ? a.aimT + dt : 0;
       if (a.fireCd <= 0 && seen && a.aimT > (a.react || 0)) {
         a.fireCd = a.fireGap;
-        var err = (Math.random() - .5) * (a.spread || 0.12);
-        var aa = a.angle + err, bs = a.bulletSpeed || 520;
-        bullets.push({ x: a.x + Math.cos(a.angle) * 24, y: a.y + Math.sin(a.angle) * 24,
-          vx: Math.cos(aa) * bs, vy: Math.sin(aa) * bs, life: 1.8, fromEnemy: true, dmg: a.dmg,
-          range: (a.attackRange || 340) + 80,
-          tgtAlly: (ct && !ct.local) ? ct.id : null });   // W14.4：这一枪打的是谁
+        if (typeof nyIsActive === 'function' && nyIsActive()) {
+          /* W19.30：跨年地图人机也换烟花枪，只往天上放烟花，不伤人 */
+          if (typeof nyAiFirework === 'function') nyAiFirework(a);
+        } else {
+          var err = (Math.random() - .5) * (a.spread || 0.12);
+          var aa = a.angle + err, bs = a.bulletSpeed || 520;
+          bullets.push({ x: a.x + Math.cos(a.angle) * 24, y: a.y + Math.sin(a.angle) * 24,
+            vx: Math.cos(aa) * bs, vy: Math.sin(aa) * bs, life: 1.8, fromEnemy: true, dmg: a.dmg,
+            range: (a.attackRange || 340) + 80,
+            tgtAlly: (ct && !ct.local) ? ct.id : null });   // W14.4：这一枪打的是谁
+        }
       }
     } else {
       moveAI(a, tgt.x, tgt.y, dt, 1);
@@ -7446,8 +7514,9 @@ function loop(now) {
       requestAnimationFrame(loop); return;   // 主菜单：战局暂停
     }
     if (mapOpen()) { syncSlideBtn(); requestAnimationFrame(loop); return; }  // 全屏地图：战局暂停
-    /* W16.67：到点「迷失」 */
-    if (!player.dead && !runEnded && runStart && (now - runStart) >= RUN_LIMIT_MS) handleRunTimeout();
+    /* W16.67：到点「迷失」—— W19.33：跨年烟花广场无对局时限，永不迷失 */
+    if (!player.dead && !runEnded && runStart && (now - runStart) >= RUN_LIMIT_MS &&
+        !(typeof nyIsActive === 'function' && nyIsActive())) handleRunTimeout();
     /* W16.89：主循环兜底 —— 任何一帧的异常（网络数据/同步边界情况）都不许杀掉
        RAF 链。之前一个未捕获异常整个游戏就永久卡死/黑屏，玩家看到的「闪退」多半是这个 */
     try { if (!player.dead && !runEnded) update(dt); else { updateFx(dt); } }
@@ -7576,6 +7645,20 @@ function update(dt) {
   /* 子弹 */
   for (var bi = bullets.length - 1; bi >= 0; bi--) {
     var b = bullets[bi];
+    /* W19.30 S2 跨年地图：所有子弹都当烟花处理 —— 无任何伤害，飞行中抛彩色火花，到期绽放 */
+    if (typeof nyIsActive === 'function' && nyIsActive() && (b.firework || b.fromEnemy)) {
+      b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+      if (typeof nyFireworkTrail === 'function') nyFireworkTrail(b);
+      if (b.life <= 0) { if (typeof nyFireworkBurst === 'function') nyFireworkBurst(b.x, b.y, b.color); bullets.splice(bi, 1); continue; }
+      for (var nwj = 0; nwj < walls.length; nwj++) {
+        var nw = walls[nwj];
+        if (b.x > nw.x && b.x < nw.x + nw.w && b.y > nw.y && b.y < nw.y + nw.h) {
+          if (typeof nyFireworkBurst === 'function') nyFireworkBurst(b.x, b.y, b.color);
+          bullets.splice(bi, 1); break;
+        }
+      }
+      continue;
+    }
     b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
     var dead = b.life <= 0;
     // W6：超出有效射程的子弹失效（步枪打不远、精确步枪打得远）
@@ -8420,29 +8503,48 @@ function render() {
     ctx.fillStyle = '#f59e0b'; ctx.fillRect(hudCx - 60, hudCy + 6, 120 * rpHud, 4);
     ctx.restore();
   }
-  /* W16.67：本局剩余时间 —— 顶部居中，最后 1 分钟变红 */
+  /* W19.32：跨年局内，顶部居中的「对局时间」替换为「还有多久跨年」 */
+  var nyHud = (typeof nyIsActive === 'function' && nyIsActive());
   if (!runEnded && !player.dead && runStart) {
-    var leftSec = Math.max(0, Math.ceil((RUN_LIMIT_MS - (performance.now() - runStart)) / 1000));
-    var mmLeft = Math.floor(leftSec / 60), ssLeft = leftSec % 60;
-    var tTxt = mmLeft + ':' + (ssLeft < 10 ? '0' + ssLeft : ssLeft);
-    var lowT = leftSec <= 60;
+    var leftSec, tTxt, label, lowT;
+    if (nyHud) {
+      /* W19.81：跨年局顶部居中显示真实北京时间（UTC+8），逐秒走；左上角仍保留跨年倒计时 */
+      var bj = (typeof nyBeijingNow === 'function') ? nyBeijingNow() : new Date(Date.now() + 8 * 3600 * 1000);
+      var p2 = function(v){ return (v < 10 ? '0' : '') + v; };
+      label = '北京时间 ';
+      tTxt = bj.getUTCFullYear() + '-' + p2(bj.getUTCMonth() + 1) + '-' + p2(bj.getUTCDate()) +
+             ' ' + p2(bj.getUTCHours()) + ':' + p2(bj.getUTCMinutes()) + ':' + p2(bj.getUTCSeconds());
+      lowT = false;
+    } else {
+      leftSec = Math.max(0, Math.ceil((RUN_LIMIT_MS - (performance.now() - runStart)) / 1000));
+      var mmLeft = Math.floor(leftSec / 60), ssLeft = leftSec % 60;
+      tTxt = mmLeft + ':' + (ssLeft < 10 ? '0' + ssLeft : ssLeft);
+      label = '';
+      lowT = leftSec <= 60;
+    }
     ctx.save();
     ctx.textAlign = 'center';
     ctx.font = 'bold 15px ui-monospace, "Noto Sans Mono CJK SC", monospace';
-    var tw = ctx.measureText(tTxt).width + 30;
+    var showTxt = label + tTxt;
+    var tw = ctx.measureText(showTxt).width + 30;
     var tcx = viewW / 2;                       // HUD 坐标基准是游戏视口，不是 canvas 像素
     ctx.fillStyle = 'rgba(8,12,20,.72)';
     ctx.fillRect(tcx - tw / 2, 10, tw, 26);
     ctx.strokeStyle = lowT ? 'rgba(248,113,113,.75)' : 'rgba(148,163,184,.35)';
     ctx.lineWidth = 1;
     ctx.strokeRect(tcx - tw / 2 + .5, 10.5, tw - 1, 25);
-    ctx.fillStyle = lowT ? '#fca5a5' : '#cbd5e1';
-    ctx.fillText(tTxt, tcx, 28);
+    ctx.fillStyle = lowT ? '#fca5a5' : (nyHud ? '#ffe08a' : '#cbd5e1');
+    ctx.fillText(showTxt, tcx, 28);
     ctx.restore();
   }
   var hudY = maxShield > 0 ? 68 : 58;
   ctx.fillStyle = '#94a3b8'; ctx.font = '12px ui-monospace, "Noto Sans Mono CJK SC", monospace';
-  ctx.fillText('存活 ' + formatRunTime(performance.now() - runStart) + ' ｜ 击杀 ' + kills +
+  var survTxt = nyHud ? ('还有多久跨年 ' + (function(){var s=(typeof nyRemainSec==='function')?nyRemainSec():0;
+      var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=s%60;
+      /* W19.34：固定显示 时:分:秒，前面始终带小时位 00: */
+      return (h<10?'0':'')+h+':'+(m<10?'0':'')+m+':'+(ss<10?'0':'')+ss;})())
+    : ('存活 ' + formatRunTime(performance.now() - runStart));
+  ctx.fillText(survTxt + ' ｜ 击杀 ' + kills +
     ' ｜ 容器 ' + containersOpened + '/' + containers.length +
     ' ｜ 背包 ' + bagCount() + '/' + BAG_SIZE + ' ｜ 战利品 $' + bagValue(), 10, hudY);
   var meds = firstEquipIt();
@@ -8672,12 +8774,22 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
   function micStart() {
     if (micOn || trying) return;
     if (!mpInRoom()) { showToast('先进组队房间再开麦'); return; }
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showToast('这个浏览器不支持麦克风'); return; }
+    /* W19.33：诊断「点了没弹权限申请」——
+       ① 非安全上下文（http/局域网IP）下浏览器不暴露 mediaDevices，根本不会弹权限；
+       ② iframe 内嵌且父页没给 allow="microphone" 时同样被拦。给出可操作提示。 */
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      var insecure = (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1');
+      if (insecure) showToast('当前网址不是安全连接(HTTPS)，浏览器不会弹出麦克风权限。请用 https 网址打开');
+      else if (window.self !== window.top) showToast('内嵌页面未开放麦克风权限，请点右上角「在浏览器打开」后再开麦');
+      else showToast('这个浏览器不支持麦克风，请换 Edge/Chrome 最新版');
+      return;
+    }
+    sharedAC();   // 用户点击手势里先唤醒音频上下文，避免采集/播放被自动播放策略挂起
     trying = true;
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function(stream) {
       trying = false;
       micStream = stream;
-      if (!sharedAC()) { trying = false; showToast('音频初始化失败'); return; }
+      if (!sharedAC()) { trying = false; try { stream.getTracks().forEach(function(t){t.stop();}); } catch(e){} showToast('音频初始化失败'); return; }
       srcNode = AC.createMediaStreamSource(stream);
       procNode = AC.createScriptProcessor(4096, 1, 1);
       var step = Math.max(1, Math.round(AC.sampleRate / DOWN_SR));
@@ -8700,9 +8812,17 @@ mapOverlay.addEventListener('click', function(e) { if (e.target === mapOverlay) 
       procNode.connect(mute); mute.connect(AC.destination);
       micOn = true; ui();
       showToast('已开麦，全队都能听到你说话（再点一次关闭）');
-    }).catch(function() {
+    }).catch(function(err) {
       trying = false;
-      showToast('麦克风打开失败（请检查权限）');
+      var nm = err && err.name;
+      if (nm === 'NotAllowedError' || nm === 'PermissionDeniedError')
+        showToast('麦克风权限被拒绝：请点地址栏左侧的锁图标 → 允许麦克风，然后重试');
+      else if (nm === 'NotFoundError' || nm === 'DevicesNotFoundError')
+        showToast('没有检测到麦克风设备，请插上耳机/麦克风后重试');
+      else if (nm === 'NotReadableError')
+        showToast('麦克风被其它程序占用（如语音软件），关闭后重试');
+      else
+        showToast('麦克风打开失败（' + (nm || '未知错误') + '），请检查浏览器权限');
     });
   }
   function micStop(notice) {
@@ -8942,6 +9062,19 @@ var keyRoomDoors = [];     /* 本局所有还没刷开的房卡门（可交互�
   KEY_ROOM_PLANS.night = (KEY_ROOM_PLANS.port || []).map(function (p) { return cp(p); });
   CARD_SWIPE_COST.night = 3;
 })();
+/* W19.30 S2 跨年地图：复用港口布局，地面改成喜庆红（跨年夜烟花广场） */
+(function () {
+  function cp(o) { var r = {}; for (var k in o) r[k] = o[k]; return r; }
+  MAP_WALL_SETS.newyear = (MAP_WALL_SETS.port || []).map(function (w) { return { x:w.x, y:w.y, w:w.w, h:w.h }; });
+  MAP_PLANS.newyear = { ground:'#4a0d13',
+    pts:(MAP_PLANS.port.pts || []).map(function (p) { return p.slice(); }),
+    types:(MAP_PLANS.port.types || []).slice() };
+  MAP_ZONE_SETS.newyear = (MAP_ZONE_SETS.port || []).map(function (z) { return cp(z); });
+  MAP_EXTRACT_SETS.newyear = (MAP_EXTRACT_SETS.port || []).map(function (e) { return cp(e); });
+  MAP_CONTAINER_SETS.newyear = (MAP_CONTAINER_SETS.port || []).slice();
+  KEY_ROOM_PLANS.newyear = (KEY_ROOM_PLANS.port || []).map(function (p) { return cp(p); });
+  CARD_SWIPE_COST.newyear = 0;   /* 跨年图房门免费开，纯图个喜庆 */
+})();
 var MAPS = [
   /* W16.22：顺序即等级门槛顺序——低风险 → 中风险 → 超高风险 */
   { id:'radar', name:'山地雷达站', gearMax:7000, unlocked:true, size:'3200 × 2000',
@@ -8964,7 +9097,13 @@ var MAPS = [
     risk:'绝密', lootLabel:'爆率极高', starChance:0.001, aiDiff:1.5, night:true,
     lootMul:{ common:0.6, uncommon:0.8, rare:2.6, epic:3.2, legendary:3.4, mythic:3.0 },
     aiDist:{ factory:{scav:4,pmc:5,sniper:2}, depot:{scav:3,pmc:5,sniper:2}, airport:{scav:3,pmc:4,sniper:2} },
-    desc:'入夜后的封锁区，能见度极低——没有夜视仪几乎看不清十米外。重兵巡逻，红货遍地，是绝密级玩家的终极舞台。' }
+    desc:'入夜后的封锁区，能见度极低——没有夜视仪几乎看不清十米外。重兵巡逻，红货遍地，是绝密级玩家的终极舞台。' },
+  /* ===== W19.30 S2 跨年地图（12/31 13:00 — 1/1 07:00 限时开放）===== */
+  { id:'newyear', name:'跨年烟花广场', gearMin:0, unlocked:true, size:'3200 × 2000',
+    risk:'跨年', lootLabel:'摸啥都出金/红', starChance:0.05, aiDiff:1, newyear:true,
+    lootMul:{ common:0.005, uncommon:0.01, rare:0.05, epic:0.5, legendary:60, mythic:40 },
+    aiDist:{ factory:{scav:4,pmc:2,sniper:1}, depot:{scav:3,pmc:3,sniper:1}, airport:{scav:3,pmc:2,sniper:1} },
+    desc:'🧨 跨年烟花广场——全图张灯结彩，人人手持烟花枪，只会放烟花不打人。摸任何容器都狂出金/红，1月1日零点整全地图燃放跨年烟花秀（00:00 至 00:01，共 1 分钟）。限时开放：12月31日13:00 至 1月1日07:00。' }
 ];
 /* W16.22：按存档里记住的地图恢复选中（loadGame 在 MAPS 定义之前执行，所以在这里落地） */
 var selectedMap = MAPS.filter(function(m) { return m.id === savedMapId; })[0] || MAPS[0];
@@ -9137,14 +9276,21 @@ function renderMapCard() {
     '<i style="color:#7dd3fc">装备 ' + gearLimitText(selectedMap) + '</i>';
   var hint = document.getElementById('map-level-hint');
   if (hint) hint.textContent = selectedMap.risk + ' · 自由进入';
+  var nyOn = (typeof nyWindowActive === 'function' && nyWindowActive());
   Array.prototype.forEach.call(document.querySelectorAll('#map-grid .map-mini'), function(btn) {
     var m = MAPS[+btn.dataset.map];
     if (!m) return;
+    /* W19.31：跨年地图仅在窗口期（12/31 13:00 — 1/1 07:00）或测试模式显示，其余时间彻底隐藏 */
+    if (m.newyear && !nyOn) { btn.style.display = 'none'; return; }
+    btn.style.display = '';
+    var disabled = false;   /* W19.85：跨年期间全图开放，仅把跨年广场排在最前 */
     btn.classList.toggle('active', m === selectedMap);
-    btn.classList.remove('locked');
-    btn.innerHTML = (m.night ? '🌙 ' : '') + m.name + '<br>' + (m.night ? '绝密 · 战备3万' : m.risk);
-    btn.title = m.name + ' · ' + m.risk + ' · 战备 ' + gearLimitText(m) + '\n' + (m.desc || '');
+    btn.classList.toggle('locked', disabled);
+    var nyTag = m.newyear ? (nyOn ? '🧨 进行中' : '🧨 限时开放') : '';
+    btn.innerHTML = (m.night ? '🌙 ' : (m.newyear ? '🧨 ' : '')) + m.name + '<br>' + (m.newyear ? nyTag : (m.night ? '绝密 · 战备3万' : m.risk));
+    btn.title = disabled ? ('跨年期间暂停开放（12/31 13:00 — 1/1 07:00）') : (m.name + ' · ' + m.risk + ' · 战备 ' + gearLimitText(m) + '\n' + (m.desc || ''));
     if (m.night) btn.style.borderColor = m === selectedMap ? '#a78bfa' : '#6d28d9';
+    if (m.newyear) btn.style.borderColor = '#e8b84b';
   });
 }
 
@@ -9156,6 +9302,7 @@ function refreshLevelUI() {
 function selectMap(idx) {
   var m = MAPS[idx];
   if (!m) return false;
+  /* W19.85：跨年活动窗口内全部地图均可玩，跨年广场默认排第一 */
   if (selectedMap === m) return true;   /* W17.4：等级门槛已移除 */
   selectedMap = m;
   saveGame();
@@ -9243,6 +9390,12 @@ function offscreenBtns() {
 /* 快速开始 / 选择地图出发：都是按当前配装立刻进局 */
 function deployToMap(map, firstRun) {
   if (!map || !map.unlocked) { showToast('该区域尚未解锁'); return; }
+  /* W19.33：跨年烟花广场 = 公共多人大厅，无需组队/随时插入/不限人数 */
+  if (map.id === 'newyear' && typeof window.nyLobbyEnter === 'function') {
+    window.nyLobbyEnter();
+    return;
+  }
+  /* W19.85：跨年活动窗口内全部地图均可玩 */
   /* W17.4：等级门槛已移除 */
   if (!firstRun) {                                        // W16.33：装备价值门槛（首次教程局豁免）
     var gearErr2 = gearGateFail(map);
@@ -9327,7 +9480,9 @@ var OLD_SB_URL = 'https://nshatkznozyhdxdvxtfq.supabase.co';   // 老后端：�
 /* OhBase 的 anon key 只读；写入用 service_role key 绕过 RLS，行为与旧 unbase 一致（游戏全程用这一把） */
 var SB_KEY = 'srv_xEXkyhfleMaRUsX6n8zUkKCVsOY';
 var OLD_SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5zaGF0a3pub3p5aGR4ZHZ4dGZxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1MDE0NjAsImV4cCI6MjEwOTA3NzQ2MH0.9A2wLsb9nu-qpkxWAPIrrkGxs9CnIQoBwYqpIKgbZAY';
-var SB_SESSION_KEY = 'extractionS2.acct.sess';   // 测试服通用登录态：S2/S3 共用同一账号，任意测试服都能登录（与正式服隔离）   // 登录态（access/refresh token）
+var SB_SESSION_KEY = 'extractionS1.acct.sess';   // W19.60：正式服登录态（兼容迁移 S2 老登录态）
+/* W19.60：S2 玩家本机登录态自动迁移，避免上线后被踢下登录 */
+(function(){ try { if(!localStorage.getItem('extractionS1.acct.sess')){ var _o=localStorage.getItem('extractionS2.acct.sess'); if(_o) localStorage.setItem('extractionS1.acct.sess',_o); } } catch(e){} })();
 var sbSess = null;            // { access_token, refresh_token, expires_at, user }
 var cloudTimer = 0, cloudBusy = false, cloudPending = null, cloudErrCount = 0;
 
@@ -9558,8 +9713,7 @@ function showDeviceAccountHistory() {
   devFetch(function() {
     var nicks = [];
     for (var nick in DEV_CFG.accounts) {
-      /* W19.17：测试服设备历史只显示测试服账号（带（测试服）后缀），不混入正式服账号 */
-      if (!/(（测试服）)$/.test(String(nick))) continue;
+      /* W19.60：正式服上线，本设备登录过的正式服账号与 S2 历史账号统一显示 */
       var arr = DEV_CFG.accounts[nick] || [];
       for (var i = 0; i < arr.length; i++) {
         if (arr[i] && arr[i].id === myId) { nicks.push(nick); break; }
@@ -9779,9 +9933,9 @@ function s1BaseNick(nick) {
     .replace(/·测试号$/, '')
     .trim();
 }
-function s1StoreNick(nick) { var b = s1BaseNick(nick); return b ? (b + '（测试服）') : b; }   /* 库内存储名：带测试服后缀 */
-function s1Nick(nick) { var b = s1BaseNick(nick); return b ? (b + '（测试服）') : b; }   /* 界面显示名：带测试服后缀 */
-function isS2Nick(nick) { return /（测试服）$/.test(String(nick || '')); }   /* W18.1：只认测试服账号（名字带后缀），把正式服玩家挡在榜单/好友/玩家列表之外 */
+function s1StoreNick(nick) { return s1BaseNick(nick); }   /* W19.60：正式服存储纯昵称，不再加（测试服）后缀 */
+function s1Nick(nick) { return String(nick || '').trim(); }   /* W19.60：按库内真实昵称显示（兼容 S2 历史带后缀账号） */
+function isS2Nick(nick) { return /（测试服）$/.test(String(nick || '')); }   /* 仅用于识别 S2 历史账号，不再做跨服隔离 */
 function ubB64(buf) { var s2 = '', u = new Uint8Array(buf); for (var i = 0; i < u.length; i++) s2 += String.fromCharCode(u[i]); return btoa(s2); }
 function ubUnb64(str) { var bin = atob(str), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
 function ubSalt() { var u = new Uint8Array(16); (crypto.getRandomValues ? crypto.getRandomValues(u) : u.forEach(function(_, i) { u[i] = Math.random() * 256 | 0; })); return ubB64(u); }
@@ -9812,9 +9966,10 @@ function ubSetSession(uid, nick) {
   sbStoreSess(sbSess);
   buildPidMap();   /* W19.21：登录后构建玩家数字ID映射（uid 绑定，改名不变） */
 }
-function ubFindUser(nick) {   /* W18.1：只查测试服账号（nick 带（测试服）后缀），与正式服账号精确隔离 */
-  return sbApi(UB_USERS + '?nick=eq.' + encodeURIComponent(s1StoreNick(nick)) + '&select=uid,nick,salt,hash&limit=1', {});
+function ubFindUserExact(nick) {
+  return sbApi(UB_USERS + '?nick=eq.' + encodeURIComponent(nick) + '&select=uid,nick,salt,hash&limit=1', {});
 }
+function ubFindUser(nick) { return ubFindUserExact(s1StoreNick(nick)); }   /* W19.63：正式服纯昵称账号，S2 遗留测试服账号已全部转正 */
 function ubCreateUser(nick, pw, uid) {
   var salt = ubSalt();
   return ubHash(pw, salt).then(function(hash) {
@@ -9876,26 +10031,27 @@ function acctSignIn() {
     afterAcctReady();
   }
   function fail(msg) { acctBusy(false); acctMsg(msg, 'err'); }
-  ubFindUser(nick).then(function(rows) {
-    if (rows && rows.length) {
-      var u = rows[0];
-      return ubHash(p, u.salt).then(function(h) {
-        if (h !== u.hash) { fail('昵称或密码错误'); return; }
-        window.__cloudPullLock = true;   /* W19.76：先上锁，拉取完成前禁止任何自动同步 */
-        ubSetSession(u.uid, u.nick);   /* W18.1：测试服独立身份，仓库/榜单/好友与正式服隔离 */
-        acctMsg('登录成功，正在拉取云端存档…', 'ok');
-        return cloudPullFirst().then(function(r) {
-          if (r === 'pulled') acctMsg('登录成功 · 已载入云端存档', 'ok');
-          else if (r === 'empty') { acctMsg('登录成功 · 云端暂无存档，本机进度将上传', 'ok'); cloudPushNow(); }
-          else acctMsg('登录成功 · 云端存档读取失败，已暂停自动同步以防覆盖，请稍后重试', 'err');
-          acctCloudRuns = totalRuns; acctCloudChecked = true;
-          renderAcctUI();
-          afterAcctReady();
-        });
+  function loginRows(rows) {
+    if (!rows || !rows.length) return Promise.resolve(false);
+    var u = rows[0];
+    return ubHash(p, u.salt).then(function(h) {
+      if (h !== u.hash) return false;
+      window.__cloudPullLock = true;   /* W19.76：先上锁，拉取完成前禁止任何自动同步 */
+      ubSetSession(u.uid, u.nick);   /* W19.60：以库内真实昵称登录，正式服账号与 S2 老账号都能用 */
+      acctMsg('登录成功，正在拉取云端存档…', 'ok');
+      return cloudPullFirst().then(function(r) {
+        if (r === 'pulled') acctMsg('登录成功 · 已载入云端存档', 'ok');
+        else if (r === 'empty') { acctMsg('登录成功 · 云端暂无存档，本机进度将上传', 'ok'); cloudPushNow(); }
+        else acctMsg('登录成功 · 云端存档读取失败，已暂停自动同步以防覆盖，请稍后重试', 'err');
+        acctCloudRuns = totalRuns; acctCloudChecked = true;
+        renderAcctUI();
+        afterAcctReady();
+        return true;
       });
-    }
-    /* W18.1：测试服账号独立 —— 表里没有就是没注册 */
-    fail('没有这个测试服账号（测试服与正式服账号完全隔离，请在测试服单独注册一个）');
+    });
+  }
+  ubFindUser(nick).then(function(rows) { return loginRows(rows); }).then(function(ok) {
+    if (!ok) fail('昵称或密码错误，或账号不存在，请先注册');
   }).catch(function(e) { fail('连接失败：' + (e.message || e)); });
 }
 function acctSignUp() {
@@ -9905,7 +10061,7 @@ function acctSignUp() {
   if (p.length < 6) { acctMsg('密码至少 6 位', 'err'); return; }
   acctBusy(true, '注册中…'); acctMsg('正在创建账号…');
   ubFindUser(nick).then(function(rows) {
-    if (rows && rows.length) { acctBusy(false); acctMsg('这个测试服昵称已被占用，换一个或直接登录', 'err'); return; }
+    if (rows && rows.length) { acctBusy(false); acctMsg('这个昵称已被占用，换一个或直接登录', 'err'); return; }
     var uid = ubUuid();
     return ubCreateUser(nick, p, uid).then(function() {
       ubSetSession(uid, nick);
@@ -9914,7 +10070,7 @@ function acctSignUp() {
       /* W19.23：注册时选了头像就保存到云端 */
       try { if (typeof window.__signupAvatar === 'function' && window.__signupAvatar()) saveAvatar(uid, window.__signupAvatar()); } catch (e) {}
       try { if (typeof window.__clearSignupAvatar === 'function') window.__clearSignupAvatar(); } catch (e) {}
-      acctMsg('注册成功，欢迎回来，' + s1Nick(nick) + '（测试服账号，与正式服完全隔离）', 'ok');
+      acctMsg('注册成功，欢迎回来，' + s1Nick(nick), 'ok');
       renderAcctUI();
       lbPush();                                // W16.72：注册完立刻进榜单，别等第一次同步
       cloudPushNow();                          // 把本机进度作为初始云端存档
@@ -10030,6 +10186,7 @@ function cloudPullFirst() {
     setAcctStatus('云端存档版本不兼容，已暂停同步以防覆盖');
     return 'incompat';
   }).catch(function() {
+    /* 拉取失败绝不放开自动同步，否则本地新号会覆盖掉老存档 */
     setAcctStatus('云端存档读取失败，已暂停同步以防覆盖，请重试');
     return 'failed';
   });
@@ -10173,7 +10330,7 @@ function acctChangePw() {
   if (p1 !== p2) { acctMsg('两次输入的新密码不一致', 'err'); return; }
   var uid = sbSess.user.id, cur = nickOf(sbSess.user);
   acctBusyManage(true); acctMsg('正在验证当前密码…');
-  ubFindUser(cur).then(function(rows) {
+  ubFindUserExact(cur).then(function(rows) {
     if (!rows || !rows.length) throw new Error('账号不存在，请重新登录');
     var u = rows[0];
     return ubHash(oldPw, u.salt).then(function(h) {
@@ -10637,7 +10794,7 @@ function lbFetch() {
   /* 多取一些，过滤掉兜底昵称后仍能凑够一屏 */
   return sbApi('/rest/v1/leaderboard?select=user_id,nick,total,money,extracts,kills,updated_at&order=total.desc,nick.asc&limit=100', {});   /* W17.16：与正式服同一份榜单 */
 }
-/* S2 排行榜规则：①物资号（昵称含物资/材料/批发/倒卖/商人）逐出榜单；②策划移入「私服专区」不占名次 */
+/* W19.58：物资号逐出榜单；策划不再单列私服专区，与普通玩家一样参与正常排名 */
 var LB_STOCK_KEYWORDS = ['物资','材料','批发','倒卖','商人','仓库号','小号物资'];
 function lbIsStockNick(nick) {
   var n = String(nick || '');
@@ -10676,19 +10833,10 @@ function lbRender(rows) {
     if (lbIsStockNick(r.nick)) return false;                 /* 物资号逐出排行榜 */
     return true;
   });
-  /* 策划单独归入私服专区，不参与主排名 */
-  var officials = rows.filter(function(r) { return lbIsOfficial(r.nick, r.user_id); });
-  var normal = rows.filter(function(r) { return !lbIsOfficial(r.nick, r.user_id); });
-  if (!normal.length && !officials.length) { empty.style.display = 'block'; return; }
+  /* W19.58：所有玩家（含策划）统一按总价值排名，不再有私服分区 */
+  if (!rows.length) { empty.style.display = 'block'; return; }
   empty.style.display = 'none';
-  normal.forEach(function(r, i) { ul.appendChild(lbRow(r, (i + 1) + '. ', ['#1','#2','#3'][i] || (i + 1))); });
-  if (officials.length) {
-    var sep = document.createElement('li');
-    sep.style.cssText = 'justify-content:center;color:#c084fc;font-size:11px;letter-spacing:.14em;padding:10px 0 4px;border-top:1px dashed #4c1d95;margin-top:6px';
-    sep.textContent = '— 策划 · 私服专区（不参与排名）—';
-    ul.appendChild(sep);
-    officials.forEach(function(r) { ul.appendChild(lbRow(r, '★ ', '私服')); });
-  }
+  rows.forEach(function(r, i) { ul.appendChild(lbRow(r, (i + 1) + '. ', ['#1','#2','#3'][i] || (i + 1))); });
 }
 function lbOpen() {
   var ov = document.getElementById('lb-overlay');
@@ -10837,7 +10985,7 @@ function nickByUid(uid) {
     .catch(function() { return ''; });
 }
 /* 跨服判定：测试服账号昵称带「（测试服）」后缀；两人必须同服才能聊天 */
-function sameServer(nickA, nickB) { return isS2Nick(nickA) === isS2Nick(nickB); }
+function sameServer(nickA, nickB) { return true; }   /* W19.60：正式服全服互通，不再按昵称后缀分服 */
 
 /* ============ W10：好友 · 私聊（Supabase 表 + Realtime 推送） ============ */
 var frFriends = [];        // [{id, nick}]
@@ -10894,6 +11042,7 @@ function frLoadFriends() {
         }).filter(function(n) {
           if (!n.id) return false;
           /* W19.42：与曼信统一账号，不再按昵称后缀隔离 */ true
+          if (isTestServerNick(n.nick)) return false;   /* W19.71：测试服账号不进正式服好友列表 */
           if (frIsHidden(n.id) || frIsBadNick(n.nick)) return false;
           if (frSeen[n.id]) return false;               // 历史重复关系行去重
           frSeen[n.id] = 1;
@@ -10966,6 +11115,8 @@ function frIsHidden(uid) {
   }
   return false;
 }
+/* W19.71：正式服与测试服账号彻底隔离 —— 昵称带「（测试服）」/「(测试服)」的账号一律不进入正式服好友、添加好友、申请与聊天 */
+function isTestServerNick(nick) { return /[（(]测试服[）)]/.test(String(nick || '')); }
 /* 无效昵称判定：空、纯空白、或前端兜底名「无名干员」「指挥官」，一律不显示在添加好友 / 排行榜 */
 function frIsBadNick(nick) {
   var n = String(nick == null ? '' : nick).trim();
@@ -10986,6 +11137,7 @@ function frLoadAll() {
       }).map(function(r) {
         return { id: r.uid || r.id, nick: s1Nick(r.nick) };     /* S1：去前缀 */
       }).filter(function(r) {
+        if (isTestServerNick(r.nick)) return false; /* W19.71：测试服账号不进正式服添加好友列表 */
         if (frIsHidden(r.id)) return false;          // 测试号黑名单（大小写不敏感）
         if (frIsBadNick(r.nick)) return false;       // 无名/空昵称账号不显示
         return r.id !== frMe();                      // 排除自己
@@ -11003,7 +11155,7 @@ function frLoadRequests() {
     var list = Array.isArray(d.list) ? d.list : [];
     /* 过滤掉已经是好友的、无效的 */
     list = list.filter(function(x) {
-      return x && x.uid && !frIsHidden(x.uid) && !frIsBadNick(x.nick) &&
+      return x && x.uid && !isTestServerNick(x.nick) && !frIsHidden(x.uid) && !frIsBadNick(x.nick) &&
              !frFriends.some(function(f) { return f.id === x.uid; });
     });
     frRequests = list;
@@ -11012,6 +11164,8 @@ function frLoadRequests() {
 /* 发送申请：写到目标的 frreq 行 */
 function frSendRequest(uid, nick, btn) {
   if (!sbSess || !uid) return;
+  /* W19.71：正式服不得与测试服账号互加好友 */
+  if (isTestServerNick(nick)) { frMsg('测试服账号不能与正式服互通', 'err'); return; }
   var me = frMe();
   if (me === uid) return;
   /* 已经是好友就不发 */
@@ -11037,6 +11191,13 @@ function frSendRequest(uid, nick, btn) {
 /* 同意申请：双向加好友，并从自己申请列表移除 */
 function frAcceptRequest(uid) {
   if (!sbSess) return;
+  /* W19.71：拦截测试服申请者，防止跨服好友关系回灌 */
+  nickByUid(uid).then(function(un) {
+    if (isTestServerNick(un)) { frMsg('测试服账号不能与正式服互通', 'err'); return; }
+    frAcceptRequestRun(uid);
+  });
+}
+function frAcceptRequestRun(uid) {
   var me = frMe();
   frAddRaw(uid).then(function(ok) {
     return frRemoveRequestEntry(uid).then(function() { return ok; });
@@ -11069,6 +11230,13 @@ var pendingReqSave = null;
 /* frAdd 的底层（不发消息，只写双向好友关系），返回 Promise<boolean> */
 function frAddRaw(uid) {
   if (!sbSess) return Promise.resolve(false);
+  /* W19.71：写库前按 uid 核验昵称，测试服账号一律拒绝 */
+  return nickByUid(uid).then(function(un) {
+    if (isTestServerNick(un)) { frMsg('测试服账号不能与正式服互通', 'err'); return false; }
+    return frAddRawRun(uid);
+  });
+}
+function frAddRawRun(uid) {
   return sbAuth().then(function(h) {
     var hh = { 'Prefer': 'return=minimal' };
     for (var k in h) hh[k] = h[k];
@@ -11368,6 +11536,7 @@ function frRenderList() {
   });
 }
 function frOpenChat(u) {
+  if (isTestServerNick(u && u.nick)) { frMsg('测试服账号不能与正式服私聊', 'err'); return; }
   frChatWith = u;
   frUnread[u.id] = 0;
   var panel = document.getElementById('fr-panel');
@@ -11487,6 +11656,7 @@ var MP = {
   searchLockT: 0,              // 拿到锁的时间，用于超时自动释放
   searchLockAt: 0,             // 本地记录的锁同步时间戳
   searchLockOrder: 0,          // 抢锁序号，解决两人同时按 F 的冲突
+  nyLootOpen: {},              // W19.82：远端玩家正在打开哪个容器的搜刮面板
   /* W15.1：装备同步 */
   gearColOk: true,             // mp_members.gear_json 列是否可用
   gearSendT: 0,                // 装备上传节流
@@ -11607,7 +11777,9 @@ function mpLeave(silent) {  var rid = MP.roomId, uid = frMe(), wasHost = mpIsHos
   MP.roomId = null; MP.code = null; MP.members = []; MP.allies = {}; MP.slot = 1;
   if (rid && sbSess) {
     sbApi('/rest/v1/mp_members?room_id=eq.' + rid + '&user_id=eq.' + uid, { method: 'DELETE' }).catch(function() {});
-    if (wasHost) {
+    /* W19.33：跨年公共大厅房主离开不解散房间（其他人还要随时插入），只删自己成员行 */
+    var _nyHallLeave = (rid === 'ny-lobby-2026');
+    if (wasHost && !_nyHallLeave) {
       sbApi('/rest/v1/mp_rooms?rid=eq.' + rid, {
         method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
         body: JSON.stringify({ status: 'closed' })
@@ -11739,6 +11911,12 @@ function mpApplyContainerState(d) {
   if (!d || d.i == null) return;
   var c = containers[d.i];
   if (!c) return;
+  /* W19.82：跨年容器刷新 / 刷新倒计时同步 */
+  if (d.reset) {
+    if (typeof window.nyResetContainer === 'function') window.nyResetContainer(c, d.gen || 0, false);
+    return;
+  }
+  if (d.nyDue) c.nyRefreshDue = Math.max(c.nyRefreshDue || 0, d.nyDue);
   /* W16.88：统一走 mpAdoptContainerState —— 本地没开过直接采纳；开过的只有
      远端更空才跟着变空。WS 重连重放旧 cont 消息也不会把搬空的箱子重新填满 */
   if (d.opened) {
@@ -11809,6 +11987,7 @@ function mpMyGear() {
   var loot = [];
   /* W16.84：把我开过的箱子也塞进 gear_json —— cont 广播走 WS 经常丢，这是
      走数据库的可靠兜底：谁先开箱谁是权威，对端没开过的直接采纳，开过的不碰 */
+  if (lootOpen && activeContainer && typeof window.nyBroadcastLootOpen === 'function') window.nyBroadcastLootOpen(activeContainer, true);
   for (var ci = 0; ci < containers.length; ci++) {
     var cc = containers[ci];
     if (!cc.opened) continue;
@@ -11961,6 +12140,11 @@ function mpHandleBroadcast(payload) {
   } else if (ev === 'keyopen') {
     /* W17.36：房主刷卡开了加密房门 → 队友本地同步移除门墙（否则被隐形墙挡住进不去） */
     mpMirrorKeyDoor(d);
+  } else if (ev === 'nyl') {
+    /* W19.82：队友打开/关闭某个容器的搜刮面板 */
+    if (!d || d.id === frMe()) return;
+    MP.nyLootOpen = MP.nyLootOpen || {};
+    MP.nyLootOpen[d.id] = d.open ? { i: d.i, t: Date.now() } : null;
   } else if (ev === 'cont') {
     /* 容器状态同步：opened / 内容 / 是否正在被搜索 */
     mpApplyContainerState(d);
@@ -12004,14 +12188,17 @@ function mpHandleBroadcast(payload) {
   } catch (e) { if (window.__mpDebug) console.warn('[MP] 广播处理异常', ev, e && e.message); }
 }
 
-/* W16.87：救起保护期 —— 救起后 4 秒内，任何「远端 downed=true」都不许把他
+/* W16.87：救起保护期 —— 救起后 5 秒内，任何「远端 downed=true」都不许把他
    打回倒地。之前被救者倒地期间每 0.12s 往表里写 downed=true，「救起」的
    downed=false 写入会被它顶回去（-997 送达前的窗口），救援者一拉取队友
-   就「又倒了」，表现就是救不起来。 */
+   就「又倒了」，表现就是救不起来。
+   W19.33：保护期 4s→5s，且 damagePlayer 内也查此保护 → 救起后 5 秒真正无敌，
+   不再「刚救起来就倒下」。 */
+var MP_REVIVE_GUARD_MS = 5000;
 function mpSetReviveGuard(id) {
   if (!id) return;
   MP.reviveGuard = MP.reviveGuard || {};
-  MP.reviveGuard[id] = Date.now() + 4000;
+  MP.reviveGuard[id] = Date.now() + MP_REVIVE_GUARD_MS;
 }
 function mpReviveGuarded(id) {
   return !!(MP.reviveGuard && MP.reviveGuard[id] && Date.now() < MP.reviveGuard[id]);
@@ -12063,10 +12250,22 @@ function mpRemoteShot(d) {
 function mpUpdateAllies(dt) {
   for (var id in MP.allies) {
     var a = MP.allies[id];
-    /* 位置线性插值，追上目标点（防止网络抖动导致瞬移） */
-    var lerp = Math.min(1, dt * 12);
-    a.x += (a.tx - a.x) * lerp;
-    a.y += (a.ty - a.y) * lerp;
+    /* W19.33：队友坐标异常保护 —— 队友本地是位置权威。
+       ① 上报点在地图外/NaN：忽略该目标点，避免队友被画到地图外/墙角；
+       ② 偏差过大（换图/传送/插值曾卡墙）：直接吸附到权威坐标，不再慢慢插值穿墙。 */
+    var _tx = a.tx, _ty = a.ty;
+    var _bad = !isFinite(_tx) || !isFinite(_ty) ||
+      (typeof WORLD !== 'undefined' && WORLD && (_tx < -400 || _ty < -400 || _tx > WORLD.w + 400 || _ty > WORLD.h + 400));
+    if (!_bad) {
+      var _gap = Math.hypot(_tx - a.x, _ty - a.y);
+      if (_gap > 240) { a.x = _tx; a.y = _ty; }   // 大偏差直接吸附
+      else {
+        /* 位置线性插值，追上目标点（防止网络抖动导致瞬移） */
+        var lerp = Math.min(1, dt * 12);
+        a.x += (_tx - a.x) * lerp;
+        a.y += (_ty - a.y) * lerp;
+      }
+    }
     /* 角度按最短弧插值 */
     var diff = a.tangle - a.angle;
     while (diff > Math.PI) diff -= 6.283;
@@ -12459,7 +12658,10 @@ function mpReportHit(e, dmg) {
   if (!aid) { var k = Object.keys(mpAiByKey); for (var i2=0;i2<k.length;i2++) if (mpAiByKey[k[i2]] === e) aid = +k[i2].slice(1); }
   if (!aid) return;
   MP.myHitOut = MP.myHitOut || [];
-  MP.myHitOut.push({ s: ++MP.hitSeq, aid: aid, dmg: Math.max(1, Math.round(dmg || 10)), t: Date.now() });
+  /* W19.33：上报带上目标坐标 —— aid 若因 AI 死亡/数组重排而错位，房主可用坐标兜底命中，
+     修「队友打不死人/锁血」。 */
+  MP.myHitOut.push({ s: ++MP.hitSeq, aid: aid, x: Math.round(e.x || 0), y: Math.round(e.y || 0),
+    dmg: Math.max(1, Math.round(dmg || 10)), t: Date.now() });
   if (MP.myHitOut.length > 60) MP.myHitOut = MP.myHitOut.slice(-60);   /* 房主 0.2s 拉一次，60 条≈12 秒缓冲，足够 */
 }
 /* W17.36：旧 mpPollHits（房主轮询自己行 hit_queue）已废弃 —— 队友命中改写各自行、
@@ -12470,6 +12672,17 @@ function mpApplyHits(h) {
   if (!h || !h.aid) return;
   var a = null;
   for (var i = 0; i < ais.length; i++) if (ais[i].aid === h.aid && ais[i].alive) { a = ais[i]; break; }
+  /* W19.33：aid 对不上（AI 死亡后数组重排、快照延迟）→ 按命中坐标兜底找最近的活 AI，
+     半径 90px 内才认，避免打空气也扣血。修「队友锁血打不死人」。 */
+  if (!a && isFinite(h.x) && isFinite(h.y)) {
+    var bestD = 90;
+    for (var j = 0; j < ais.length; j++) {
+      var aj = ais[j];
+      if (!aj.alive || aj.remote) continue;
+      var dd = Math.hypot(aj.x - h.x, aj.y - h.y);
+      if (dd < bestD) { bestD = dd; a = aj; }
+    }
+  }
   if (!a) return;
   a.hp -= Math.max(1, h.dmg || 10);
   /* W17.39：队友打掉血后立刻推快照 —— 其他队友/队友自己尽快看到血条变化，
@@ -13082,6 +13295,8 @@ function mpPollInvite() {
 function mpShowInvite(inv) {
   var box = document.getElementById('mpinvite');
   if (!box) return;
+  /* W19.33：每次显示都重新绑定按钮（防初始化时机导致绑定丢失）+ 恢复按钮结构 */
+  restoreInviteActions();
   mpInviteShown = true;
   box.classList.add('show');
   var av = document.getElementById('mi-av');
@@ -13133,16 +13348,33 @@ function mpRejectInvite() {
   mpHideInvite();
 }
 function bindInviteButtons() {
-  var y = document.getElementById('mi-yes');
-  if (y) y.addEventListener('click', mpAcceptInvite);
-  var n = document.getElementById('mi-no');
-  if (n) n.addEventListener('click', mpRejectInvite);
+  /* W19.33：改事件委托 —— 按钮被 innerHTML 重建后直接监听会失效，
+     委托到 #mpinvite 容器上，无论重建多少次都能点（修「同意/拒绝点不了卡死」） */
+  var box = document.getElementById('mpinvite');
+  if (!box || box.__vyBound) return;
+  box.__vyBound = true;
+  box.addEventListener('click', function(e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#mi-yes')) { e.preventDefault(); mpAcceptInvite(); }
+    else if (t.closest('#mi-no')) { e.preventDefault(); mpRejectInvite(); }
+  });
 }
 /* 点组队空位 → 弹出在线好友选择列表 */
 function mpOpenInvitePicker() {
   var box = document.getElementById('mpinvsel');
   var list = document.getElementById('mis-list');
   if (!box || !list) return;
+  /* W19.33：取消按钮 + 遮罩用事件委托，每次打开都确保绑定（修「点不了取消」） */
+  if (!box.__closeBound) {
+    box.__closeBound = true;
+    box.addEventListener('click', function(e) {
+      var t = e.target;
+      if (!t) return;
+      if (t.closest && t.closest('#mis-close')) { e.preventDefault(); mpCloseInvitePicker(); return; }
+      if (t === box) mpCloseInvitePicker();   // 点遮罩空白处关闭
+    });
+  }
   box.classList.add('show');
   list.innerHTML = '<div class="mis-hint">加载中…</div>';
   /* 在线且已是好友：用 frFriends + frOnline */
@@ -13455,7 +13687,7 @@ function mpStartMatch(force) {
   /* W16.89：重置 downed 上报状态 —— 开局第一拍心跳把残留的 downed=true 清掉 */
   MP.lastDownedSent = false;
   /* W15：新一局清空搜索锁状态 */
-  MP.searchLockBy = null; MP.searchLockNick = ''; MP.searchLockT = 0; MP.searchLockOrder = 0;
+  MP.searchLockBy = null; MP.searchLockNick = ''; MP.searchLockT = 0; MP.searchLockOrder = 0; MP.nyLootOpen = {};
   MP.openedDoors = [];                  /* W17.36：本局已刷开的房卡门（快照同步用） */
   MP.myHitOut = []; MP.hitSeq = 0;      /* W17.36：命中上报出站缓冲（写自己行，杜绝竞态丢命中） */
   MP.hitSeqSeen = {};                   /* 房主已消费的各队友命中序号 */
@@ -13485,10 +13717,16 @@ function mpStartMatch(force) {
   /* W16.78：队友出生点错开 —— 原来两人都在 (700,560) 精确重叠，
      看起来像「只有一个角色」，也是「看不见队友」的元凶之一 */
   if (mpInRoom() && MP.slot > 0) {
-    for (var _so = 0; _so < 6; _so++) {
-      var _sx = 700 + [44, -44, 62, -62, 84, -84][_so];
-      if (!hitWallFast(_sx, 560, player.r)) { player.x = _sx; break; }
-      if (!hitWallFast(_sx, 606, player.r)) { player.x = _sx; player.y = 606; break; }
+    /* W19.33：跨年大厅不限人数，用 slot 派生伪随机散布，避免 slot>6 时数组越界 NaN */
+    var _offs = [44, -44, 62, -62, 84, -84];
+    var _nyHall = (selectedMap && selectedMap.id === 'newyear');
+    var _tries = _nyHall ? 14 : 6;
+    for (var _so = 0; _so < _tries; _so++) {
+      var _d = _nyHall ? (((MP.slot * 37 + _so * 29) % 260) - 130) : _offs[_so % 6];
+      var _sx = 700 + _d;
+      var _sy = 560 + (_nyHall ? (((MP.slot * 17 + _so * 13) % 120) - 60) : 0);
+      if (!hitWallFast(_sx, _sy, player.r)) { player.x = _sx; player.y = _sy; break; }
+      if (!_nyHall && !hitWallFast(_sx, 606, player.r)) { player.x = _sx; player.y = 606; break; }
     }
   }
   /* W16.82：进局后复位自己的状态并关闭 joining 开局信号；
@@ -14913,14 +15151,16 @@ addEventListener('keydown', function(e) {
 
 <!-- W19.24：组队邀请弹窗（全局，任意界面显示） -->
 <div id="mpinvite" role="dialog" aria-live="polite">
-  <div class="mi-head">🎮 组队邀请</div>
-  <div class="mi-body">
-    <div class="mi-av" id="mi-av">?</div>
-    <div class="mi-txt" id="mi-txt"></div>
-  </div>
-  <div class="mi-actions" id="mi-actions">
-    <button class="mi-yes" id="mi-yes" type="button">同意</button>
-    <button class="mi-no" id="mi-no" type="button">拒绝</button>
+  <div class="mi-card">
+    <div class="mi-head">🎮 组队邀请</div>
+    <div class="mi-body">
+      <div class="mi-av" id="mi-av">?</div>
+      <div class="mi-txt" id="mi-txt"></div>
+    </div>
+    <div class="mi-actions" id="mi-actions">
+      <button class="mi-yes" id="mi-yes" type="button">同意</button>
+      <button class="mi-no" id="mi-no" type="button">拒绝</button>
+    </div>
   </div>
 </div>
 <!-- W19.24：选择在线好友邀请（点组队空位弹出） -->
@@ -14988,19 +15228,11 @@ addEventListener('keydown', function(e) {
   }
   function closeDl() { if (panel) panel.style.display = 'none'; syncPortraitPanels(); }
 
+  /* W19.91：旧内嵌 APK 里写死了被平台封禁的软件版域名，改为直接打开仓库正式服（免安装、不会失效） */
   function downloadApk() {
-    try{
-      var bin=atob(APK_B64), n=bin.length, u8=new Uint8Array(n);
-      for(var i=0;i<n;i++) u8[i]=bin.charCodeAt(i);
-      var blob=new Blob([u8],{type:'application/vnd.android.package-archive'});
-      var a=document.createElement('a');
-      a.href=URL.createObjectURL(blob);
-      a.download='三角形突围.apk';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(){ try{URL.revokeObjectURL(a.href);}catch(e){} },5000);
-      try{ showToast('安装包下载中 · 若提示「未知来源」，选择允许即可安装'); }catch(e){}
-      closeDl();
-    }catch(e){ try{ showToast('下载失败，请先用网页版游玩'); }catch(_e){} }
+    try{ showToast('正在打开仓库正式服…'); }catch(e){}
+    closeDl();
+    location.replace('https://honglang162.github.io/3/index.html');
   }
 
   /* W19.87：Windows 完整安装包下载 —— 一键原生下载（国内镜像支持断点续传）+ 可见进度面板 + 多节点分片兜底
@@ -15041,6 +15273,7 @@ addEventListener('keydown', function(e) {
       + '<button class="wd-btn primary" id="wd-m1" type="button">⬇ 直接下载完整安装包（国内镜像 1）</button>'
       + '<button class="wd-btn" id="wd-m2" type="button">⬇ 备用镜像 2 下载</button>'
       + '<button class="wd-btn" id="wd-parts-btn" type="button">🔀 改用国内 CDN 分片下载</button>'
+      + '<button class="wd-btn" id="wd-fix" type="button">🔧 已装软件版跳转修复补丁（改跳仓库）</button>'
       + '<a class="wd-btn" href="' + WIN_RELEASE + '" target="_blank" rel="noopener">🔗 官方 GitHub 下载</a>'
       + '<button class="wd-close" id="wd-close" type="button">关闭</button>'
       + '</div>';
@@ -15049,6 +15282,14 @@ addEventListener('keydown', function(e) {
     el.querySelector('#wd-m1').addEventListener('click', function(){ winDirect(WIN_MIRRORS[0]); });
     el.querySelector('#wd-m2').addEventListener('click', function(){ winDirect(WIN_MIRRORS[1]); });
     el.querySelector('#wd-parts-btn').addEventListener('click', function(){ winPartsStart(); });
+    el.querySelector('#wd-fix').addEventListener('click', function(){
+      var nm = '软件版一键更新补丁_W19.91.zip';
+      var a = document.createElement('a');
+      a.href = 'https://raw.githubusercontent.com/honglang162/3/master/' + encodeURIComponent(nm);
+      a.download = nm; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      winStatus('补丁下载中：解压后双击「一键修复.bat」，即可把已装 Windows 软件版跳转到仓库正式服。', 0);
+    });
     el.querySelector('#wd-close').addEventListener('click', function(){ el.style.display='none'; });
     return el;
   }
@@ -15261,24 +15502,59 @@ var CHANGELOG = [
   { v:'W19.87', t:'2027年1月1日 08:55', items:[
     { k:'电脑版下载', d:'修复「Windows 电脑」点击后没反应：改为点击即刻弹出下载面板并在用户手势内触发浏览器原生下载（国内镜像支持断点续传，不再被弹窗拦截）；提供镜像1/镜像2/官方GitHub与可见进度条，分片下载改为 cdn/fastly/gcore/Pages 多节点自动切换并给出明确失败提示' }
   ]},
+  { v:'W19.86', t:'2026年12月31日 23:45', items:[
+    { k:'烟花秀时长', d:'跨年烟花秀严格按北京时间 00:00 开始、00:01 整结束（由 90 秒改为 60 秒）；到 00:01 立即收尾并提示有序撤离，00:01 后进入跨年广场不再重放烟花秀' }
+  ]},
+  { v:'W19.85', t:'2026年12月31日 20:58', items:[
+    { k:'全图开放', d:'取消跨年期间封禁其它地图，山地雷达站/废弃工业区/港口仓储区/暗夜封锁区全部可正常进入；跨年烟花广场排到作战区域第一位并默认选中，跨年零点烟花秀、06:55 清场预警与 07:00 清场迷失照旧' }
+  ]},
   { v:'W19.84', t:'2026年12月31日 19:30', items:[
     { k:'跨年广场清场', d:'北京时间 1月1日 06:55 给仍在跨年广场内的玩家弹清场预警（5分钟后清场、急速撤离否则迷失，附倒计时与顶部横幅）；07:00 整准时删除跨年广场房间与成员，滞留玩家按「迷失」结算（战利品与带入装备遗失，安全箱与房卡保底），清场后不再允许进入' }
   ]},
   { v:'W19.83', t:'2026年12月31日 19:20', items:[
     { k:'联机开麦修复', d:'适配实时网关订阅/广播协议（subscribe/broadcast/heartbeat），修复权限已开但队友听不到声音的问题；广播回显按发送者过滤，接收端音频上下文挂起时自动唤醒重播；好友消息实时订阅同步适配' }
   ]},
+  { v:'W19.82', t:'2026年12月31日 18:12', items:[
+    { k:'跨年容器刷新', d:'跨年烟花广场容器搜索完成后 10 秒自动刷新成全新容器：只有当所有玩家都没有正在搜刮、也没有开着该容器搜刮面板时才刷新，有人占用就继续等待；刷新后编号递增换全新物资，联机两端同步倒计时、占用状态与重置结果，其它地图不受影响' }
+  ]},
+  { v:'W19.81', t:'2026年12月31日 17:40', items:[
+    { k:'2027跨年', d:'开启跨年烟花广场、封禁其余地图（按真实北京时间 12/31 13:00 — 1/1 07:00 自动生效）；主界面顶部与跨年局内顶部均显示真实北京时间（UTC+8，逐秒走），左上角保留跨年倒计时；北京时间 1/1 00:00 整在地图内燃放烟花秀并轮播祝福语，祝福语年份由 2026 全部改为 2027' }
+  ]},
+  { v:'W19.72', t:'2026年12月27日 21:05', items:[
+    { k:'眼镜爆率', d:'大幅调高 S2 赛季活动 AR眼镜（VR眼镜）-1、2、3、4 的爆率：雷达图开箱额外掷 8%/8%/12%/25%（补给箱/医疗柜/武器箱/保险箱）必出 1 或 2 号，工业区同概率必出 3 或 4 号，独立判定不稀释正常物资爆率，联机同种子一致' }
+  ]},
+  { v:'W19.71', t:'2026年12月27日 20:20', items:[
+    { k:'跨服隔离', d:'清理正式服好友表中混入的 4 个测试服账号（77、彦祖是我、曼巴红狼、曼巴，带「（测试服）」后缀）；正式服好友、添加好友、好友申请、私聊与加好友写入全部硬性过滤测试服账号，测试服与正式服不再互相串号' }
+  ]},
   { v:'W19.70', t:'2026年12月27日 19:57', items:[
     { k:'好友分离', d:'曼信好友关系与三角洲突围彻底分离：曼信改用独立云端存储 mx:f:<uid>，游戏继续使用 friends 表，两边添加/删除好友互不影响；历史关系已完整迁移' },
     { k:'好友恢复', d:'恢复游戏内此前发出的好友申请对应好友关系，并修复「添加好友」栏因过滤函数漏写 return 导致整栏为空的问题' }
   ]},
+  { v:'W19.64', t:'2026年12月26日 09:04', items:[
+    { k:'账号修正', d:'恢复 S3 测试服原有账号（曼巴、曼巴红狼、彦祖是我、77 等带「（测试服）」后缀账号），S3 保持不变；正式服只使用正式服账号，测试服与正式服账号彻底分离' }
+  ]},
+  { v:'W19.63', t:'2026年12月26日 09:01', items:[
+    { k:'账号分离', d:'正式服（原 S2）账号全部为正式服账号，登录与注册不再兼容/混入带「（测试服）」后缀的测试服账号；S3 测试服账号原样保留，两服账号互不干扰' },
+    { k:'更新弹窗', d:'恢复「发现新版本，是否现在更新？」确认弹窗（暂不更新 / 现在更新），不再静默自动刷新；点「现在更新」以无缓存方式载入最新版' }
+  ]},
+  { v:'W19.62', t:'2026年12月26日 08:53', items:[
+    { k:'曼信登录', d:'修复每次登录游戏都要重新登录曼信的问题：已登录曼信时直接按 uid 云端核验并自动回跳完成游戏登录，只有未登录曼信时才需要走曼信登录/注册' }
+  ]},
+  { v:'W19.61', t:'2026年12月26日 08:46', items:[
+    { k:'删除测试按钮', d:'正式服主界面删除「🧨 测试烟花秀」按钮及模拟跨年测试模式（压缩倒计时、模拟13点开图），不再能手动触发烟花秀；正式跨年烟花广场与零点烟花秀仍按真实北京时间（12月31日13:00 — 1月1日07:00 开放、1月1日零点燃放）自动生效' }
+  ]},
   { v:'W19.60', t:'2026年12月26日 08:19', items:[
-    { k:'S2 正式上线', d:'S2 破阵赛季已发布为正式服（W19.60）；测试服 S3 中删除「S2 测试服」跳转入口与「即将上线」提示弹窗，仅保留 S3 测试服' }
+    { k:'S2 正式上线', d:'S2 破阵赛季正式服上线：正式服切换至 S2 全部内容（赛季通行证、图形币皮肤、1~6 级子弹、暗夜封锁区、干员立绘、10 件新物品、组队邀请弹窗、单设备登录互踢等），版本号 W19.59 → W19.60' },
+    { k:'账号互通', d:'正式服原账号与 S2 历史账号均可直接登录，昵称不再加「（测试服）」后缀；全服玩家互通，榜单/好友/私聊/组队不再分服；本机旧存档与登录态自动迁移' },
+    { k:'测试服入口', d:'正式服移除「选择测试服」面板；测试服 S3 删除跳转 S2 的入口与关闭提示，仅保留 S3 测试服' }
   ]},
   { v:'W19.59', t:'2026年12月25日 22:42', items:[
     { k:'单设备登录', d:'同一账号只允许一台设备在线：其他设备登录该账号后，原设备自动退出登录并弹窗提示「账号被某设备登录，此设备已退出登录，你的密码可能已经暴露，请及时更改你的密码」；提供「立即修改密码」直达曼信该账号改密码页与「退出登录」两个按钮' }
   ]},
   { v:'W19.58', t:'2026年12月25日 18:31', items:[
-    { k:'测试服关闭', d:'选择测试服面板中点「S2 测试服」不再跳转，弹出提示「S2 测试服即将上线，测试服已关闭，尊请期待」；S3 测试服保持正常' }
+    { k:'测试服关闭', d:'选择测试服面板中点「S2 测试服」不再跳转，弹出提示「S2 测试服即将上线，测试服已关闭，尊请期待」，S3 面板同步拦截' },
+    { k:'排行榜', d:'取消「策划 · 私服专区」，策划按普通玩家身份参与正常排名；策划仍可免口令随意进入开发者控制台' },
+    { k:'新增物品', d:'S2 新增 10 件物品：破阵战术罗盘、夜航陀螺仪、红狼徽章、破阵加密终端、东洲航海日志、赤金勋章、破阵战术核心、星陨合金锭、红狼工作室秘卷、东洲星轨仪，最高价值 $68,000，全部低于东洲之星（$100,000）' }
   ]},
   { v:'W19.49', t:'2026年12月24日 21:45', items:[
     { k:'局内准星', d:'补齐所有打到 AI 的命中判定（普通子弹、联机队友端、近战），只要打到 AI 就立刻变红；连续命中时红色帧一直循环播下去，停火后播完消失并回到白色十字' },
@@ -15296,18 +15572,40 @@ var CHANGELOG = [
     { k:'互通', d:'曼信与三角形突围头像双向同步（url/img 双写兼容）；删除用户/好友双向彻底清理好友关系、聊天消息与好友申请，界面即时刷新' },
     { k:'部署', d:'四服统一升级 BUILD 并同步到任意传：三角形突围/WorkBuddy、沙包 AI/WorkBuddy、新建曼信/WorkBuddy 分类存放' }
   ]},
-  { v:'W19.26', t:'2026年12月20日 17:50', items:[
-    { k:'修复假旋转', d:'修复竖屏手机下假旋转失效：新春灯笼/对联/横批原先挂在 body 下没跟着游戏整页旋转，导致方向不一致；现装饰层与游戏本体同步旋转，横过手机看是完整正立的喜庆画面' },
-    { k:'兼容内置浏览器', d:'竖屏判定不再依赖 pointer:coarse（部分浏览器/内置浏览器误报 false），只要竖屏(高>宽)就触发假旋转' }
-  ]},
-  { v:'W19.25', t:'2026年12月20日 16:12', items:[
-    { k:'新春喜庆红', d:'S3 测试服换上新春喜庆红主题：主界面大红底 + 金色灯笼摇曳 + 上联「壮志凌云接好运」/下联「豪气冲天迎新年」/横批「新春大吉·恭喜发财」；仓库、商店、结算、好友、设置等所有界面都透着喜庆红' },
-    { k:'恭喜发财', d:'默认固定循环播放刘德华《恭喜发财》，进战局自动暂停、回大厅继续；点歌面板仍可自由切换其它歌曲' }
-  ]},
-  { v:'W19.0', t:'2026年12月12日 11:40', items:[
-    { k:'新赛季·聚金', d:'S3 测试服开服！赛季名「聚金」。完整继承文档全部功能：商店分类、赛季通行证、黑夜地图、1-6级子弹、主页人物图、排行榜改进、开麦键位、图形币皮肤、哈哈币，以及主页面活动与 S2 的「寻找 AR 眼镜」玩法' },
-    { k:'账号互通', d:'所有测试服账号打通：S2 和 S3 使用同一套账号与存档，S2 注册的账号在 S3 直接登录即可，反之亦然；测试服账号依旧与正式服隔离，昵称统一带「（测试服）」' },
-    { k:'S3活动·新春聚金', d:'① 猜对联（上联「壮志凌云接好运」，下联「豪气冲天迎新年」）得鱼挂饰×2；② 活动面板彩蛋得新春红包×2；③ 战局可摸普通爆竹/精品爆竹；④ 用鱼挂饰+新春红包+精品爆竹各 1 合成赛季大红「新春大红·壮志凌云」（$128,888）' }
+  { v:'W19.36', t:'2026年12月23日 01:10', items:[
+    '跨年公共大厅：玩家撤离成功或阵亡后立即离场，不再在成员表里留下已撤离的玩家',
+    '清理其他客户端残留的队友显示（顶部队友卡、小地图绿点随成员离开同步消失）',
+    '房主撤离或断线超时后，自动把房主(slot 0)移交给下一位仍在场内的玩家，并提示接任'
+  ] },
+  { v:'W19.34', t:'2026年12月20日 19:20', items:[
+    '去掉屏幕中央超大的倒计时时钟（保留顶部 HUD 的跨年倒计时、地图内烟花秀与祝福语）',
+    '顶部「还有多久跨年」统一显示 时:分:秒（前面固定带 00: 小时位，如 00:00:37）',
+    '正式跨年倒计时严格按北京时间（UTC+8）计算真实剩余秒数，逐秒走；仅测试按钮才用压缩秒数演示'
+  ] },
+  { v:'W19.33', t:'2026年12月20日 19:00', items:[
+    '跨年烟花广场改为公共多人大厅：无需组队、第一个进的人当房主自动开局，后面的人自动加入、随时插入、不限人数，大家一起放烟花互动',
+    '跨年地图删除15分钟对局时限（永不迷失）',
+    '修复组队邀请弹窗：邀请弹窗/选好友弹窗跟随假旋转，取消/同意/拒绝按钮改事件委托不再失效卡死',
+    '队友被救起后5秒无敌保护，不再刚救起就倒下',
+    '麦克风权限诊断：非HTTPS/内嵌/被拒/占用分别给出可操作提示，点击时先唤醒音频上下文',
+    '联机加固：队友坐标异常保护+大偏差直接吸附（修卡墙角/地图外）；命中上报带坐标兜底匹配（修队友锁血打不死人）'
+  ] },
+  { v:'W19.32', t:'2026年12月20日 18:20', items:[
+    '跨年祝福语移到屏幕正中显示',
+    '跨年局顶部「对局时间」替换为「还有多久跨年」倒计时（真实模式按真实时间逐秒走，测试模式压缩演示）',
+    '确认跨年地图为多人联机同图：所有玩家进入同一张地图一起放烟花互动'
+  ] },
+  { v:'W19.31', t:'2026年12月20日 17:55', items:[
+    '跨年烟花广场：12/31 13:00 前彻底隐藏，13:00 后开放且其它地图禁用',
+    '测试按钮改为「模拟到13点开图」，进地图后从 23:59 倒计时到 00:00 才触发跨年程序',
+    '烟花秀改为在地图里透明叠加燃放（不再弹全黑界面），祝福字在地图内显示并跟随 CSS 假旋转横屏',
+    '烟花秀持续 90 秒后结束，弹出提示「大家可以有序撤离」',
+    '跨年局不穿戴任何装备：裸血100、无护甲加成，统一免费烟花枪；人机放烟花不伤人'
+  ] },
+  { v:'W19.30', t:'2026年12月20日 17:00', items:[
+    { k:'跨年烟花广场', d:'新增限时跨年地图「跨年烟花广场」：12月31日13:00 至 1月1日07:00 开放，期间其它地图暂停；进入自动获得烟花枪（无伤害、发射烟花），人机也换烟花枪不攻击玩家，摸任何容器都狂出金/红' },
+    { k:'跨年烟花秀', d:'1月1日零点整全屏燃放跨年烟花秀 +「2026新年快乐」庆祝字样；主界面新增「测试烟花秀」大按钮，点后模拟跨年状态、3秒倒计时即看烟花秀（带粒子上限防卡死）' },
+    { k:'联机跨年', d:'跨年地图支持联机，队友可不断加入一起放烟花倒计时' }
   ]},
   { v:'W18.8', t:'2026年12月12日 11:40', items:[
     { k:'赛季名', d:'按文档给 S2 赛季定名「破阵」，主界面赛季标识显示为「S2 赛季 · 破阵 · 测试服」' },
@@ -15817,7 +16115,7 @@ var CHANGELOG = [
       <button id="dl-android" class="dl-opt" type="button">
         <span class="dl-ico">🤖</span>
         <b>安卓 Android</b>
-        <small>下载 APK 安装包 · 35 KB · 点完直接装</small>
+        <small>打开仓库正式服 · 免安装 · 不过期</small>
       </button>
       <button id="dl-ios" class="dl-opt" type="button">
         <span class="dl-ico">🍎</span>
@@ -16591,108 +16889,55 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     drawHeroPortrait();
   }
 
-  /* ---------- W19.0：赛季活动（S3 新春聚金） ---------- */
-  var S3_COUPLET = { up:'壮志凌云接好运', down:'豪气冲天迎新年' };
+  /* ---------- W18.8：赛季活动（S2 寻找 AR 眼镜） ---------- */
+  var EV_GLASSES = ['AR眼镜-1','AR眼镜-2','AR眼镜-3','AR眼镜-4','AR眼镜-5','AR眼镜-6'];
+  var EV_ICONS = ['1️⃣','2️⃣','3️⃣','4️⃣','5️⃣','6️⃣'];
   function countStash(name) {
     var n = 0;
     for (var i = 0; i < stash.length; i++) if (stash[i] && stash[i].name === name) n++;
+    /* 局内背包也算（活动物品可带进局） */
     for (var j = 0; j < (RUN_BAG || []).length; j++) if (RUN_BAG[j] && RUN_BAG[j].name === name) n++;
     return n;
   }
-  function grantItem(name) {
-    var def = ITEM_DEFS.filter(function (d) { return d.name === name; })[0];
-    if (def) { stash.push(createItem(def)); saveGame(); cloudAutoSync('event-grant'); return true; }
-    return false;
-  }
   function renderEvent() {
     var body = $('event-body'); if (!body) return;
-    var fish = countStash('鱼挂饰'), redp = countStash('新春红包'),
-        norm = countStash('普通爆竹'), prem = countStash('精品爆竹');
-    var claimed = S2_EV.claimed > 0;
-    var canCraft = fish >= 1 && redp >= 1 && prem >= 1 && !claimed;
-    var craftBtn = claimed
-      ? '<button class="ev-act" disabled>🏆 已合成 · 新春大红已到手</button>'
-      : (canCraft
-        ? '<button class="ev-act" id="ev-craft" type="button">🧧 消耗 鱼挂饰+新春红包+精品爆竹 · 合成大红</button>'
-        : '<button class="ev-act" disabled>材料不足（需 鱼挂饰×1 + 新春红包×1 + 精品爆竹×1）</button>');
-    var riddleRow = S2_EV.riddleDone > 0
-      ? '<button class="ev-act" disabled>✅ 对联已猜中 · 鱼挂饰×2 已发放</button>'
-      : '<button class="ev-act" id="ev-riddle" type="button">🏮 猜对联 · 领鱼挂饰×2</button>';
-    var eggRow = S2_EV.eggDone > 0
-      ? '<button class="ev-act" disabled>✅ 彩蛋已找到 · 新春红包×2 已发放</button>'
-      : '<button class="ev-act" id="ev-egg" type="button">🧨 找彩蛋 · 领新春红包×2</button>';
-    body.innerHTML =
-      '<div class="ev-banner"><h3>🧧 新春聚金 · S3 赛季活动</h3>' +
-      '<p>新春限定！猜对春联、找到彩蛋、在战局里摸爆竹，凑齐 <b style="color:#fbbf24">鱼挂饰 ×1 + 新春红包 ×1 + 精品爆竹 ×1</b>，即可合成赛季大红 ' +
-      '<b style="color:#f87171">新春大红·壮志凌云</b>（价值 $128,888）。</p></div>' +
-      '<div class="ev-grid">' +
-      '<div class="ev-cell' + (fish>0?' got':'') + '"><div class="ic">🐟</div><div class="nm">鱼挂饰</div><div class="st">× ' + fish + '</div></div>' +
-      '<div class="ev-cell' + (redp>0?' got':'') + '"><div class="ic">🧧</div><div class="nm">新春红包</div><div class="st">× ' + redp + '</div></div>' +
-      '<div class="ev-cell' + (norm>0?' got':'') + '"><div class="ic">🧨</div><div class="nm">普通爆竹</div><div class="st">× ' + norm + '</div></div>' +
-      '<div class="ev-cell' + (prem>0?' got':'') + '"><div class="ic">🎆</div><div class="nm">精品爆竹</div><div class="st">× ' + prem + '</div></div>' +
-      '</div>' +
-      '<div class="ev-progress">① 猜对联　上联：<b style="color:#fbbf24">' + S3_COUPLET.up + '</b></div>' + riddleRow +
-      '<div class="ev-progress" style="margin-top:12px">② 隐藏彩蛋　藏在活动面板里的小惊喜</div>' + eggRow +
-      '<div class="ev-progress" style="margin-top:12px">③ 战局摸爆竹　普通爆竹（补给箱/保险箱）、精品爆竹（保险箱）可摸出并带出</div>' +
-      '<div class="ev-progress" style="margin-top:12px">④ 合成大红</div>' + craftBtn +
-      '<p class="ev-note">对联答案：「' + S3_COUPLET.down + '」。彩蛋藏在一次点击里——多点几下试试。合成消耗 1 鱼挂饰 + 1 新春红包 + 1 精品爆竹，产出 1 件新春大红（不可出售）。所有活动物品带出成功撤离才算真正到手。</p>';
-    var rb = $('ev-riddle');
-    if (rb) rb.addEventListener('click', function () { showCoupletQuiz(); });
-    var eb = $('ev-egg');
-    if (eb) {
-      var eggClicks = 0;
-      eb.addEventListener('click', function () {
-        eggClicks++;
-        if (eggClicks < 3) { showToast('好像藏得更深了…再点点看（' + eggClicks + '/3）'); return; }
-        if (S2_EV.eggDone > 0) { showToast('彩蛋已经找过啦'); return; }
-        grantItem('新春红包'); grantItem('新春红包');
-        S2_EV.eggDone = 1; saveGame();
-        renderEvent(); showToast('彩蛋！找到两份新春红包，已放入仓库');
-      });
+    var got = 0, cells = '';
+    for (var i = 0; i < EV_GLASSES.length; i++) {
+      var has = countStash(EV_GLASSES[i]) > 0;
+      if (has) got++;
+      cells += '<div class="ev-cell' + (has ? ' got' : '') + '">' +
+        '<div class="ic">' + (has ? EV_ICONS[i] : '🔒') + '</div>' +
+        '<div class="nm">' + EV_GLASSES[i] + '</div>' +
+        '<div class="st">' + (has ? '✓ 已找到' : '未找到') + '</div></div>';
     }
-    var cb = $('ev-craft');
+    var claimed = S2_EV.claimed > 0;
+    var canClaim = got >= EV_GLASSES.length && !claimed;
+    var btn = claimed
+      ? '<button class="ev-act" disabled>已完成 · 大红 AR 眼镜已兑换</button>'
+      : (canClaim
+        ? '<button class="ev-act" id="ev-claim" type="button">🎁 集齐 6 件 · 兑换大红 AR 眼镜</button>'
+        : '<button class="ev-act" disabled>还需 ' + (EV_GLASSES.length - got) + ' 件 AR 眼镜</button>');
+    body.innerHTML =
+      '<div class="ev-banner"><h3>🔍 寻找 AR 眼镜 · 破阵</h3>' +
+      '<p>在战局的加密保险箱与搜索容器里寻找 AR眼镜-1 至 AR眼镜-6（全部紫色史诗）。' +
+      '将它们带出成功撤离即可计入进度；集齐 6 件可兑换赛季大红 <b style="color:#f87171">大红 AR 眼镜</b>。</p></div>' +
+      '<div class="ev-progress">收集进度：<b>' + got + ' / 6</b></div>' +
+      '<div class="ev-grid">' + cells + '</div>' +
+      btn +
+      '<p class="ev-note">提示：活动物品放在仓库或背包里都算数。带进战局时注意别阵亡丢失，成功撤离才算真正到手。兑换后消耗 6 件 AR 眼镜，获得 1 件大红 AR 眼镜（价值 $88,888）。</p>';
+    var cb = $('ev-claim');
     if (cb) cb.addEventListener('click', function () {
-      if (!takeFromStash('鱼挂饰') || !takeFromStash('新春红包') || !takeFromStash('精品爆竹')) {
-        showToast('材料不足，无法合成'); renderEvent(); return;
+      for (var i = 0; i < EV_GLASSES.length; i++) {
+        var removed = takeFromStash(EV_GLASSES[i]);
+        if (!removed) { showToast('缺少 ' + EV_GLASSES[i] + '，无法兑换'); return; }
       }
-      grantItem('新春大红·壮志凌云');
-      S2_EV.claimed = 1; saveGame();
+      var def = ITEM_DEFS.filter(function (d) { return d.name === '大红AR眼镜'; })[0];
+      if (def) stash.push(createItem(def));
+      S2_EV.claimed = 1;
+      saveGame(); cloudAutoSync('event-claim');
       renderEvent(); refreshStartScreen();
       try { renderStash(); renderLoadout(); } catch (e) {}
-      showToast('合成成功！新春大红·壮志凌云 已在仓库');
-    });
-  }
-  function showCoupletQuiz() {
-    var opts = ['豪气冲天迎新年', '春风得意马蹄疾', '财源广进达三江', '瑞雪纷飞兆丰年'];
-    var html = '<div class="ev-banner" style="margin-top:10px"><h3>🏮 猜下联</h3>' +
-      '<p>上联：<b style="color:#fbbf24">' + S3_COUPLET.up + '</b>，请选出下联：</p></div>' +
-      '<div style="display:grid;gap:8px">' + opts.map(function (o, i) {
-        return '<button class="ev-act quiz-opt" data-opt="' + i + '" type="button">' + o + '</button>';
-      }).join('') + '</div><div id="ev-quiz-msg" class="ev-note"></div>';
-    var body = $('event-body');
-    /* 保留合成区， quiz 作为弹层覆盖在面板内 */
-    var quiz = document.createElement('div');
-    quiz.id = 'ev-quiz-layer';
-    quiz.style.cssText = 'position:absolute;inset:0;background:#0b1420ee;padding:22px;overflow:auto;border-radius:12px;';
-    quiz.innerHTML = '<button class="acct-close" id="ev-quiz-close" type="button">×</button>' + html;
-    var panel = body.closest('.s2-panel'); if (!panel) return;
-    panel.appendChild(quiz);
-    $('ev-quiz-close').addEventListener('click', function () { quiz.remove(); });
-    quiz.addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('.quiz-opt') : null;
-      if (!b) return;
-      var txt = opts[Number(b.getAttribute('data-opt'))];
-      if (txt === S3_COUPLET.down) {
-        if (S2_EV.riddleDone < 1) {
-          grantItem('鱼挂饰'); grantItem('鱼挂饰');
-          S2_EV.riddleDone = 1; saveGame();
-          showToast('猜对了！鱼挂饰 ×2 已发放');
-        } else showToast('已经猜过啦');
-      } else {
-        var m = $('ev-quiz-msg'); if (m) m.textContent = '不太对，再想想～';
-        return;
-      }
-      quiz.remove(); renderEvent();
+      showToast('兑换成功！获得 大红 AR 眼镜，可在仓库查看');
     });
   }
   function takeFromStash(name) {
@@ -16752,7 +16997,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
     <p class="cat-sub">领福利 · 参与赛季活动</p>
     <div class="cat-grid">
           <button id="gift-open" class="lb-big-btn" type="button">🎁 新手福利<small>领取 10 颗东洲之星</small></button>
-          <button id="event-open" class="lb-big-btn ev" type="button">🎊 赛季活动<small id="event-open-sub">新春聚金 · 对联/彩蛋/爆竹合成大红</small></button>
+          <button id="event-open" class="lb-big-btn ev" type="button">🎊 赛季活动<small id="event-open-sub">寻找 AR 眼镜 · 集齐换大红</small></button>
     </div>
     <button class="cat-close" type="button">关闭</button>
   </div>
@@ -16765,8 +17010,7 @@ window.__liveHost = { snap: function () { return { ready: snapReady, w: bc.width
           <button id="fr-open" class="lb-big-btn fr" type="button">💬 好友 · 私聊<small>加好友 · 一对一聊天</small></button>
           <button id="mp-open" class="lb-big-btn mp" type="button">🤝 组队开黑<small>2~4 人一起打 · 倒地可互救</small></button>
           <button id="lb-open" class="lb-big-btn" type="button">🏆 干员财富榜<small>全区总价值排名 · 点开围观</small></button>
-          <button id="ts-switch" class="lb-big-btn" type="button">🔀 切换测试服<small>重新选择 S3 测试服</small></button>
-    </div>
+              </div>
     <button class="cat-close" type="button">关闭</button>
   </div>
 </div>
@@ -16803,6 +17047,19 @@ html:not(.pl-rotated) #music-panel .mp-card {
   overflow:auto !important; -webkit-overflow-scrolling:touch;
 }
 /* 1) 舞台外浮层：假横屏(pl-rotated)时旋转90°铺满，照搬 #mp-overlay 成熟模板 */
+/* W19.33：组队邀请弹窗跟随假旋转 —— 竖屏时整页 rotate(90deg)，
+   邀请层若不跟着转，就会横躺/错位、按钮点不到。用与 #rotate-stage 完全相同的变换。 */
+html.pl-rotated #mpinvite {
+  left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:min(320px, 70dvh)!important; max-width:none!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important;
+}
+html.pl-rotated #mpinvsel {
+  left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:100dvh!important; height:100vw!important; padding:6px!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important; transform-origin:center center!important;
+}
+html.pl-rotated #mpinvsel .mis-box { width:min(420px,86dvh)!important; max-height:86%!important; }
 html.pl-rotated #gift-overlay,
 html.pl-rotated #fr-overlay,
 html.pl-rotated #music-panel,
@@ -16910,141 +17167,52 @@ html.pl-rotated #ts-picker .ts-card,
 html:not(.pl-rotated) #ts-picker .ts-card { width:100%!important; max-width:none!important; margin:0!important; }
 </style>
 
-<!-- ===== W19.25 S3 新春喜庆红主题（仅 S3 测试服）===== -->
-<style id="cny-theme-style">
-html.cny { color-scheme:dark; }
-html.cny, html.cny body { background:#4a070b !important; }
-/* 全局红色氛围：连战局画面都透着喜庆红（不影响操作，pointer-events:none） */
-html.cny #rotate-stage::after {
-  content:''; position:fixed; inset:0; pointer-events:none; z-index:1;
-  background:radial-gradient(ellipse at 50% 42%, rgba(190,20,30,.05), rgba(120,6,14,.20) 78%, rgba(90,4,10,.32));
-  box-shadow:inset 0 0 220px rgba(180,20,30,.28);
+<!-- ===== W19.31 S2 跨年烟花秀：透明叠加在地图上的烟花 + 庆祝字样（绝不全黑盖屏）===== -->
+<style id="ny-style">
+/* 烟花秀画布：完全透明，只画烟花，底下地图照常可见（玩家在地图里看烟花） */
+#ny-fx { position:fixed; inset:0; z-index:60; pointer-events:none; display:none; background:transparent; }
+#ny-fx.show { display:block; }
+/* 祝福字：透明背景、屏幕正中显示，叠加在地图上 */
+#ny-words { position:fixed; inset:0; z-index:61; pointer-events:none; display:none;
+  align-items:center; justify-content:center; flex-direction:column; text-align:center; }
+#ny-words.show { display:flex; }
+#ny-words .ny-big { font-size:clamp(30px,8vw,80px); font-weight:900; letter-spacing:.08em;
+  color:#ffe08a; text-shadow:0 0 18px rgba(255,120,40,.9),0 4px 0 #b3121a,0 8px 30px rgba(0,0,0,.6);
+  animation:nyPop 1s cubic-bezier(.2,1.4,.4,1) both; }
+#ny-words .ny-sub { margin-top:8px; font-size:clamp(14px,3.4vw,30px); font-weight:800; color:#fff2c8;
+  text-shadow:0 2px 10px rgba(0,0,0,.7); animation:nyPop 1.1s .15s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes nyPop { from{ transform:scale(.4) translateY(30px); opacity:0 } to{ transform:scale(1) translateY(0); opacity:1 } }
+/* W19.34：已去掉屏幕中央的超大倒计时时钟（#ny-clock），仅保留顶部 HUD 的「还有多久跨年」 */
+#ny-countdown { position:fixed; inset:0; z-index:62; pointer-events:none; display:none;
+  align-items:center; justify-content:center; font-size:clamp(60px,16vw,150px); font-weight:900; color:#ffe08a;
+  text-shadow:0 0 30px rgba(255,120,40,.9),0 6px 0 #b3121a,0 10px 40px rgba(0,0,0,.7); }
+#ny-countdown.show { display:flex; animation:nyPop .6s cubic-bezier(.2,1.4,.4,1) both; }
+/* W19.31：烟花/祝福字/时钟跟随 CSS 假旋转 —— 竖屏手机整页 rotate(90deg) 时，
+   用与 #rotate-stage 完全相同的变换，保证烟花、祝福语与地图本体方向一致，
+   玩家横过手机看到的是完整正立的画面（祝福语横屏显示） */
+html.pl-rotated #ny-fx, html.pl-rotated #ny-words, html.pl-rotated #ny-countdown {
+  left:50%!important; top:50%!important; right:auto!important; bottom:auto!important;
+  width:100dvh!important; height:100vw!important;
+  transform:translate(-50%,-50%) rotate(90deg)!important;
+  transform-origin:center center!important;
 }
-/* 主界面喜庆大红底 */
-html.cny #start-screen {
-  background:
-    radial-gradient(900px 500px at 12% -8%, rgba(255,170,80,.20), transparent 60%),
-    radial-gradient(900px 500px at 92% 0%, rgba(255,80,60,.18), transparent 60%),
-    radial-gradient(700px 420px at 50% 112%, rgba(255,190,70,.16), transparent 60%),
-    linear-gradient(165deg, #8a0e13 0%, #6d0a0f 48%, #4c060b 100%) !important;
-}
-html.cny #start-screen::before {
-  background:
-    repeating-linear-gradient(0deg, transparent 0 43px, rgba(255,205,120,.06) 43px 44px),
-    repeating-linear-gradient(90deg, transparent 0 43px, rgba(255,205,120,.06) 43px 44px) !important;
-}
-/* 主界面标题/卡片金红 */
-html.cny .brand #brand-name {
-  background:linear-gradient(94deg,#fff3c4 12%,#ffd166 50%,#ffb26b 88%) !important;
-  -webkit-background-clip:text; background-clip:text; color:transparent;
-  filter:drop-shadow(0 2px 12px rgba(255,190,70,.45));
-}
-html.cny .brand-season { color:#ffd98a !important; }
-html.cny .start-card, html.cny .profile-card {
-  background:linear-gradient(180deg, rgba(120,14,20,.82), rgba(70,7,12,.90)) !important;
-  border-color:rgba(255,190,90,.38) !important;
-}
-html.cny .card-title h2::before { background:linear-gradient(180deg,#ffd166,#ff8a3d) !important; }
-html.cny .card-title h2 { color:#fff0c8 !important; }
-html.cny .lb-big-btn, html.cny .menu-btn {
-  background:linear-gradient(180deg, rgba(150,22,28,.85), rgba(96,8,14,.92)) !important;
-  border-color:rgba(255,190,90,.34) !important;
-}
-html.cny .lb-big-btn:hover { box-shadow:0 10px 24px -14px rgba(255,180,70,.6) !important; }
-html.cny .deploy-btn { background:linear-gradient(94deg,#ffcf5c,#ff8a3d 58%,#e11d2a) !important; color:#3a0a08 !important; }
-html.cny .ghost-btn { border-color:rgba(255,190,90,.35) !important; }
-html.cny .acct-btn { border-color:rgba(255,190,90,.40) !important; }
-/* 所有面板/弹窗喜庆红（玩家不管哪个界面都是红的） */
-html.cny #music-panel .mp-card, html.cny #log-panel .cl-card,
-html.cny #cat-act-overlay .cat-panel, html.cny #cat-multi-overlay .cat-panel,
-html.cny #fr-overlay #fr-panel, html.cny #lb-overlay #lb-panel,
-html.cny #mp-overlay #mp-panel, html.cny #set-overlay #set-panel,
-html.cny #pass-overlay .s2-panel, html.cny #skin-overlay .s2-panel,
-html.cny #event-overlay .s2-panel, html.cny #stash-overlay .stash-window,
-html.cny #loot-overlay .loot-window, html.cny #settlement-overlay .settlement-window,
-html.cny #credits-overlay #credits-panel, html.cny #gift-overlay #gift-panel,
-html.cny #acct-overlay #acct-panel, html.cny #recharge-overlay .rc-panel,
-html.cny #revive-overlay .rv-panel, html.cny #dl-panel .dl-card,
-html.cny #ts-picker .ts-card, html.cny .cat-panel {
-  background:linear-gradient(165deg,#3a0a0f 0%,#260609 100%) !important;
-  border-color:rgba(255,190,90,.42) !important;
-  box-shadow:0 18px 60px rgba(0,0,0,.55), inset 0 0 42px rgba(200,30,40,.14) !important;
-}
-html.cny .panel-heading h2, html.cny .s2-panel h2, html.cny #lb-title,
-html.cny .cat-panel h3 { color:#ffe1a0 !important; }
-html.cny .ui-btn { background:rgba(120,12,18,.94) !important; border-color:rgba(255,190,90,.42) !important; }
-html.cny .ui-btn:hover { background:rgba(160,20,28,.96) !important; }
-/* 所有面板内的输入框/按钮/标签也统一喜庆红 */
-html.cny input[type=text], html.cny input[type=password], html.cny input:not([type]),
-html.cny textarea, html.cny select {
-  background:rgba(92,8,14,.75) !important; border-color:rgba(255,190,90,.38) !important; color:#fff0d6 !important;
-}
-html.cny input:focus, html.cny textarea:focus { border-color:#ffd166 !important; }
-html.cny #acct-panel label, html.cny #acct-panel .acct-hint, html.cny #acct-panel .acct-section-title { color:#ffd9a0 !important; }
-html.cny .acct-btn, html.cny .mini-btn, html.cny .ghost-btn, html.cny .close-btn { color:#ffe6bb !important; }
-html.cny .primary-btn { background:linear-gradient(94deg,#ffcf5c,#e11d2a) !important; color:#3a0a08 !important; border-color:#ffd166 !important; }
-/* 灯笼（全界面可见，pointer-events:none 不挡操作） */
-#cny-lanterns { position:fixed; inset:0; pointer-events:none; z-index:210; }
-/* W19.26：装饰层跟随假旋转 —— 竖屏手机整页 rotate(90deg) 时，
-   装饰层用与 #rotate-stage 完全相同的变换，保证灯笼/对联与游戏本体方向一致，
-   玩家横过手机看到的是完整正立的喜庆横屏画面（不再一半歪一半正） */
-html.pl-rotated #cny-lanterns, html.pl-rotated #cny-couplets {
-  left:50% !important; top:50% !important; right:auto !important; bottom:auto !important;
-  width:100dvh !important; height:100vw !important;
-  transform:translate(-50%,-50%) rotate(90deg) !important;
-  transform-origin:center center !important;
-}
-#cny-lanterns .cny-lantern { position:absolute; width:60px; height:100px; transform-origin:50% 0;
-  animation:cnySwing 3.2s ease-in-out infinite alternate; filter:drop-shadow(0 6px 14px rgba(0,0,0,.5)); }
-@keyframes cnySwing { from{rotate:-7deg} to{rotate:7deg} }
-/* 对联（主界面专属） */
-#cny-couplets { position:fixed; inset:0; pointer-events:none; z-index:211; display:none; }
-body.in-menu #cny-couplets { display:block; }
-#cny-couplets .cny-cp {
-  position:absolute; top:50%; width:46px; padding:14px 6px;
-  writing-mode:vertical-rl; text-orientation:upright;
-  font-family:"Noto Serif CJK SC","Songti SC",serif; font-weight:800;
-  font-size:clamp(15px,2.2vw,21px); letter-spacing:6px; color:#ffe08a;
-  background:linear-gradient(180deg,#b3121a,#7d0a10);
-  border:2px solid #e8b84b; border-radius:8px;
-  box-shadow:0 6px 20px rgba(0,0,0,.45), inset 0 0 12px rgba(255,190,70,.25);
-  text-shadow:0 1px 3px rgba(0,0,0,.6);
-}
-#cny-couplets .cny-cp-l { left:8px; transform:translateY(-50%); }
-#cny-couplets .cny-cp-r { right:8px; transform:translateY(-50%); }
-#cny-couplets .cny-cp-h {
-  position:absolute; top:6px; left:50%; transform:translateX(-50%);
-  padding:5px 18px; white-space:nowrap; font-family:"Noto Serif CJK SC","Songti SC",serif;
-  font-weight:800; font-size:clamp(13px,1.9vw,17px); letter-spacing:3px; color:#ffe08a;
-  background:linear-gradient(180deg,#b3121a,#7d0a10); border:2px solid #e8b84b; border-radius:8px;
-  box-shadow:0 6px 18px rgba(0,0,0,.45);
-}
-@media (max-width:560px){ #cny-couplets .cny-cp{ width:34px; font-size:13px; letter-spacing:3px; padding:10px 4px; } }
+
+/* W19.81：跨年窗口内主界面顶部真实北京时间 */
+#bj-clock-banner { position:relative; z-index:6; width:max-content; max-width:100%; margin:0 auto 8px;
+  padding:6px 16px; border:1px solid rgba(232,184,75,.6); border-radius:999px;
+  background:linear-gradient(90deg,rgba(74,13,19,.92),rgba(120,24,26,.92));
+  color:#ffe08a; font:700 13px/1.4 ui-monospace,"Noto Sans Mono CJK SC",monospace;
+  text-align:center; letter-spacing:.02em; box-shadow:0 2px 14px rgba(0,0,0,.35); }
+#bj-clock-banner span { color:#fff; }
+@media (max-width:640px) { #bj-clock-banner { font-size:11px; padding:5px 10px; } }
 </style>
-<div id="ts-picker" role="dialog" aria-modal="true">
-  <div class="ts-card">
-    <div class="ts-logo">三 角 形 突 围</div>
-    <h3>选择测试服</h3>
-    <p class="ts-sub">账号与存档全服互通，选一个进入</p>
-    <div class="ts-grid">
-            <button class="ts-btn cur" data-ts="S3" type="button">S3 测试服<small>聚金赛季</small></button>
-    </div>
-    <p class="ts-tip">当前打开：S3 测试服 · 聚金 · 选择后自动跳转</p>
-  </div>
-</div>
 <script>
 (function(){
-  function needPicker(){
-    if (/[?&]ts=done/.test(location.search)) return false;
-    return true;
-  }
+  function needPicker(){ return false; }   /* W19.60：正式服不弹选服面板 */
   function showPicker(){ var ov=document.getElementById('ts-picker'); if(ov) ov.classList.add('show'); }
   window.tsNeedPicker = needPicker;
   window.tsShowPicker = showPicker;
-  function go(code){
-    /* W19.60：S2 已上线为正式服，测试服不再有跳转 S2 的入口 */
-    location.href = 'S3.html?ts=done';
-  }
+  function go(code){ /* W19.60：正式服无测试服跳转 */ }
   function init(){
     var ov = document.getElementById('ts-picker');
     if(!ov) return;
@@ -17064,61 +17232,495 @@ body.in-menu #cny-couplets { display:block; }
 })();
 </script>
 
-<!-- ===== W19.25 S3 新春喜庆红主题：开主题开关 + 注入灯笼/对联装饰 ===== -->
+<!-- ===== W19.30 S2 跨年烟花秀核心模块 ===== -->
 <script>
 (function(){
-  /* 仅 S3 本文件，直接开启新春主题 */
-  document.documentElement.classList.add('cny');
+  'use strict';
+  /* ---------- 时间窗口：12/31 13:00 — 1/1 07:00 ---------- */
+  var WIN_START = { m:12, d:31, h:13 };   // 12月31日 13:00
+  var WIN_END   = { m:1,  d:1,  h:7  };    // 1月1日 07:00
 
-  var LANTERN_SVG = '<svg viewBox="0 0 60 100" width="60" height="100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
-    '<defs><radialGradient id="cnyLg" cx="40%" cy="35%" r="70%">' +
-    '<stop offset="0%" stop-color="#ff9a6b"/><stop offset="45%" stop-color="#e5251f"/><stop offset="100%" stop-color="#9a0c10"/>' +
-    '</radialGradient></defs>' +
-    '<line x1="30" y1="0" x2="30" y2="14" stroke="#e8b84b" stroke-width="2.4"/>' +
-    '<rect x="20" y="12" width="20" height="5" rx="2" fill="#e8b84b"/>' +
-    '<ellipse cx="30" cy="41" rx="24" ry="27" fill="url(#cnyLg)"/>' +
-    '<path d="M30 15 Q17 41 30 67 M30 15 Q43 41 30 67 M12 34 Q30 41 48 34 M12 48 Q30 42 48 48" stroke="#a80f12" stroke-width="1.1" fill="none" opacity=".5"/>' +
-    '<rect x="22" y="66" width="16" height="5" rx="2" fill="#e8b84b"/>' +
-    '<line x1="30" y1="71" x2="30" y2="80" stroke="#e8b84b" stroke-width="2"/>' +
-    '<path d="M24 80 L36 80 L34 96 L26 96 Z" fill="#e8b84b"/>' +
-    '</svg>';
+  var SHOW_MS  = 60000;   /* W19.86：烟花秀北京时间 00:00 开始、00:01 整结束（60 秒） */
 
-  function build(){
-    if (document.getElementById('cny-lanterns')) return;
-    /* 灯笼：屏幕四角，全界面可见 */
-    var wrap = document.createElement('div');
-    wrap.id = 'cny-lanterns';
-    var spots = [
-      { left:'3%',  top:'-6px', scale:1.0, delay:'0s' },
-      { right:'3%', top:'-6px', scale:1.0, delay:'-1.5s' },
-      { left:'11%', top:'92px', scale:0.72, delay:'-0.8s' },
-      { right:'11%', top:'92px', scale:0.72, delay:'-2.2s' }
-    ];
-    spots.forEach(function(s){
-      var d = document.createElement('div');
-      d.className = 'cny-lantern';
-      var css = 'position:absolute;';
-      if (s.left) css += 'left:' + s.left + ';'; else css += 'right:' + s.right + ';';
-      css += 'top:' + s.top + ';animation-delay:' + s.delay + ';';
-      d.style.cssText = css;
-      d.innerHTML = LANTERN_SVG;
-      d.style.transform = 'scale(' + s.scale + ')';
-      wrap.appendChild(d);
-    });
-    document.body.appendChild(wrap);
+  /* W19.34：所有跨年时间判断统一按北京时间（UTC+8），不受设备/浏览器时区影响 */
+  var BJ_OFFSET_MS = 8 * 3600 * 1000;
+  function bjNow() { return new Date(Date.now() + BJ_OFFSET_MS); }
+  function inWindowByDate(now) {
+    var b = new Date((now ? now.getTime() : Date.now()) + BJ_OFFSET_MS);
+    var m = b.getUTCMonth() + 1, d = b.getUTCDate(), h = b.getUTCHours();
+    if (m === WIN_START.m && d === WIN_START.d && h >= WIN_START.h) return true;   /* 北京时间 12/31 13:00 起 */
+    if (m === WIN_END.m && d === WIN_END.d && h < WIN_END.h) return true;          /* 北京时间 1/1 07:00 前 */
+    return false;
+  }
+  function nyWindowActive() { return inWindowByDate(new Date(Date.now())); }   /* W19.61：仅真实北京时间窗口 */
+  function nyIsActive() {
+    try { return !!(typeof selectedMap !== 'undefined' && selectedMap && selectedMap.id === 'newyear' && typeof inMenu === 'function' && !inMenu()); }
+    catch (e) { return false; }
+  }
+  /* W19.86：烟花秀窗口 = 北京时间 1/1 00:00:00 ~ 00:01:00（整 1 分钟） */
+  function realMidnightPassed() {
+    var b = bjNow();
+    return (b.getUTCMonth() === 0 && b.getUTCDate() === 1 && b.getUTCHours() === 0 && b.getUTCMinutes() === 0);
+  }
+  /* W19.61：跨年剩余秒数（供 HUD 顶部「还有多久跨年」）——严格按北京时间距次年 1/1 00:00 的真实秒数逐秒走 */
+  function nyRemainSec() {
+    var b = bjNow();
+    if (b.getUTCMonth() === 0 && b.getUTCDate() === 1) return 0;   /* 北京时间已进入 1/1 */
+    /* 北京时间 y+1/1/1 00:00 = UTC y/12/31 16:00 */
+    var target = Date.UTC(b.getUTCFullYear(), 11, 31, 16, 0, 0);
+    return Math.max(0, Math.ceil((target - Date.now()) / 1000));
+  }
+  window.nyWindowActive = nyWindowActive;
+  window.nyIsActive = nyIsActive;
+  window.nyRemainSec = nyRemainSec;
+  window.nyBeijingNow = bjNow;   /* W19.81：统一取真实北京时间（UTC+8） */
 
-    /* 对联：上联/下联 + 横批（主界面专属，CSS 用 body.in-menu 控制显隐） */
-    var cp = document.createElement('div');
-    cp.id = 'cny-couplets';
-    cp.innerHTML =
-      '<div class="cny-cp cny-cp-l">壮志凌云接好运</div>' +
-      '<div class="cny-cp cny-cp-r">豪气冲天迎新年</div>' +
-      '<div class="cny-cp-h">◆ 新春大吉 · 恭喜发财 ◆</div>';
-    document.body.appendChild(cp);
+  /* ============ W19.82：跨年广场容器 10 秒自动刷新（确认全场无人开箱才刷新）============ */
+  var NY_REFRESH_MS = 10000;
+  function nyIsNyMap() {
+    try { return !!(typeof selectedMap !== 'undefined' && selectedMap && selectedMap.id === 'newyear'); }
+    catch (e) { return false; }
+  }
+  /* 搜索完成 → 10 秒后刷新；广播给全场同步倒计时 */
+  function nyMarkContainerRefresh(c) {
+    if (!nyIsNyMap() || !c) return;
+    c.nyRefreshDue = Date.now() + NY_REFRESH_MS;
+    if (typeof mpInRoom === 'function' && mpInRoom()) {
+      mpBroadcast('cont', { i: containers.indexOf(c), nyDue: c.nyRefreshDue });
+    }
+  }
+  /* 玩家打开/关闭某个容器的搜刮面板，广播给全场（判断「是否还有人正在开这个容器」） */
+  function nyBroadcastLootOpen(c, open) {
+    if (!nyIsNyMap() || typeof mpInRoom !== 'function' || !mpInRoom() || !c) return;
+    mpBroadcast('nyl', { i: containers.indexOf(c), open: !!open });
+  }
+  function nyContainerBusy(c) {
+    var idx = containers.indexOf(c);
+    if (typeof search !== 'undefined' && search && search.c === c) return true;
+    if (typeof lootOpen !== 'undefined' && lootOpen && activeContainer === c) return true;
+    /* 联机搜索锁被别人持有 = 有玩家正在搜刮 */
+    if (!mpSearchLockFree()) return true;   /* 搜索锁被别人持有 = 有人正在搜刮 */
+    /* 其它玩家正开着这个容器的搜刮面板（1.2s 心跳续命，6s 无心跳视为已离开） */
+    var others = (typeof MP !== 'undefined' && MP.nyLootOpen) || {};
+    for (var uid in others) {
+      var o = others[uid];
+      if (uid === frMe() || !o) continue;
+      if (o.i === idx && Date.now() - o.t < 6000) return true;
+    }
+    return false;
+  }
+  function nyResetContainer(c, gen, broadcast) {
+    if (!c) return;
+    if (typeof lootOpen !== 'undefined' && lootOpen && activeContainer === c) {
+      activeContainer = null;             /* 先清引用，避免 closeLoot 再发一次 nyl(open:false) */
+      if (typeof closeLoot === 'function') closeLoot();
+    }
+    c.nyGen = Math.max(c.nyGen || 0, gen || 0);
+    c.opened = false;
+    if (c.slots) c.slots.fill(null);
+    c.nyRefreshDue = 0;
+    if (typeof renderLoot === 'function' && lootOpen) renderLoot();
+    if (broadcast !== false && typeof mpInRoom === 'function' && mpInRoom()) {
+      mpBroadcast('cont', { i: containers.indexOf(c), reset: true, gen: c.nyGen });
+    }
+  }
+  function nyRefreshTick() {
+    if (!nyIsNyMap()) return;
+    for (var i = 0; i < containers.length; i++) {
+      var c = containers[i];
+      if (!c.nyRefreshDue || Date.now() < c.nyRefreshDue) continue;
+      if (nyContainerBusy(c)) continue;   /* 仍有玩家正在开 → 继续等，直到全场空闲 */
+      nyResetContainer(c, (c.nyGen || 0) + 1, true);
+    }
+  }
+  window.nyContainerBusy = nyContainerBusy;
+  window.nyMarkContainerRefresh = nyMarkContainerRefresh;
+  window.nyBroadcastLootOpen = nyBroadcastLootOpen;
+  window.nyResetContainer = nyResetContainer;
+  window.nyRefreshTick = nyRefreshTick;
+
+
+  /* W19.81：主界面顶部真实北京时间 + 距 2027 跨年倒计时，逐秒刷新 */
+  function tickBjBanner() {
+    var el = document.getElementById('bj-clock-banner');
+    if (!el) return;
+    if (!nyWindowActive()) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    var b = bjNow(), p2 = function(v){ return (v < 10 ? '0' : '') + v; };
+    var t = b.getUTCFullYear() + '-' + p2(b.getUTCMonth() + 1) + '-' + p2(b.getUTCDate()) +
+            ' ' + p2(b.getUTCHours()) + ':' + p2(b.getUTCMinutes()) + ':' + p2(b.getUTCSeconds());
+    var tEl = document.getElementById('bj-clock-txt'); if (tEl) tEl.textContent = t;
+    var s = nyRemainSec(), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
+    var rEl = document.getElementById('bj-remain-txt');
+    if (rEl) rEl.textContent = (s <= 0 ? '已跨年 · 2027 新年快乐' : p2(h) + ':' + p2(m) + ':' + p2(ss));
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
-  else build();
+  /* ---------- 烟花特效（世界坐标粒子，走游戏主循环对象池） ---------- */
+  var NY_COLORS = ['#ff4d4f','#ffd166','#ffe08a','#4ade80','#60a5fa','#c084fc','#f472b6','#ffffff'];
+  function nyRandColor() { return NY_COLORS[Math.floor(Math.random() * NY_COLORS.length)]; }
+
+  /* 子弹飞行拖尾（低频抛火花，避免粒子爆炸） */
+  function nyFireworkTrail(b) {
+    if (!b.__nyTrail) b.__nyTrail = 0;
+    b.__nyTrail++;
+    if (b.__nyTrail % 3 === 0 && typeof emitPart === 'function') {
+      emitPart(b.x, b.y, (Math.random()-.5)*30, (Math.random()-.5)*30, 0.28, b.color || nyRandColor(), 40);
+    }
+  }
+  /* 烟花绽放：一圈彩色火花（限量，对象池自动回收） */
+  function nyFireworkBurst(x, y, color) {
+    if (typeof emitPart !== 'function') return;
+    color = color || nyRandColor();
+    var n = 22;                       // 每朵 22 粒，受 partMax 上限保护
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * 6.283 + Math.random() * 0.2;
+      var sp = 90 + Math.random() * 150;
+      emitPart(x, y, Math.cos(a) * sp, Math.sin(a) * sp, 0.6 + Math.random() * 0.5,
+        Math.random() < 0.25 ? '#ffffff' : color, 60);
+    }
+    if (typeof sfx === 'function') sfx('shoot');
+  }
+  /* 人机放烟花：朝天上斜射一朵（无伤害，走世界粒子） */
+  function nyAiFirework(a) {
+    var ang = -Math.PI / 2 + (Math.random() - .5) * 1.2;   // 大致朝上
+    var sp = 260 + Math.random() * 120;
+    var col = nyRandColor();
+    if (typeof emitPart === 'function') {
+      for (var i = 0; i < 6; i++) {
+        emitPart(a.x, a.y, Math.cos(ang) * sp + (Math.random()-.5)*40, Math.sin(ang) * sp + (Math.random()-.5)*40,
+          0.5 + Math.random()*0.3, col, 120);
+      }
+    }
+  }
+  window.nyFireworkTrail = nyFireworkTrail;
+  window.nyFireworkBurst = nyFireworkBurst;
+  window.nyAiFirework = nyAiFirework;
+
+  /* ---------- 跨年烟花秀（全屏 canvas 覆盖层，性能可控） ---------- */
+  var show = { running:false, start:0, lastLaunch:0, rockets:[], sparks:[], wordsTimer:null, raf:0 };
+  var fxCanvas = null, fxCtx = null, W = 0, H = 0;
+
+  function ensureCanvas() {
+    if (fxCanvas) return;
+    fxCanvas = document.getElementById('ny-fx');
+    if (!fxCanvas) {
+      fxCanvas = document.createElement('canvas');
+      fxCanvas.id = 'ny-fx';
+      document.body.appendChild(fxCanvas);
+    }
+    fxCtx = fxCanvas.getContext('2d');
+    resizeFx();
+    window.addEventListener('resize', resizeFx);
+  }
+  function resizeFx() {
+    if (!fxCanvas) return;
+    /* W19.31：竖屏假旋转时，canvas 用横屏坐标系绘制（CSS 再旋转90°），避免烟花被拉伸变形 */
+    var rot = document.documentElement.classList.contains('pl-rotated');
+    W = fxCanvas.width  = rot ? window.innerHeight : window.innerWidth;
+    H = fxCanvas.height = rot ? window.innerWidth  : window.innerHeight;
+  }
+  function launchRocket() {
+    if (!fxCtx) return;
+    var x = W * (0.08 + Math.random() * 0.84);
+    var targetY = H * (0.12 + Math.random() * 0.42);
+    show.rockets.push({ x:x, y:H + 12, ty:targetY, vy:-(420 + Math.random()*180), color:nyRandColor(), trail:[] });
+  }
+  function explodeAt(x, y, color) {
+    var n = 26;
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * 6.283 + Math.random() * 0.15;
+      var sp = 60 + Math.random() * 190;
+      show.sparks.push({ x:x, y:y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp,
+        life:0.7 + Math.random()*0.7, max:1.4, color: Math.random()<0.3 ? '#ffffff' : color });
+    }
+  }
+  function fxLoop(ts) {
+    if (!show.running) return;
+    /* W19.86：60 秒自然结束 / 到 00:01 整立即结束，提示有序撤离 */
+    if (Date.now() - show.start > SHOW_MS) { nyStopShow(true); return; }
+    var dt = 0.016;
+    fxCtx.clearRect(0, 0, W, H);
+
+    /* 发射频率：约每 0.12s 一枚，同时火箭数封顶 18，粒子封顶 420 —— 防卡死 */
+    if (ts - show.lastLaunch > 120 && show.rockets.length < 18 && show.sparks.length < 420) {
+      show.lastLaunch = ts;
+      launchRocket();
+      if (Math.random() < 0.35) launchRocket();
+    }
+    /* 火箭上升 */
+    for (var i = show.rockets.length - 1; i >= 0; i--) {
+      var r = show.rockets[i];
+      r.y += r.vy * dt; r.vy += 210 * dt;
+      r.trail.push({ x:r.x, y:r.y }); if (r.trail.length > 6) r.trail.shift();
+      fxCtx.fillStyle = r.color;
+      for (var t = 0; t < r.trail.length; t++) {
+        fxCtx.globalAlpha = (t + 1) / r.trail.length * 0.8;
+        fxCtx.beginPath(); fxCtx.arc(r.trail[t].x, r.trail[t].y, 2.2, 0, 6.283); fxCtx.fill();
+      }
+      fxCtx.globalAlpha = 1;
+      if (r.y <= r.ty || r.vy >= -30) { explodeAt(r.x, r.y, r.color); show.rockets.splice(i, 1); }
+    }
+    /* 火花 */
+    for (var j = show.sparks.length - 1; j >= 0; j--) {
+      var s = show.sparks[j];
+      s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 120 * dt; s.vx *= 0.985; s.life -= dt;
+      if (s.life <= 0) { show.sparks.splice(j, 1); continue; }
+      fxCtx.globalAlpha = Math.max(0, Math.min(1, s.life / s.max * 1.4));
+      fxCtx.fillStyle = s.color;
+      fxCtx.beginPath(); fxCtx.arc(s.x, s.y, 2.4, 0, 6.283); fxCtx.fill();
+    }
+    fxCtx.globalAlpha = 1;
+    show.raf = requestAnimationFrame(fxLoop);
+  }
+
+  var WORDS = ['2027 新年快乐','恭喜发财 · 万事如意','跨年快乐 · 岁岁平安','三角形突围 祝您新年大吉'];
+  function showWordsLoop() {
+    var idx = 0;
+    function step() {
+      var big = document.getElementById('ny-words-big');
+      var sub = document.getElementById('ny-words-sub');
+      if (big) { big.textContent = WORDS[idx % WORDS.length]; big.style.animation = 'none'; void big.offsetWidth; big.style.animation = ''; }
+      if (sub) sub.textContent = 'HAPPY NEW YEAR · 2027';
+      idx++;
+    }
+    step();
+    show.wordsTimer = setInterval(step, 2600);
+  }
+  function nyStartShow() {
+    if (show.running) return;
+    /* W19.86：严格只在北京时间 1/1 00:00~00:01 窗口内燃放 */
+    if (!realMidnightPassed()) return;
+    /* W19.31：烟花秀只在跨年地图局内触发——在地图里放烟花，绝不在大厅弹全黑界面 */
+    if (!nyIsActive()) { if (typeof showToast === 'function') showToast('🧨 请进入「跨年烟花广场」地图观看跨年烟花秀'); return; }
+    ensureCanvas();
+    fxCanvas.classList.add('show');
+    var words = document.getElementById('ny-words');
+    if (!words) {
+      words = document.createElement('div'); words.id = 'ny-words';
+      words.innerHTML = '<div class="ny-big" id="ny-words-big">2027 新年快乐</div><div class="ny-sub" id="ny-words-sub">HAPPY NEW YEAR · 2027</div>';
+      document.body.appendChild(words);
+    }
+    words.classList.add('show');
+    var cdEl = document.getElementById('ny-countdown'); if (cdEl) cdEl.classList.remove('show');
+    var clk = document.getElementById('ny-clock'); if (clk) clk.classList.remove('show');
+    show.running = true; show.start = Date.now(); show.lastLaunch = 0;
+    showWordsLoop();
+    show.raf = requestAnimationFrame(fxLoop);
+    if (typeof showToast === 'function') showToast('🎆 跨年烟花秀开始！在地图里一起迎接 2027！');
+  }
+  function nyStopShow(naturalEnd) {
+    show.running = false;
+    if (show.raf) cancelAnimationFrame(show.raf);
+    if (show.wordsTimer) clearInterval(show.wordsTimer);
+    if (fxCanvas) fxCanvas.classList.remove('show');
+    var words = document.getElementById('ny-words'); if (words) words.classList.remove('show');
+    var cd = document.getElementById('ny-countdown'); if (cd) cd.classList.remove('show');
+    var clk = document.getElementById('ny-clock'); if (clk) clk.classList.remove('show');
+    show.rockets.length = 0; show.sparks.length = 0;
+    /* W19.86：00:01 自然结束 → 提示有序撤离；离局主动结束不提示 */
+    if (naturalEnd && typeof showToast === 'function') showToast('🎆 烟花秀结束，大家可以有序撤离');
+  }
+  window.nyStartShow = nyStartShow;
+
+  function hideClock() { var c = document.getElementById('ny-clock'); if (c) c.classList.remove('show'); }
+
+  /* ============ W19.84：1月1日 06:55 清场预警 / 07:00 准时清场并迷失 ============ */
+  function clearTimes() {
+    var b = bjNow();
+    /* 北京时间 12/31 → 本次跨年是明年 1/1；北京时间 1/1 → 就是今年 1/1 */
+    var y = (b.getUTCMonth() === 0 && b.getUTCDate() === 1) ? b.getUTCFullYear() : b.getUTCFullYear() + 1;
+    return {
+      warn: Date.UTC(y - 1, 11, 31, 22, 55, 0),   /* 北京时间 1/1 06:55 */
+      now:  Date.UTC(y - 1, 11, 31, 23,  0, 0)    /* 北京时间 1/1 07:00 */
+    };
+  }
+  var clearWarned = false, clearWarn2 = false, clearDone = false;
+  var clearDlg = null, clearBanner = null, clearCountdown = null;
+  function ensureClearUi() {
+    if (clearDlg) return;
+    var st = document.createElement('style');
+    st.textContent = [
+      '#ny-clear-dialog{position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;background:rgba(8,4,10,.82);padding:16px}',
+      '#ny-clear-dialog.show{display:flex}',
+      '#ny-clear-dialog .ncd-card{width:min(460px,94%);padding:24px 22px;text-align:center;background:linear-gradient(180deg,#2b1018,#150a10);border:1px solid #ef4444;border-radius:16px;box-shadow:0 20px 70px rgba(0,0,0,.7),0 0 40px rgba(239,68,68,.25);color:#fef2f2}',
+      '#ny-clear-dialog .ncd-ico{font-size:36px;margin-bottom:8px}',
+      '#ny-clear-dialog h2{margin:0 0 10px;font-size:22px;letter-spacing:.06em;color:#ff6b6b}',
+      '#ny-clear-dialog p{margin:0 0 12px;font-size:15px;line-height:1.65;color:#ffe4e6}',
+      '#ny-clear-dialog .ncd-timer{font-size:26px;font-weight:800;letter-spacing:.08em;color:#fca5a5;margin:0 0 16px}',
+      '#ny-clear-dialog button{padding:11px 26px;border:0;border-radius:10px;background:linear-gradient(180deg,#ef4444,#b91c1c);color:#fff;font-size:15px;font-weight:700;cursor:pointer}',
+      '#ny-clear-banner{position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:99999;display:none;max-width:94vw;padding:9px 16px;border:1px solid #ef4444;border-radius:10px;background:rgba(127,29,29,.94);color:#fff;font-size:13px;font-weight:700;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:none}',
+      '#ny-clear-banner.show{display:block}'
+    ].join('\n');
+    document.head.appendChild(st);
+    clearDlg = document.createElement('div');
+    clearDlg.id = 'ny-clear-dialog';
+    clearDlg.setAttribute('role', 'alertdialog');
+    clearDlg.innerHTML = '<div class="ncd-card"><div class="ncd-ico">\u26a0\ufe0f</div><h2>\u8de8\u5e74\u5e7f\u573a\u5373\u5c06\u6e05\u573a</h2>' +
+      '<p>5\u5206\u949f\u540e\u8de8\u5e74\u5e7f\u573a\u5c06\u6e05\u573a\u3002\u8bf7\u60a8\u6025\u901f\u64a4\u79bb\uff0c\u5426\u5219\u5c06\u8ff7\u5931\u3002</p>' +
+      '<div class="ncd-timer" id="ny-clear-timer">05:00</div>' +
+      '<button type="button" id="ny-clear-ok">\u6211\u77e5\u9053\u4e86 \u00b7 \u7acb\u5373\u64a4\u79bb</button></div>';
+    document.body.appendChild(clearDlg);
+    clearCountdown = clearDlg.querySelector('#ny-clear-timer');
+    clearDlg.querySelector('#ny-clear-ok').addEventListener('click', function(){ clearDlg.classList.remove('show'); });
+    clearBanner = document.createElement('div');
+    clearBanner.id = 'ny-clear-banner';
+    document.body.appendChild(clearBanner);
+  }
+  function hideClearUi() {
+    if (clearDlg) clearDlg.classList.remove('show');
+    if (clearBanner) clearBanner.classList.remove('show');
+  }
+  function nyClearanceWarn() {
+    ensureClearUi();
+    clearDlg.classList.add('show');
+    clearBanner.classList.add('show');
+  }
+  function nyClearanceTick() {
+    var t = clearTimes(), now = Date.now();
+    if (now >= t.now) {
+      hideClearUi();
+      if (!clearDone) { clearDone = true; nyClearNow(); }
+      return;
+    }
+    if (now < t.warn || !nyIsActive()) { hideClearUi(); return; }
+    var left = Math.max(0, Math.ceil((t.now - now) / 1000));
+    ensureClearUi();
+    clearBanner.classList.add('show');
+    clearBanner.textContent = '\u26a0\ufe0f \u8ddd\u8de8\u5e74\u5e7f\u573a\u6e05\u573a\u8fd8\u6709 ' + Math.floor(left / 60) + ' \u5206 ' + (left % 60) + ' \u79d2 \u00b7 \u8bf7\u6025\u901f\u64a4\u79bb\uff0c\u5426\u5219\u5c06\u8ff7\u5931';
+    if (clearCountdown) {
+      var mm = String(Math.floor(left / 60)); if (mm.length < 2) mm = '0' + mm;
+      var ss = String(left % 60); if (ss.length < 2) ss = '0' + ss;
+      clearCountdown.textContent = mm + ':' + ss;
+    }
+    if (!clearWarned) { clearWarned = true; nyClearanceWarn(); }
+    else if (!clearWarn2 && left <= 60) { clearWarn2 = true; nyClearanceWarn(); }
+  }
+  window.__nyClearForce = function() { if (!clearDone) { clearDone = true; nyClearNow(); } };
+  function nyClearNow() {
+    hideClearUi();
+    var wasInNy = nyIsActive();
+    /* 先广播清场，再退房间，避免 handleRunTimeout 里 mpResetRoomWaiting 重建 waiting 房 */
+    if (typeof mpBroadcast === 'function') {
+      try { mpBroadcast('ny_clear', { t: Date.now() }); } catch (e) {}
+    }
+    if (typeof mpLeave === 'function') { try { mpLeave(true); } catch (e) {} }
+    if (wasInNy && typeof handleRunTimeout === 'function') {
+      try { handleRunTimeout(); } catch (e) {}
+      var sub = document.getElementById('settlement-sub');
+      if (sub) sub.textContent = '1\u67081\u65e5 07:00 \u8de8\u5e74\u5e7f\u573a\u6e05\u573a\uff0c\u4f60\u4ecd\u7559\u5728\u573a\u5185\uff0c\u8ff7\u5931\u5728\u5e7f\u573a\u4e2d\u3002\u672c\u5c40\u6218\u5229\u54c1\u4e0e\u5e26\u5165\u88c5\u5907\u5168\u90e8\u9057\u5931\uff08\u5b89\u5168\u7bb1\u4e0e\u623f\u5361\u4fdd\u5e95\u5e26\u56de\uff09\u3002';
+    }
+    if (typeof sbApi === 'function') {
+      try { sbApi('/rest/v1/mp_members?room_id=eq.' + NY_RID, { method:'DELETE', headers:{'Prefer':'return=minimal'} }).catch(function(){}); } catch (e) {}
+      try { sbApi('/rest/v1/mp_rooms?rid=eq.' + NY_RID, { method:'DELETE', headers:{'Prefer':'return=minimal'} }).catch(function(){}); } catch (e) {}
+    }
+  }
+  window.__nyClearTimes = clearTimes;
+
+
+  /* ============ W19.33：跨年烟花广场 = 公共多人大厅（无需组队/随时插入/不限人数） ============
+     第一个进图的人自动当房主并开局，后面的人自动加入同一张图、随时插入。
+     跨年图无战斗（烟花枪无伤害/人机不攻击/无时限），故复用标准联机的位置同步
+     （mp_members + MP.allies），但不走 6 位房间码、准备、4 人上限、装备门槛。 */
+  var NY_RID = 'ny-lobby-2026', NY_CODE = '260101';
+  var nyEntering = false;
+  function nyLobbyEnter() {
+    if (!nyWindowActive()) { if (typeof showToast === 'function') showToast('🧨 跨年广场已于 1月1日 07:00 清场关闭'); return; }
+    if (nyEntering) return;
+    var me = (typeof frMe === 'function') ? frMe() : null;
+    if (!me || !sbSess) {
+      if (typeof showToast === 'function') showToast('🧨 多人跨年需要先登录账号');
+      return;
+    }
+    var nyIdx = -1;
+    for (var mi = 0; mi < MAPS.length; mi++) if (MAPS[mi].id === 'newyear') { nyIdx = mi; break; }
+    if (nyIdx < 0) nyIdx = 4;
+    nyEntering = true;
+    if (typeof showToast === 'function') showToast('🧨 正在进入跨年烟花广场…');
+
+    /* 1) 查公共房间是否存在 */
+    sbApi('/rest/v1/mp_rooms?rid=eq.' + NY_RID + '&select=rid,status,map_index', {}).then(function(rows) {
+      var exists = !!(rows && rows.length);
+      if (!exists) {
+        /* 第一个人：创建公共房并立即开局 */
+        return sbApi('/rest/v1/mp_rooms', {
+          method: 'POST', headers: { 'Prefer': 'return=minimal' },
+          body: JSON.stringify({ rid: NY_RID, code: NY_CODE, status: 'playing', map_index: nyIdx })
+        }).then(function() {
+          return sbApi('/rest/v1/mp_members?on_conflict=k', {
+            method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+            body: JSON.stringify({ k: NY_RID + '|' + me, room_id: NY_RID, user_id: me, nick: mpMyNick(),
+              slot: 0, ready: true, joining: true, downed: false, hp: 100, max_hp: 100,
+              x: 700, y: 560, angle: 0, last_seen: new Date().toISOString() })
+          });
+        }).then(function() { nyFinishJoin(nyIdx, 0, true); });
+      }
+      /* 房间已存在（含 playing）：直接加入，不设人数上限 */
+      return sbApi('/rest/v1/mp_members?room_id=eq.' + NY_RID + '&select=user_id,slot', {}).then(function(list) {
+        list = list || [];
+        var mine = null, maxSlot = -1;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].user_id === me) mine = list[i];
+          if ((list[i].slot || 0) > maxSlot) maxSlot = (list[i].slot || 0);
+        }
+        var slot = mine ? mine.slot : (maxSlot + 1);
+        return sbApi('/rest/v1/mp_members?on_conflict=k', {
+          method: 'POST', headers: { 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify({ k: NY_RID + '|' + me, room_id: NY_RID, user_id: me, nick: mpMyNick(),
+            slot: slot, ready: true, joining: true, downed: false, hp: 100, max_hp: 100,
+            x: 700, y: 560, angle: 0, last_seen: new Date().toISOString() })
+        }).then(function() { nyFinishJoin(nyIdx, slot, false); });
+      });
+    }).catch(function(e) {
+      nyEntering = false;
+      if (typeof showToast === 'function') showToast('🧨 进入失败，请重试：' + ((e && e.message) || '网络错误'));
+    });
+  }
+  /* 加入公共房完成后：接管 MP 状态 + 连接 + 开局/插入 */
+  function nyFinishJoin(nyIdx, slot, isFirst) {
+    try {
+      MP.roomId = NY_RID; MP.code = NY_CODE; MP.slot = slot; MP.mapIndex = nyIdx;
+      if (isFirst || slot === 0) MP.hostId = frMe();   /* W19.36：空大厅重新进人也是房主 */
+      mpConnect();                                  // 复用位置/AI/伤害同步链路
+      if (typeof mpPollStart === 'function') mpPollStart();
+      try { mpStartMatch(true); } catch (e) {}
+      nyEntering = false;
+      if (typeof showToast === 'function') showToast(isFirst ? '🧨 已开跨年广场（你是房主）· 其他人会自动加入' : '🧨 已插入跨年广场，和大家一起放烟花！');
+    } catch (e) {
+      nyEntering = false;
+      if (typeof showToast === 'function') showToast('🧨 进入失败：' + (e && e.message));
+    }
+  }
+  window.nyLobbyEnter = nyLobbyEnter;
+
+  function init() {
+    tickBjBanner();
+    setInterval(tickBjBanner, 1000);
+    /* 主界面进入时：跨年窗口内默认选中跨年地图 */
+    if (nyWindowActive()) {
+      try {
+        var nyMap = MAPS.filter(function(m){ return m.id === 'newyear'; })[0];
+        if (nyMap && typeof selectedMap !== 'undefined' && selectedMap.id !== 'newyear') {
+          selectedMap = nyMap;
+          if (typeof refreshStartScreen === 'function') refreshStartScreen();
+        }
+      } catch (e) {}
+    }
+    /* W19.61：真实北京时间零点整放烟花秀；离局收尾 */
+    setInterval(function(){
+      var inNyRun = nyIsActive();
+      if (!inNyRun) {
+        hideClock();
+        if (show.running) nyStopShow(false);
+        return;
+      }
+      if (show.running && !realMidnightPassed()) { nyStopShow(true); }
+      else if (!show.running && realMidnightPassed()) { hideClock(); nyStartShow(); }
+      nyRefreshTick();   /* W19.82：跨年广场容器 10 秒自动刷新 */
+      nyClearanceTick(); /* W19.84：06:55 清场预警 / 07:00 清场迷失 */
+    }, 200);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
 </script>
 
@@ -17223,6 +17825,152 @@ body.in-menu #cny-couplets { display:block; }
   }
 })();
 
+</script>
+
+<script>
+/* ===== W19.36（仅 S2）：跨年公共大厅 —— 撤离即离场 / 清理残留队友 / 房主自动移交 =====
+   1) 撤离成功或阵亡结算时，立即退出公共大厅（删自己 mp_members 行、断同步、不关房间）
+   2) 任何人离开后，其余客户端同步清掉 MP.allies 中的幽灵队友（顶部队友卡、小地图绿点）
+   3) 房主(slot 0)离开/断线超时后，自动把 slot 0 交给下一位仍在场内的玩家 */
+(function(){
+  var NY_RID = 'ny-lobby-2026';
+  var STALE_MS = 75000;          // 75 秒无心跳视为已离场（正常心跳 0.12s 一次）
+  var syncBusy = false;
+
+  function me(){ return (typeof frMe === 'function') ? frMe() : null; }
+  function api(p, o){ return sbApi(p, o || {}); }
+
+  /* 清掉 MP.allies 里已不在成员表的幽灵队友 */
+  function pruneAllies(valid){
+    if (typeof MP === 'undefined' || !MP.allies) return;
+    var changed = false;
+    for (var id in MP.allies) {
+      if (!valid[id]) { delete MP.allies[id]; changed = true; }
+    }
+    if (changed && typeof mpRenderTeammateHud === 'function') mpRenderTeammateHud();
+  }
+
+  /* 清理过期成员 + 房主自动移交 */
+  function nyCleanupAndPromote(rid){
+    if (rid !== NY_RID || !sbSess || syncBusy) return Promise.resolve();
+    syncBusy = true;
+    return api('/rest/v1/mp_members?room_id=eq.' + NY_RID + '&select=user_id,slot,last_seen,nick&order=slot.asc')
+      .then(function(rows){
+        rows = rows || [];
+        var now = Date.now(), alive = [], stale = [];
+        for (var i = 0; i < rows.length; i++) {
+          var r = rows[i], ts = r.last_seen ? Date.parse(r.last_seen) : 0;
+          if (!ts || (now - ts) > STALE_MS) stale.push(r);
+          else alive.push(r);
+        }
+        var jobs = [], myId = me();
+        for (var j = 0; j < stale.length; j++) {
+          if (stale[j].user_id === myId) continue;   // 绝不主动删自己
+          jobs.push(api('/rest/v1/mp_members?room_id=eq.' + NY_RID +
+            '&user_id=eq.' + encodeURIComponent(stale[j].user_id), { method: 'DELETE' }).catch(function(){}));
+        }
+        /* 房主移交：活成员里没有 slot 0 → 把 slot 最小的活人升为房主 */
+        var host = null;
+        for (var k = 0; k < alive.length; k++) {
+          if ((alive[k].slot || 0) === 0) { host = alive[k]; break; }
+        }
+        if (!host && alive.length) {
+          var next = alive[0];
+          jobs.push(api('/rest/v1/mp_members?room_id=eq.' + NY_RID +
+            '&user_id=eq.' + encodeURIComponent(next.user_id), {
+            method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ slot: 0 })
+          }).catch(function(){}));
+          host = next;
+        }
+        /* 同步本端 MP.slot / MP.hostId（仅仍在跨年大厅时） */
+        if (typeof MP !== 'undefined' && MP.roomId === NY_RID && myId) {
+          var mine = null;
+          for (var m = 0; m < alive.length; m++) if (alive[m].user_id === myId) { mine = alive[m]; break; }
+          if (mine) {
+            var newSlot = (mine.slot || 0);
+            if (host && host.user_id === myId) newSlot = 0;   // 数据库 PATCH 可能尚未回写
+            if (MP.slot !== newSlot) {
+              MP.slot = newSlot;
+              if (newSlot === 0 && typeof showToast === 'function') showToast('房主已撤离，你已自动接任房主');
+            }
+          }
+          if (host) MP.hostId = host.user_id;
+        }
+        /* 房间空了 → 恢复 waiting，下次进图可重新开；W19.84：07:00 清场后不重建 */
+        if (!alive.length && Date.now() < clearTimes().now) {
+          jobs.push(api('/rest/v1/mp_rooms?rid=eq.' + NY_RID, {
+            method: 'PATCH', headers: { 'Prefer': 'return=minimal' },
+            body: JSON.stringify({ status: 'waiting' })
+          }).catch(function(){}));
+        }
+        return Promise.all(jobs).then(function(){
+          var valid = {};
+          for (var n = 0; n < alive.length; n++) valid[alive[n].user_id] = true;
+          if (typeof MP !== 'undefined' && MP.roomId === NY_RID) {
+            pruneAllies(valid);
+            if (typeof mpRefreshMembers === 'function') mpRefreshMembers();
+          }
+        });
+      }).catch(function(){}).then(function(){ syncBusy = false; });
+  }
+
+  /* 撤离成功 / 阵亡结算：跨年大厅立即离场（只删自己成员行，房间保留供随时插入） */
+  function leaveNyHallOnSettle(){
+    if (typeof MP === 'undefined' || MP.roomId !== NY_RID) return;
+    var rid = MP.roomId;
+    try { if (typeof mpLeave === 'function') mpLeave(true); } catch(e){}
+    nyCleanupAndPromote(rid);
+  }
+  ['completeExtraction', 'settlePlayerDeath'].forEach(function(fn){
+    if (typeof window[fn] === 'function') {
+      var orig = window[fn];
+      window[fn] = function(){
+        var res = orig.apply(this, arguments);
+        try { leaveNyHallOnSettle(); } catch(e){}
+        return res;
+      };
+    }
+  });
+
+  /* WS 成员变化刷新后，清掉已不在成员表里的幽灵队友 */
+  if (typeof window.mpRefreshMembers === 'function') {
+    var _origRefresh = window.mpRefreshMembers;
+    window.mpRefreshMembers = function(){
+      var res = _origRefresh.apply(this, arguments);
+      try {
+        if (res && typeof res.then === 'function') {
+          return res.then(function(){
+            if (typeof MP !== 'undefined' && MP.roomId === NY_RID) {
+              var valid = {};
+              (MP.members || []).forEach(function(r){ valid[r.user_id] = true; });
+              pruneAllies(valid);
+            }
+          });
+        }
+      } catch(e){}
+      return res;
+    };
+  }
+
+  /* 每 2 秒兜底同步：WS 丢包时也能及时清理离开者并自动移交房主 */
+  setInterval(function(){
+    if (typeof MP === 'undefined' || MP.roomId !== NY_RID || !sbSess) return;
+    nyCleanupAndPromote(NY_RID);
+  }, 2000);
+
+  /* 关闭页面时主动删自己成员行（过期清理作兜底） */
+  window.addEventListener('beforeunload', function(){
+    var uid = me();
+    if (!uid || !sbSess) return;
+    try {
+      api('/rest/v1/mp_members?room_id=eq.' + NY_RID + '&user_id=eq.' + encodeURIComponent(uid),
+        { method: 'DELETE', keepAuth: true });
+    } catch(e){}
+  });
+
+  window.__nyCleanupAndPromote = nyCleanupAndPromote;
+})();
 </script>
 
 <!-- W19.37：组队邀请弹窗终极修复（假旋转同步 / 层级 / 全按钮可点） -->
@@ -17357,7 +18105,7 @@ var K256=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x92
       return pl;
     } catch(e){ return null; }
   }
-  var isTest = /\/S[23]\.html/i.test(location.pathname);
+  var isTest = false;   /* W19.60：index/S1/S2 均为正式服，曼信统一 scope=formal */
   var MX_PARAMS = ['manxin_token','manxin_uid','manxin_nick','manxin_mode','manxin_new'];
   function cleanReturn(){
     var u = new URL(location.href);

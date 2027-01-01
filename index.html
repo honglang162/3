@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.90 2027-01-01 16:15';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.91 2027-01-01 16:40';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -2032,7 +2032,7 @@
           <button id="pass-open" class="lb-big-btn" type="button">🎖️ 赛季通行证<small id="pass-open-sub">Lv.0 · 击杀/带出升级领奖</small></button>
           <button id="skin-open" class="lb-big-btn" type="button">🎨 图形币 · 皮肤<small id="skin-open-sub">图形币 0 · 购买外观</small></button>
           <button id="music-open" class="lb-big-btn mu" type="button">🎵 点歌模式<small id="music-open-sub">全网搜歌 · 选背景音乐</small></button>
-          <button id="apk-dl" class="lb-big-btn apk" type="button">📱 下载安装包<small id="apk-dl-sub">安卓安装包 · 点击直接下载</small></button>
+          <button id="apk-dl" class="lb-big-btn apk" type="button">📱 安卓版 · 打开仓库正式服<small id="apk-dl-sub">免安装 · 直接进游戏</small></button>
         </div>
       </div>
       <div class="profile-card">
@@ -15228,19 +15228,11 @@ addEventListener('keydown', function(e) {
   }
   function closeDl() { if (panel) panel.style.display = 'none'; syncPortraitPanels(); }
 
+  /* W19.91：旧内嵌 APK 里写死了被平台封禁的软件版域名，改为直接打开仓库正式服（免安装、不会失效） */
   function downloadApk() {
-    try{
-      var bin=atob(APK_B64), n=bin.length, u8=new Uint8Array(n);
-      for(var i=0;i<n;i++) u8[i]=bin.charCodeAt(i);
-      var blob=new Blob([u8],{type:'application/vnd.android.package-archive'});
-      var a=document.createElement('a');
-      a.href=URL.createObjectURL(blob);
-      a.download='三角形突围.apk';
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function(){ try{URL.revokeObjectURL(a.href);}catch(e){} },5000);
-      try{ showToast('安装包下载中 · 若提示「未知来源」，选择允许即可安装'); }catch(e){}
-      closeDl();
-    }catch(e){ try{ showToast('下载失败，请先用网页版游玩'); }catch(_e){} }
+    try{ showToast('正在打开仓库正式服…'); }catch(e){}
+    closeDl();
+    location.replace('https://honglang162.github.io/3/index.html');
   }
 
   /* W19.87：Windows 完整安装包下载 —— 一键原生下载（国内镜像支持断点续传）+ 可见进度面板 + 多节点分片兜底
@@ -15281,6 +15273,7 @@ addEventListener('keydown', function(e) {
       + '<button class="wd-btn primary" id="wd-m1" type="button">⬇ 直接下载完整安装包（国内镜像 1）</button>'
       + '<button class="wd-btn" id="wd-m2" type="button">⬇ 备用镜像 2 下载</button>'
       + '<button class="wd-btn" id="wd-parts-btn" type="button">🔀 改用国内 CDN 分片下载</button>'
+      + '<button class="wd-btn" id="wd-fix" type="button">🔧 已装软件版跳转修复补丁（改跳仓库）</button>'
       + '<a class="wd-btn" href="' + WIN_RELEASE + '" target="_blank" rel="noopener">🔗 官方 GitHub 下载</a>'
       + '<button class="wd-close" id="wd-close" type="button">关闭</button>'
       + '</div>';
@@ -15289,6 +15282,14 @@ addEventListener('keydown', function(e) {
     el.querySelector('#wd-m1').addEventListener('click', function(){ winDirect(WIN_MIRRORS[0]); });
     el.querySelector('#wd-m2').addEventListener('click', function(){ winDirect(WIN_MIRRORS[1]); });
     el.querySelector('#wd-parts-btn').addEventListener('click', function(){ winPartsStart(); });
+    el.querySelector('#wd-fix').addEventListener('click', function(){
+      var nm = '软件版一键更新补丁_W19.91.zip';
+      var a = document.createElement('a');
+      a.href = 'https://raw.githubusercontent.com/honglang162/3/master/' + encodeURIComponent(nm);
+      a.download = nm; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      winStatus('补丁下载中：解压后双击「一键修复.bat」，即可把已装 Windows 软件版跳转到仓库正式服。', 0);
+    });
     el.querySelector('#wd-close').addEventListener('click', function(){ el.style.display='none'; });
     return el;
   }
@@ -16114,7 +16115,7 @@ var CHANGELOG = [
       <button id="dl-android" class="dl-opt" type="button">
         <span class="dl-ico">🤖</span>
         <b>安卓 Android</b>
-        <small>下载 APK 安装包 · 35 KB · 点完直接装</small>
+        <small>打开仓库正式服 · 免安装 · 不过期</small>
       </button>
       <button id="dl-ios" class="dl-opt" type="button">
         <span class="dl-ico">🍎</span>
