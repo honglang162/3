@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.91 2027-01-01 16:40';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.93 2027-01-01 21:42';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1725,6 +1725,70 @@
     body.ls-compact .start-actions > div { gap:8px !important; }
     body.ls-compact .start-foot { margin-top:8px; padding-top:8px; font-size:9.5px; }
   }
+
+  /* ===== W19.93：手机短边（<560）横屏专用超紧凑排版 =====
+     以前在 844×390 的横屏舞台上，主菜单沿用竖版骨架堆到 845px 高，
+     被高度卡死只能缩到 0.39 倍（半屏黑边）。这里把布局压成三行扁横排：
+     1) 标题 + 账号卡；2) 七个入口按钮一行；3) 两张卡片 + 底部一行。
+     目标内容高度 ≈ 330px，缩放接近 0.95，铺满整屏且可读。 */
+  body.ls-phone #start-screen .start-wrap { padding:5px 8px 3px !important; }
+  body.ls-phone .brand-row { display:flex !important; flex-wrap:nowrap !important; align-items:center !important; gap:8px !important; }
+  body.ls-phone .brand { flex:1 1 auto !important; min-width:0 !important; display:flex !important;
+    flex-wrap:wrap !important; align-items:center !important; gap:1px 8px !important; }
+  body.ls-phone .brand h1 { font-size:20px !important; line-height:1 !important; }
+  body.ls-phone .brand .brand-season { margin:0 !important; font-size:10px !important; letter-spacing:.08em !important; white-space:nowrap; }
+  body.ls-phone .brand .brand-sub,
+  body.ls-phone .brand .brand-ver { display:none !important; }
+  body.ls-phone .brand-btns { display:flex !important; flex-wrap:nowrap !important; gap:4px !important;
+    margin:0 !important; width:100% !important; }
+  body.ls-phone .brand-btns .lb-big-btn { flex:1 1 0 !important; min-width:0 !important; padding:4px 2px !important;
+    font-size:9px !important; letter-spacing:0 !important; border-radius:6px !important; white-space:nowrap !important;
+    overflow:hidden !important; text-overflow:ellipsis !important; display:flex !important; align-items:center !important;
+    justify-content:center !important; line-height:1.1 !important; min-height:22px !important; }
+  body.ls-phone .brand-btns .lb-big-btn small { display:none !important; }
+  body.ls-phone .profile-card { padding:4px 8px !important; gap:6px !important; min-width:0 !important; flex:0 0 auto !important; }
+  body.ls-phone .profile-card .avatar { width:22px !important; height:22px !important; font-size:8px !important; }
+  body.ls-phone .profile-card .p-name { font-size:9.5px !important; line-height:1.2 !important; }
+  body.ls-phone .profile-card .p-money { font-size:11px !important; margin-top:0 !important; }
+  body.ls-phone .profile-card .p-stat,
+  body.ls-phone .profile-card .p-xp { display:none !important; }
+  body.ls-phone .profile-card .acct-btn { margin-top:1px !important; font-size:7.5px !important; padding:1px 6px !important; }
+  body.ls-phone .start-main { margin:4px 0 3px !important; gap:6px !important; align-content:stretch !important;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) !important; }
+  body.ls-phone .start-card { padding:5px 7px 6px !important; }
+  body.ls-phone .card-title { margin-bottom:3px !important; }
+  body.ls-phone .card-title h2 { font-size:10.5px !important; }
+  body.ls-phone .card-title span { font-size:8.5px !important; }
+  body.ls-phone .card-title.zone-title { margin:3px 0 0 !important; }
+  body.ls-phone .hero-deploy { flex:0 0 auto !important; min-height:0 !important; height:88px !important; padding:2px 8px !important; gap:0 !important; }
+  body.ls-phone .hero-deploy #hero-portrait-canvas { height:62px !important; }
+  body.ls-phone .hero-deploy .hp-name { font-size:8.5px !important; }
+  body.ls-phone .hero-deploy .hp-skin-tip { display:none !important; }
+  body.ls-phone .map-grid { grid-template-columns:repeat(5,minmax(0,1fr)) !important; gap:3px !important; margin-top:3px !important; }
+  body.ls-phone .map-mini { padding:3px 1px !important; font-size:8px !important; line-height:1.2 !important; }
+  body.ls-phone .loadout-mini { grid-template-columns:repeat(5,minmax(0,1fr)) !important; gap:3px !important; }
+  body.ls-phone .mini-slot { min-height:0 !important; padding:3px 3px !important; gap:2px !important;
+    flex-direction:column !important; align-items:flex-start !important; }
+  body.ls-phone .mini-slot .ms-dot { width:5px !important; height:5px !important; }
+  body.ls-phone .mini-slot .ms-label { font-size:7px !important; letter-spacing:0 !important; }
+  body.ls-phone .mini-slot .ms-name { font-size:8px !important; margin-top:0 !important; }
+  body.ls-phone .loadout-strip { margin-top:3px !important; gap:2px !important; }
+  body.ls-phone .loadout-strip span { font-size:7px !important; padding:1px 3px !important; }
+  body.ls-phone .gear-gate-tip { font-size:7.5px !important; margin-top:2px !important; }
+  body.ls-phone .start-actions { padding-top:4px !important; gap:4px !important; margin-top:auto !important;
+    grid-template-columns:minmax(0,.9fr) minmax(0,1.9fr) !important; }
+  body.ls-phone .deploy-btn { min-height:34px !important; font-size:12px !important; letter-spacing:.04em !important; }
+  body.ls-phone .deploy-btn small { display:none !important; }
+  body.ls-phone .start-actions > .start-side { display:grid !important; grid-template-columns:repeat(4,minmax(0,1fr)) !important;
+    grid-auto-rows:1fr !important; gap:3px !important; }
+  body.ls-phone .menu-btn { min-height:0 !important; font-size:8px !important; padding:2px 2px !important;
+    white-space:nowrap !important; letter-spacing:0 !important; line-height:1.1 !important; }
+  body.ls-phone .menu-btn small { display:none !important; }
+  body.ls-phone .start-foot { margin-top:2px !important; padding-top:3px !important; font-size:7.5px !important;
+    flex-wrap:nowrap !important; gap:5px !important; overflow:hidden !important; }
+  body.ls-phone .start-foot .keys { display:none !important; }
+  body.ls-phone .start-foot .ghost-btn { min-height:16px !important; padding:0 4px !important; font-size:7.5px !important; }
+
   @media (max-width:560px) {
     .deploy-map .m-ready { display:none; }
     .deploy-map .m-name { font-size:22px; }
@@ -2452,6 +2516,9 @@ function fitStartScreen() {
   /* W19.88/W19.89：假横屏旋转舞台高度按物理短边算（iPad 820 / 手机 640），
      真横屏矮屏（Win11 虚拟机 720 / 768）也走紧凑排版，避免主菜单超高出屏被裁 */
   var compact = !portraitStage && stageH < 900;
+  /* W19.93：手机级短边（<560）走超紧凑扁横排版，让主菜单铺满舞台而不是缩成半屏 */
+  var phoneLand = !portraitStage && stageH < 560;
+  document.body.classList.toggle('ls-phone', phoneLand);
   /* W17.58：电脑/平板宽屏（1920×1080 等，非旋转、非竖屏、非矮屏）——
      以前这类视口既不算 rotated 也不算 compact，菜单锁死 1180px、缩放不生效，
      只占屏幕左边一块、右边大片空白、底部还被裁。这里单独识别并走铺满逻辑。 */
