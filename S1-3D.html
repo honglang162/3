@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.88 2027-01-01 11:30';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.89 2027-01-01 11:55';   // 3D 测试服：同步 S2 破阵赛季，账号独立测试服   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -652,7 +652,7 @@
     transform:none; inset:0; }
   /* 未走旋转分支（系统横屏锁定成功 / 桌面）：竖屏手机上把整层转 90° 实现强制横屏 */
   html.intro-landscape:not(.pl-rotated) #intro-overlay {
-    left:50%; top:50%; width:100dvh; height:100vw; inset:auto;
+    inset:auto; left:50%; top:50%; width:100dvh; height:100vw;
     transform:translate(-50%,-50%) rotate(90deg); transform-origin:center center; }
   #intro-overlay.hide { opacity:0; pointer-events:none; transition:opacity .55s ease; }
   /* W19.18：炫酷加载页 —— 科技网格 + 三角Logo + 底部发光进度条 + 飞行子弹 */
@@ -1675,8 +1675,8 @@
     transform-origin:center center;
     transform:translate(-50%,-50%) scale(var(--ls-fit,1));
   }
-  /* 设备本身就是矮横屏（未旋转）：同样按舞台高度缩放 + 紧凑排版 */
-  @media (max-height:520px) {
+  /* W19.89：Win11 虚拟机常见 1280×720 / 1366×768 也算矮横屏，统一走紧凑缩放 */
+  @media (max-height:900px) {
     body.ls-compact #start-screen { overflow:hidden; }
     body.ls-compact #start-screen .start-wrap.ls-fit {
       position:absolute; left:50%; top:50%; margin:0;
@@ -2518,6 +2518,9 @@ function resize() {
   if (window.THREE3D && THREE3D.active) THREE3D.resize();
 }
 addEventListener('resize', function() {
+  /* W19.89：Win11 虚拟机全屏切换分辨率时可能只触发 resize、不触发 orientationchange，
+     这里同步撤销已失效的 CSS 假旋转，避免菜单仍被转 90° 而错乱 */
+  if (cssFlipped && innerWidth > innerHeight && typeof applyCssRotate === 'function') applyCssRotate(false);
   resize();
   if (document.body && document.body.classList.contains('in-menu')) fitStartScreen();
 });
@@ -2583,9 +2586,9 @@ function fitStartScreen() {
      导致菜单被压成中间一小条、两侧大片空白（W16.55 引入） */
   var stageW = rotated ? Math.max(innerWidth, innerHeight) : innerWidth;
   var stageH = rotated ? Math.max(240, Math.min(innerWidth, innerHeight)) : innerHeight;
-  /* W19.88：假横屏旋转舞台高度按物理短边算（iPad 820 / 手机 640），一律走紧凑排版；
-     真实横屏设备仍按 620 判断，不影响电脑宽屏布局 */
-  var compact = !portraitStage && (rotated ? stageH < 900 : stageH < 620);
+  /* W19.88/W19.89：假横屏旋转舞台高度按物理短边算（iPad 820 / 手机 640），
+     真横屏矮屏（Win11 虚拟机 720 / 768）也走紧凑排版，避免主菜单超高出屏被裁 */
+  var compact = !portraitStage && stageH < 900;
   /* W17.58：电脑/平板宽屏（1920×1080 等，非旋转、非竖屏、非矮屏）——
      以前这类视口既不算 rotated 也不算 compact，菜单锁死 1180px、缩放不生效，
      只占屏幕左边一块、右边大片空白、底部还被裁。这里单独识别并走铺满逻辑。 */
