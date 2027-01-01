@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.87 2027-01-01 08:55';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.88 2027-01-01 11:30';   // S3：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S3测试服：修复竖屏假旋转失效（装饰层跟随整页旋转，画面方向一致）+ 放宽竖屏判定去掉 pointer:coarse 依赖   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -707,7 +707,10 @@
   .boot-pct::after { content:""; position:absolute; left:50%; bottom:-5px; transform:translateX(-50%);
     border:6px solid transparent; border-top-color:#22d3ee; border-bottom:0; }
   .boot-status { font-size:12px; letter-spacing:.22em; color:#8aa2bf; }
-  #intro-video { width:100%; height:100%; max-width:100%; object-fit:contain; display:block; background:#000; }
+  /* W19.88：全屏切换瞬间硬件解码首帧可能闪绿，先黑底隐藏，确认非绿帧后再淡入 */
+  #intro-video { width:100%; height:100%; max-width:100%; object-fit:contain; display:block; background:#000;
+    opacity:0; transition:opacity .26s ease; }
+  #intro-video.ready { opacity:1; }
   @media (orientation:landscape) { #intro-video { width:min(94vw, 125.33vh); height:auto; } }  /* 4:3 视频 */
   @media (orientation:portrait) {
     html.intro-landscape #intro-video { width:min(94vh, 125.33vw); height:auto; }
@@ -2441,7 +2444,9 @@ function fitStartScreen() {
      导致菜单被压成中间一小条、两侧大片空白（W16.55 引入） */
   var stageW = rotated ? Math.max(innerWidth, innerHeight) : innerWidth;
   var stageH = rotated ? Math.max(240, Math.min(innerWidth, innerHeight)) : innerHeight;
-  var compact = !portraitStage && stageH < 620;          // 矮横屏（含整页旋转舞台）一律走紧凑排版
+  /* W19.88：假横屏旋转舞台高度按物理短边算（iPad 820 / 手机 640），一律走紧凑排版；
+     真实横屏设备仍按 620 判断，不影响电脑宽屏布局 */
+  var compact = !portraitStage && (rotated ? stageH < 900 : stageH < 620);
   /* W17.58：电脑/平板宽屏（1920×1080 等，非旋转、非竖屏、非矮屏）——
      以前这类视口既不算 rotated 也不算 compact，菜单锁死 1180px、缩放不生效，
      只占屏幕左边一块、右边大片空白、底部还被裁。这里单独识别并走铺满逻辑。 */
@@ -2463,21 +2468,21 @@ function fitStartScreen() {
   var avail = stageH - 24;
   var scale = avail / natural;
   if (scale > 1.06) scale = 1.06;      // 大屏最多放大一点，避免元素虚胖
-  if (scale < 0.5) scale = 0.5;
+  if (scale < 0.32) scale = 0.32;      // W19.88：矮横屏允许缩到 0.32，避免内容被裁
   /* W17.60：横向空间利用——旋转舞台 / 紧凑横屏 / 电脑宽屏都要加宽铺满；
-     MAXW 之前写死 1680，导致「手机浏览器桌面版+强制旋转」这种舞台很宽
-     （如 1080×2100，逻辑舞台 2100×1080）时 wrap 被卡在 1680、只占舞台 76%、
-     右边大片空白、元素偏小。现在让 MAXW 跟随舞台宽度，超宽可视区也能铺满。 */
-  var MAXW = Math.max(1680, Math.round(stageW * 1.02));
+     W19.88：旋转舞台（iPad 竖屏假横屏）严禁把 wrap 撑过舞台宽度，
+     否则 1680px 的宽布局会把「快速开始」拉成巨大绿块、菜单整体错位。 */
+  var MAXW = rotated ? Math.round(stageW * 0.985) : Math.max(1680, Math.round(stageW * 1.02));
   for (var it = 0; (rotated || compact || wide) && it < 4; it++) {
     natural = wrap.scrollHeight || wrap.offsetHeight || 1;
     var sH = avail / natural;
     var sW = (stageW * 0.985) / wrap.offsetWidth;
     scale = Math.min(sH, sW);
     if (scale > 1.06) scale = 1.06;
-    if (scale < 0.5) scale = 0.5;
+    if (scale < 0.32) scale = 0.32;
     if (scale >= 0.98) break;
     var wantW = Math.min(Math.round(stageW * 0.985 / scale), MAXW);
+    if (rotated) wantW = Math.min(wantW, MAXW);
     if (wantW <= wrap.offsetWidth + 30) break;
     wrap.style.width = wantW + 'px';
   }
@@ -2485,11 +2490,12 @@ function fitStartScreen() {
     natural = wrap.scrollHeight || wrap.offsetHeight || 1;
     scale = Math.min(avail / natural, (stageW * 0.985) / wrap.offsetWidth);
     if (scale > 1.06) scale = 1.06;
-    if (scale < 0.5) scale = 0.5;
+    if (scale < 0.32) scale = 0.32;
   }
   /* 强制横屏整体缩小一号，避免屏幕高度不够看不到底部按钮 */
   if (rotated || compact || wide) scale = scale * 0.9;
   wrap.style.setProperty('--ls-fit', scale.toFixed(4));
+  ss.style.setProperty('--ls-fit', scale.toFixed(4));
 }
 function unlockOrientation() {
   try { screen.orientation.unlock(); } catch (e) {}
@@ -2510,7 +2516,12 @@ async function requestTrueLandscape() {
   if (ok) {
     trueLandscapeLocked = true;
     landscapeWanted = true; flipped = true;
-    setTimeout(function(){ resize(); if (typeof fitStartScreen === 'function') fitStartScreen(); }, 120);
+    /* W19.88：全屏后若系统已给横屏视口，撤销 CSS 假旋转，避免舞台被二次旋转导致界面错乱 */
+    setTimeout(function(){
+      if (innerWidth > innerHeight && cssFlipped && typeof applyCssRotate === 'function') applyCssRotate(false);
+      resize();
+      if (typeof fitStartScreen === 'function') fitStartScreen();
+    }, 120);
   }
   return ok;
 }
@@ -2575,11 +2586,12 @@ if (screen.orientation && screen.orientation.addEventListener) {
 }
 /* 用户按 Esc 退出全屏：同步回竖屏，避免页面还被转着 */
 document.addEventListener('fullscreenchange', function() {
-  if (!document.fullscreenElement && landscapeWanted) {
-    setTimeout(function() {
+  setTimeout(function() {
+    if (typeof fitStartScreen === 'function') fitStartScreen();
+    if (!document.fullscreenElement && landscapeWanted) {
       if (innerHeight > innerWidth && !cssFlipped) applyCssRotate(true);
-    }, 120);
-  }
+    }
+  }, 120);
 });
 
 function isPortraitMobile() {
@@ -14077,7 +14089,37 @@ function endIntro(skipped) {
       bootGame();                                // 开场结束才启动主菜单
     }
     });
+    /* W19.88：全屏 / 假横屏切换后，等主菜单真正显示再校准舞台与缩放 */
+    setTimeout(function(){ if (typeof fitStartScreen === 'function') fitStartScreen(); }, 120);
+    setTimeout(function(){ if (typeof fitStartScreen === 'function') fitStartScreen(); }, 420);
   }, 650);
+}
+/* W19.88：绿屏守卫 —— 全屏切换后硬件解码首帧偶发整屏绿色，
+   用离屏 canvas 抽检像素确认不是绿帧后才淡入视频，避免闪绿。 */
+function showIntroVideoWhenClean() {
+  var tries = 0;
+  function check() {
+    tries++;
+    var clean = true;
+    try {
+      if (introVid.readyState >= 2 && introVid.videoWidth > 0) {
+        var cv = document.createElement('canvas');
+        cv.width = 24; cv.height = 18;
+        var cx = cv.getContext('2d', { willReadFrequently: true });
+        cx.drawImage(introVid, 0, 0, 24, 18);
+        var d = cx.getImageData(0, 0, 24, 18).data;
+        var green = 0, total = 0;
+        for (var i = 0; i < d.length; i += 4) {
+          total++;
+          if (d[i] < 95 && d[i + 1] > 105 && d[i + 2] < 105) green++;
+        }
+        if (green / total > 0.6) clean = false;
+      }
+    } catch (e) {}
+    if (clean || tries >= 10) introVid.classList.add('ready');
+    else setTimeout(check, 70);
+  }
+  setTimeout(check, 80);
 }
 /* 开始播放：withGesture=true 表示来自真实点击（必定有声）；false 表示尝试自动播放 */
 function startIntro(withGesture) {
@@ -14092,23 +14134,31 @@ function startIntro(withGesture) {
   forceIntroLandscape();
   introOv.classList.add('playing');             // 隐藏启动层，显示跳过按钮
   introVid.muted = false;                       // 自动尝试和点击都要有声（被拦时在 catch 里退回静音）
+  introVid.classList.remove('ready');
   try { introVid.currentTime = 0; } catch (e) {}
+  try { introVid.load(); } catch (e) {}
   var p = introVid.play();
   if (p && p.catch) p.catch(function() {
     // 自动有声播放被浏览器拦截：回退到「开始游戏」按钮，等用户点击（点击必有声）
     introStarted = false;
     introVid.muted = true;
     introOv.classList.remove('playing');
+    introVid.classList.add('ready');
   });
 }
+introVid.addEventListener('playing', function() { showIntroVideoWhenClean(); });
 /* W17.48：不再自动播放——打开停在开场界面，必须玩家点「开始游戏」才播放启动动画 */
-/* 启动按钮 / 键盘：真实手势，保证有声 */
+/* 启动按钮 / 键盘：真实手势，保证有声；全屏与视频错开，避免首帧绿屏 */
+function beginIntroFromGesture() {
+  ac();                                         // 手势内先解锁音频
+  if (typeof requestTrueLandscape === 'function') requestTrueLandscape();
+  setTimeout(function() { startIntro(true); }, 260);
+}
 document.getElementById('intro-start').addEventListener('click', function(e) {
   e.stopPropagation();
-  if (typeof requestTrueLandscape === 'function') requestTrueLandscape();   /* 真实手势：请求真正横屏+全屏 */
-  startIntro(true);
+  beginIntroFromGesture();
 });
-document.getElementById('intro-launch').addEventListener('click', function() { startIntro(true); });
+document.getElementById('intro-launch').addEventListener('click', beginIntroFromGesture);
 document.getElementById('intro-skip').addEventListener('click', function(e) {
   e.stopPropagation();
   if (typeof requestTrueLandscape === 'function') requestTrueLandscape();
@@ -16782,12 +16832,22 @@ html.pl-rotated #credits-overlay #credits-panel {
 }
 /* 2b) 小对话框：横向铺满(消除两边留白)，高度按内容自适应 */
 html.pl-rotated #gift-overlay #gift-panel,
-html.pl-rotated #acct-overlay #acct-panel,
 html.pl-rotated #recharge-overlay .rc-panel,
 html.pl-rotated #revive-overlay .rv-panel,
 html.pl-rotated #dl-panel .dl-card {
   width:100%!important; max-width:none!important; height:100%!important;
   max-height:100%!important; margin:0!important; border-radius:10px!important;
+}
+/* W19.88：账号门禁弹层在假横屏下跟随舞台旋转 90°，面板按横屏舞台自适应居中，不再铺满竖屏拉伸 */
+html.pl-rotated #acct-overlay #acct-panel {
+  width:min(560px,94%)!important; max-width:none!important;
+  height:auto!important; max-height:94%!important; margin:auto!important;
+  border-radius:12px!important; padding:16px 20px!important;
+}
+/* W19.88：联机面板在假横屏下不再强撑满宽导致左右卡片被裁 */
+html.pl-rotated #mp-overlay #mp-panel {
+  width:min(880px,96%)!important; max-width:none!important;
+  height:auto!important; max-height:94%!important; margin:auto!important;
 }
 /* 3) fr-panel 竖屏媒体查询给了固定高度/inset，旋转后必须清掉 */
 html.pl-rotated #fr-overlay #fr-panel {
