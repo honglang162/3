@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.86 2026-12-31 23:45';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.87 2027-01-01 08:55';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15190,65 +15190,140 @@ addEventListener('keydown', function(e) {
     }catch(e){ try{ showToast('下载失败，请先用网页版游玩'); }catch(_e){} }
   }
 
-  /* W17.37：Windows 完整安装包 —— 整个游戏文件夹的 zip（EXE + 全部依赖 dll/pak/app.asar），
-     裸 EXE 单独运行会因缺依赖报「找不到文件」，必须整包下载解压后再运行
-     W18.7：github.com 下载在国内常超时，改为从本站 Pages（同源）分片拉取后合并，兜底再走 GitHub Releases */
-  var WIN_DL_URL = 'https://github.com/honglang162/3/releases/download/win-setup-v1/TriangleBreakout_WinSetup.zip';   /* 兜底直链 */
-  var WIN_CDN = 'https://cdn.jsdelivr.net/gh/honglang162/3@master/';
-  var WIN_PARTS = [
-    WIN_CDN+'win/ws00.bin', WIN_CDN+'win/ws01.bin', WIN_CDN+'win/ws02.bin',
-    WIN_CDN+'win/ws03.bin', WIN_CDN+'win/ws04.bin', WIN_CDN+'win/ws05.bin'
+  /* W19.87：Windows 完整安装包下载 —— 一键原生下载（国内镜像支持断点续传）+ 可见进度面板 + 多节点分片兜底
+     旧版缺陷：异步 fetch 全部失败后 window.open(GitHub) 被浏览器静默拦截，且无进度/报错提示，表现为「点了没反应」 */
+  var WIN_ZIP_NAME = 'TriangleBreakout_WinSetup.zip';
+  var WIN_RELEASE = 'https://github.com/honglang162/3/releases/download/win-setup-v1/' + WIN_ZIP_NAME;
+  var WIN_MIRRORS = [
+    'https://ghproxy.net/' + WIN_RELEASE,
+    'https://gh-proxy.com/' + WIN_RELEASE,
+    WIN_RELEASE
   ];
-  function downloadWinZip() {
-    try {
-      try { showToast('Windows 完整安装包下载中 · 约 103 MB · 请勿关闭页面，下载后先解压再运行'); } catch (_e) {}
-      closeDl();
-      if (typeof fetch !== 'function' || !WIN_PARTS || !WIN_PARTS.length) {
-        window.open(WIN_DL_URL, '_blank', 'noopener'); return;
-      }
-      var chunks = [];
-      /* 单个分片：jsDelivr 主节点 → jsDelivr 备用节点 → 本站 Pages，各重试 2 次 */
-      function fetchOne(url, triesLeft) {
-        return fetch(url).then(function (r) {
-          if (!r.ok) throw new Error('HTTP ' + r.status);
-          return r.arrayBuffer();
-        }).catch(function (e) {
-          if (triesLeft > 0) return fetchOne(url, triesLeft - 1);
-          throw e;
-        });
-      }
-      function partUrls(i) {
-        var name = WIN_PARTS[i];
-        return [ name, name, name.replace('cdn.jsdelivr.net', 'fastly.jsdelivr.net') ];
-      }
-      function fetchPart(i, urlIdx) {
-        if (i >= WIN_PARTS.length) {
-          try {
-            var blob = new Blob(chunks, { type: 'application/zip' });
-            var url = URL.createObjectURL(blob);
-            var a = document.createElement('a');
-            a.href = url; a.download = 'TriangleBreakout_WinSetup.zip';
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
-            try { showToast('下载完成 · 解压后双击「三角形突围.exe」运行'); } catch (_e) {}
-          } catch (e) { window.open(WIN_DL_URL, '_blank', 'noopener'); }
-          return;
-        }
-        var urls = partUrls(i);
-        var u = urls[Math.min(urlIdx || 0, urls.length - 1)];
-        fetchOne(u, 1).then(function (buf) {
-          chunks.push(buf);
-          try { showToast('下载中 ' + Math.round((i + 1) / WIN_PARTS.length * 100) + '%'); } catch (_e) {}
-          fetchPart(i + 1, 0);
-        }).catch(function () {
-          if ((urlIdx || 0) + 1 < urls.length) fetchPart(i, (urlIdx || 0) + 1);
-          else window.open(WIN_DL_URL, '_blank', 'noopener');
-        });
-      }
-      fetchPart(0, 0);
-    } catch (e) { try { window.open(WIN_DL_URL, '_blank', 'noopener'); } catch (_e) {} }
-  }
+  var WIN_PARTS = ['ws00.bin','ws01.bin','ws02.bin','ws03.bin','ws04.bin','ws05.bin'];
+  var WIN_CDN = 'https://cdn.jsdelivr.net/gh/honglang162/3@master/';
+  var winDlBusy = false, winPanelEl = null;
 
+  function winEnsurePanel() {
+    if (winPanelEl && winPanelEl.parentNode) return winPanelEl;
+    var st = document.createElement('style');
+    st.textContent = '#win-dl-panel{position:fixed;inset:0;z-index:1600;background:rgba(4,8,16,.84);display:flex;align-items:center;justify-content:center;padding:16px}'
+      + '.wd-card{width:min(440px,94vw);background:linear-gradient(180deg,#0d1522,#0a111c);border:1px solid #24354a;border-radius:14px;padding:20px;color:#e2e8f0;box-shadow:0 20px 60px rgba(0,0,0,.65)}'
+      + '.wd-card h3{margin:0 0 8px;font-size:16px;color:#67e8f9}'
+      + '.wd-status{font-size:12.5px;line-height:1.6;color:#cbd5e1;margin:0 0 12px}'
+      + '.wd-bar{height:8px;border-radius:99px;background:#182738;overflow:hidden;margin-bottom:6px}'
+      + '.wd-fill{display:block;height:100%;width:0;background:linear-gradient(90deg,#22d3ee,#38bdf8);transition:width .25s}'
+      + '.wd-pct{font-size:11px;color:#7dd3fc;margin-bottom:14px}'
+      + '.wd-btn{display:block;width:100%;margin:8px 0;padding:11px 12px;border:1px solid #26364b;border-radius:10px;background:rgba(13,21,34,.9);color:#e2e8f0;font:inherit;font-size:13px;text-align:center;text-decoration:none;cursor:pointer}'
+      + '.wd-btn.primary{border-color:#22d3ee;background:linear-gradient(90deg,#0e7490,#0891b2);color:#fff;font-weight:700}'
+      + '.wd-btn:hover{border-color:#22d3ee}'
+      + '.wd-close{margin-top:6px;background:transparent;border:none;color:#94a3b8;font-size:12px;cursor:pointer;width:100%;padding:6px}';
+    document.head.appendChild(st);
+    var el = document.createElement('div');
+    el.id = 'win-dl-panel';
+    el.innerHTML = '<div class="wd-card">'
+      + '<h3>💻 Windows 电脑版下载</h3>'
+      + '<p class="wd-status" id="wd-status">正在启动下载…</p>'
+      + '<div class="wd-bar"><i class="wd-fill" id="wd-fill"></i></div>'
+      + '<div class="wd-pct" id="wd-pct">完整安装包 107 MB · 支持浏览器断点续传</div>'
+      + '<button class="wd-btn primary" id="wd-m1" type="button">⬇ 直接下载完整安装包（国内镜像 1）</button>'
+      + '<button class="wd-btn" id="wd-m2" type="button">⬇ 备用镜像 2 下载</button>'
+      + '<button class="wd-btn" id="wd-parts-btn" type="button">🔀 改用国内 CDN 分片下载</button>'
+      + '<a class="wd-btn" href="' + WIN_RELEASE + '" target="_blank" rel="noopener">🔗 官方 GitHub 下载</a>'
+      + '<button class="wd-close" id="wd-close" type="button">关闭</button>'
+      + '</div>';
+    document.body.appendChild(el);
+    winPanelEl = el;
+    el.querySelector('#wd-m1').addEventListener('click', function(){ winDirect(WIN_MIRRORS[0]); });
+    el.querySelector('#wd-m2').addEventListener('click', function(){ winDirect(WIN_MIRRORS[1]); });
+    el.querySelector('#wd-parts-btn').addEventListener('click', function(){ winPartsStart(); });
+    el.querySelector('#wd-close').addEventListener('click', function(){ el.style.display='none'; });
+    return el;
+  }
+  function winStatus(msg, pct) {
+    var el = winEnsurePanel();
+    var s = el.querySelector('#wd-status'); if (s) s.textContent = msg;
+    var f = el.querySelector('#wd-fill'); if (f) f.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
+    var p = el.querySelector('#wd-pct'); if (p) p.textContent = (pct || 0) > 0 ? ('进度 ' + Math.round(pct) + '% · 完整安装包 107 MB') : '完整安装包 107 MB · 支持浏览器断点续传';
+  }
+  function winDirect(url) {
+    winEnsurePanel().style.display = 'flex';
+    winStatus('已开始下载！浏览器底部/下载列表会显示进度；若没反应，请点下方备用镜像或分片下载。', 0);
+    try {
+      /* 在用户点击手势内直接触发浏览器原生下载：由下载管理器负责进度与断点续传，不受弹窗拦截 */
+      var a = document.createElement('a');
+      a.href = url; a.download = WIN_ZIP_NAME; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+    } catch (e) {
+      winStatus('浏览器拦截了下载，请右键「国内镜像 1」选择「链接另存为」，或点「分片下载」。', 0);
+    }
+  }
+  function winFetchOne(url, tries) {
+    return new Promise(function(resolve, reject) {
+      var done = false;
+      var ctrl = ('AbortController' in window) ? new AbortController() : null;
+      var timer = setTimeout(function(){ if (!done) { done = true; if (ctrl) ctrl.abort(); reject(new Error('timeout')); } }, 25000);
+      fetch(url, ctrl ? { signal: ctrl.signal } : {}).then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.arrayBuffer();
+      }).then(function(buf) {
+        if (done) return;
+        done = true; clearTimeout(timer); resolve(buf);
+      }).catch(function(e) {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        if (tries > 0) winFetchOne(url, tries - 1).then(resolve, reject);
+        else reject(e);
+      });
+    });
+  }
+  function winPartsStart() {
+    if (winDlBusy) return;
+    winDlBusy = true;
+    var chunks = [];
+    var hosts = [
+      'https://cdn.jsdelivr.net/gh/honglang162/3@master/win/',
+      'https://fastly.jsdelivr.net/gh/honglang162/3@master/win/',
+      'https://gcore.jsdelivr.net/gh/honglang162/3@master/win/',
+      location.hostname === 'honglang162.github.io' ? (location.origin + '/3/win/') : 'https://honglang162.github.io/3/win/'
+    ];
+    function step(i, hostIdx) {
+      if (i >= WIN_PARTS.length) {
+        winDlBusy = false;
+        try {
+          var blob = new Blob(chunks, { type: 'application/zip' });
+          var url = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url; a.download = WIN_ZIP_NAME;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 60000);
+          winStatus('✅ 下载完成！解压后双击「三角形突围.exe」运行。', 100);
+        } catch (e) {
+          winStatus('合并文件失败，请点上方「国内镜像 1」直接下载完整安装包。', 0);
+        }
+        return;
+      }
+      var pct = i / WIN_PARTS.length * 100;
+      winStatus('分片下载中（' + (i + 1) + '/' + WIN_PARTS.length + '）· 节点 ' + (hostIdx + 1) + '/' + hosts.length + '，请稍候…', pct);
+      winFetchOne(hosts[hostIdx] + WIN_PARTS[i], 1).then(function(buf) {
+        chunks.push(buf);
+        step(i + 1, 0);
+      }).catch(function() {
+        if (hostIdx + 1 < hosts.length) step(i, hostIdx + 1);
+        else {
+          winDlBusy = false;
+          winStatus('分片下载失败，请点上方「国内镜像 1」或「备用镜像 2」直接下载完整安装包。', 0);
+        }
+      });
+    }
+    step(0, 0);
+  }
+  function downloadWinZip() {
+    closeDl();
+    winEnsurePanel().style.display = 'flex';
+    winStatus('正在启动下载…（完整安装包 107 MB，浏览器下载管理器会显示进度）', 0);
+    /* 在用户点击手势内直接触发原生下载，避免异步 window.open 被弹窗拦截 */
+    winDirect(WIN_MIRRORS[0]);
+  }
   btn.addEventListener('click', openDl);
   if (androidOpt) androidOpt.addEventListener('click', downloadApk);
   var winOpt = document.getElementById('dl-windows');
@@ -15370,6 +15445,9 @@ addEventListener('keydown', function(e) {
    【以后每次发版】在最上面插一条：{ v:'W16.21', t:'2026年11月9日 10:20', items:['改了啥','改了啥'] }
    时间格式固定为「YYYY年M月D日 HH:MM」，列表自动按数组顺序（新→旧）显示 ============ */
 var CHANGELOG = [
+  { v:'W19.87', t:'2027年1月1日 08:55', items:[
+    { k:'电脑版下载', d:'修复「Windows 电脑」点击后没反应：改为点击即刻弹出下载面板并在用户手势内触发浏览器原生下载（国内镜像支持断点续传，不再被弹窗拦截）；提供镜像1/镜像2/官方GitHub与可见进度条，分片下载改为 cdn/fastly/gcore/Pages 多节点自动切换并给出明确失败提示' }
+  ]},
   { v:'W19.86', t:'2026年12月31日 23:45', items:[
     { k:'烟花秀时长', d:'跨年烟花秀严格按北京时间 00:00 开始、00:01 整结束（由 90 秒改为 60 秒）；到 00:01 立即收尾并提示有序撤离，00:01 后进入跨年广场不再重放烟花秀' }
   ]},
