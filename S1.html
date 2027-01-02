@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.103 2027-01-02 13:05';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.104 2027-01-02 13:28';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15090,7 +15090,8 @@ addEventListener('keydown', function(e) {
       var myPid = pidOfUid(myUid);
       if (myPid === '0001' || myPid === '0002' || myPid === '0003' || myPid === '0004') {
         showToast('开发者身份确认，正在进入…');
-        setTimeout(function() { location.href = 'dev.html'; }, 400);
+        /* W19.104：跳控制台时带上当前 URL 参数（sharecode 等），软件版域名下 dev.html 不带 sharecode 会 403 */
+        setTimeout(function() { location.href = 'dev.html' + location.search; }, 400);
         return;
       }
       var pw = prompt('请输入口令');
@@ -15099,7 +15100,7 @@ addEventListener('keydown', function(e) {
       try { ok = pw === atob('MjMxOTI4bW5idmN4eg=='); } catch (e) {}
       if (ok) {
         showToast('口令正确，正在进入…');
-        setTimeout(function() { location.href = 'dev.html'; }, 400);
+        setTimeout(function() { location.href = 'dev.html' + location.search; }, 400);
       } else {
         showToast('口令错误，无法进入开发者模式');
       }
