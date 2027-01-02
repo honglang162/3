@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.104 2027-01-02 13:28';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.105 2027-01-02 14:50';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -1111,6 +1111,9 @@
   .mp-hud-card { min-width:132px; padding:6px 9px; border-radius:8px;
     border:1px solid rgba(56,189,248,.35); background:rgba(6,16,24,.86); }
   .mp-hud-card.down { border-color:#f87171; background:rgba(40,8,8,.9); }
+  /* W19.105：无响应（断线/卡死）队友卡 */
+  .mp-hud-card.off { border-color:#64748b; background:rgba(15,23,42,.9); opacity:.72; }
+  .mp-hud-card.off .n { color:#94a3b8; }
   .mp-hud-card .n { font-size:11px; color:#bae6fd; display:flex; justify-content:space-between; gap:6px; }
   .mp-hud-card .gr { font-size:9.5px; color:#94a3b8; margin-top:2px; white-space:nowrap;
     overflow:hidden; text-overflow:ellipsis; max-width:150px; }
@@ -12239,12 +12242,33 @@ function mpUpsertAlly(d) {
     a = MP.allies[d.id] = { x: d.x, y: d.y, angle: d.angle || 0, hp: d.hp, maxHp: d.maxHp,
       downed: dn, dead: !!d.dead, nick: d.nick || '队友',
       tx: d.x, ty: d.y, tangle: d.angle || 0, slide: !!d.slide, shotAt: 0 };
+    /* W19.105：无响应检测计时起点 */
+    a.stillX = d.x; a.stillY = d.y; a.stillHp = d.hp; a.stillT = Date.now(); a.offline = false;
   } else {
     a.tx = d.x; a.ty = d.y; a.tangle = d.angle || 0;
     a.hp = d.hp; a.maxHp = d.maxHp;
     a.downed = dn; a.dead = !!d.dead;
     if (d.nick) a.nick = d.nick;
     a.slide = !!d.slide;
+    /* W19.105：队友无响应检测 —— 位置和血量连续 18 秒完全没变过（且活着、没倒地），
+       判定对方客户端掉线/卡死（游戏被杀、浏览器崩溃、切后台被冻结等），
+       表现就是「队友一直卡在墙角/原地不动」。一旦他恢复移动/血量变化立即解除。 */
+    var _now = Date.now();
+    if (a.stillX !== d.x || a.stillY !== d.y || a.stillHp !== d.hp || dn || d.dead) {
+      a.stillX = d.x; a.stillY = d.y; a.stillHp = d.hp; a.stillT = _now;
+    }
+    /* 自己这边拉取连续失败时不判队友断线（可能是我网络的问题，不是 TA 掉线） */
+    var _connOk = (typeof mpPullFail === 'number') ? mpPullFail < 3 : true;
+    var _frozen = !dn && !d.dead && _connOk && (_now - (a.stillT || _now) > 18000);
+    if (_frozen !== !!a.offline) {
+      a.offline = _frozen;
+      if (typeof showToast === 'function') {
+        showToast(_frozen
+          ? '⚠ ' + (a.nick || '队友') + ' 无响应（一直停在原地，可能掉线/卡死/切后台）'
+          : (a.nick || '队友') + ' 已恢复', 5000);
+      }
+      if (typeof sfx === 'function') { try { sfx(_frozen ? 'deny' : 'open'); } catch (e2) {} }
+    }
   }
   mpRenderTeammateHud();
 }
@@ -13108,6 +13132,9 @@ function mpPickSpectate() {
   for (var id in MP.allies) {
     var a = MP.allies[id];
     if (a.dead || a.downed) continue;
+    /* W19.105：优先跟拍还在线的队友（无响应的即使活着也最后考虑） */
+    if (a.offline && !best) best = id;
+    if (!a.offline) { best = id; break; }
     if (!best) best = id;
   }
   return best;
@@ -13218,6 +13245,7 @@ function mpDrawAllies(ctx) {
       continue;
     }
 
+    /* W19.105：无响应的队友 —— 之后叠灰罩 + 虚线圈 + 名字标注 */
     /* W16.26：队友也换成人形（绿色系，和蓝色玩家、敌人区分） */
     if (a._lx === undefined) { a._lx = a.x; a._ly = a.y; a.walk = 0; }
     var alDist = Math.hypot(a.x - a._lx, a.y - a._ly);
@@ -13234,6 +13262,14 @@ function mpDrawAllies(ctx) {
       ctx.strokeStyle = 'rgba(147,197,253,' + ringA.toFixed(2) + ')';
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.arc(0, 0, R + 3.5, 0, 6.283); ctx.stroke();
+    }
+
+    /* W19.105：无响应的队友 —— 身体叠灰罩（虚线圈和灰名在下方昵称处画） */
+    if (a.offline) {
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = 'rgba(148,163,184,.5)';
+      ctx.beginPath(); ctx.arc(0, 0, R + 6, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
     ctx.rotate(a.angle);
@@ -13265,10 +13301,18 @@ function mpDrawAllies(ctx) {
     ctx.font = 'bold 11px ui-monospace, "Noto Sans Mono CJK SC", monospace';
     ctx.fillStyle = 'rgba(4,10,8,.75)';
     var nm = a.nick || '队友';
+    if (a.offline) nm += '（无响应）';
     var tw = ctx.measureText(nm).width;
     ctx.fillRect(a.x - tw / 2 - 4, a.y - R - 24, tw + 8, 14);
-    ctx.fillStyle = '#86efac';
+    ctx.fillStyle = a.offline ? '#94a3b8' : '#86efac';
     ctx.fillText(nm, a.x, a.y - R - 13);
+    if (a.offline) {
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = 'rgba(148,163,184,.8)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(a.x, a.y, R + 6, 0, 6.283); ctx.stroke();
+      ctx.setLineDash([]);
+    }
     var hpw = 30, hpp = Math.max(0, Math.min(1, a.hp / (a.maxHp || 100)));
     ctx.fillStyle = '#0b0e14'; ctx.fillRect(a.x - hpw / 2, a.y - R - 8, hpw, 3);
     ctx.fillStyle = hpp > 0.3 ? '#4ade80' : '#f87171';
@@ -13570,9 +13614,11 @@ function mpRenderTeammateHud() {
       var g2 = a.gear.a ? ('护甲 ' + a.gear.a) : '';
       gearTxt = [g1, g2].filter(Boolean).join(' · ');
     }
-    html += '<div class="mp-hud-card' + (a.downed ? ' down' : '') + '">' +
-      '<div class="n"><span>' + escapeHtml(a.nick || '队友') + '</span>' +
-      '<span>' + (a.downed ? '倒地' : Math.round(a.hp)) + '</span></div>' +
+    /* W19.105：无响应的队友 —— 卡片变灰 + 标「无响应」 */
+    var stateTxt = a.downed ? '倒地' : (a.offline ? '无响应' : Math.round(a.hp));
+    html += '<div class="mp-hud-card' + (a.downed ? ' down' : '') + (a.offline ? ' off' : '') + '">' +
+      '<div class="n"><span>' + escapeHtml(a.nick || '队友') + (a.offline ? '（断线）' : '') + '</span>' +
+      '<span>' + stateTxt + '</span></div>' +
       (gearTxt ? '<div class="gr">' + gearTxt + '</div>' : '') +
       '<div class="hb"><i style="width:' + (a.downed ? 100 : pct) + '%"></i></div></div>';
   });
