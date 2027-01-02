@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.95 2027-01-02 08:40';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.96 2027-01-02 09:38';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15248,7 +15248,7 @@ addEventListener('keydown', function(e) {
     }
   }
 
-  /* W19.87：Windows 完整安装包下载 —— 一键原生下载（国内镜像支持断点续传）+ 可见进度面板 + 多节点分片兜底
+  /* W19.96：Windows 下载面板精简为单个下载按钮（与手机版一致）—— 一键原生下载 + 可见进度；分片/多镜像仅作代码兜底保留
      旧版缺陷：异步 fetch 全部失败后 window.open(GitHub) 被浏览器静默拦截，且无进度/报错提示，表现为「点了没反应」 */
   var WIN_ZIP_NAME = 'TriangleBreakout_WinSetup.zip';
   var WIN_RELEASE = 'https://github.com/honglang162/3/releases/download/win-setup-v1/' + WIN_ZIP_NAME;
@@ -15283,31 +15283,12 @@ addEventListener('keydown', function(e) {
       + '<p class="wd-status" id="wd-status">正在启动下载…</p>'
       + '<div class="wd-bar"><i class="wd-fill" id="wd-fill"></i></div>'
       + '<div class="wd-pct" id="wd-pct">完整安装包 107 MB · 支持浏览器断点续传</div>'
-      + '<button class="wd-btn primary" id="wd-m1" type="button">⬇ 直接下载完整安装包（国内镜像 1）</button>'
-      + '<button class="wd-btn" id="wd-m2" type="button">⬇ 备用镜像 2 下载</button>'
-      + '<button class="wd-btn" id="wd-parts-btn" type="button">🔀 改用国内 CDN 分片下载</button>'
-      + '<button class="wd-btn" id="wd-open" type="button">🚀 直接打开电脑软件版（新地址）</button>'
-      + '<button class="wd-btn" id="wd-fix" type="button">🔧 已装软件版跳转修复补丁（改跳新地址）</button>'
-      + '<a class="wd-btn" href="' + WIN_RELEASE + '" target="_blank" rel="noopener">🔗 官方 GitHub 下载</a>'
+      + '<button class="wd-btn primary" id="wd-m1" type="button">⬇ 下载完整安装包（107 MB）</button>'
       + '<button class="wd-close" id="wd-close" type="button">关闭</button>'
       + '</div>';
     document.body.appendChild(el);
     winPanelEl = el;
     el.querySelector('#wd-m1').addEventListener('click', function(){ winDirect(WIN_MIRRORS[0]); });
-    el.querySelector('#wd-m2').addEventListener('click', function(){ winDirect(WIN_MIRRORS[1]); });
-    el.querySelector('#wd-parts-btn').addEventListener('click', function(){ winPartsStart(); });
-    el.querySelector('#wd-open').addEventListener('click', function(){
-      try{ window.open('https://a50fdf9a2cebb3a49.app.workbuddy.host/?sharecode=MAQGQTIGFE','_blank','noopener'); }catch(e){}
-      winStatus('已在新窗口打开电脑软件版（新地址）；若被拦截，请复制：a50fdf9a2cebb3a49.app.workbuddy.host/?sharecode=MAQGQTIGFE', 0);
-    });
-    el.querySelector('#wd-fix').addEventListener('click', function(){
-      var nm = '软件版一键更新补丁_W19.95.zip';
-      var a = document.createElement('a');
-      a.href = 'https://raw.githubusercontent.com/honglang162/3/master/' + encodeURIComponent(nm);
-      a.download = nm; a.rel = 'noopener';
-      document.body.appendChild(a); a.click(); a.remove();
-      winStatus('补丁下载中：解压后双击「一键修复.bat」，即可把已装 Windows 软件版跳转到新地址软件版。', 0);
-    });
     el.querySelector('#wd-close').addEventListener('click', function(){ el.style.display='none'; });
     return el;
   }
@@ -15319,14 +15300,14 @@ addEventListener('keydown', function(e) {
   }
   function winDirect(url) {
     winEnsurePanel().style.display = 'flex';
-    winStatus('已开始下载！浏览器底部/下载列表会显示进度；若没反应，请点下方备用镜像或分片下载。', 0);
+    winStatus('已开始下载！浏览器底部/下载列表会显示进度；若没反应，请再点一次上方下载按钮。', 0);
     try {
       /* 在用户点击手势内直接触发浏览器原生下载：由下载管理器负责进度与断点续传，不受弹窗拦截 */
       var a = document.createElement('a');
       a.href = url; a.download = WIN_ZIP_NAME; a.rel = 'noopener';
       document.body.appendChild(a); a.click(); a.remove();
     } catch (e) {
-      winStatus('浏览器拦截了下载，请右键「国内镜像 1」选择「链接另存为」，或点「分片下载」。', 0);
+      winStatus('浏览器拦截了下载，请右键上方「下载完整安装包」选择「链接另存为」。', 0);
     }
   }
   function winFetchOne(url, tries) {
