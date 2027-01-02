@@ -282,7 +282,7 @@
 (function () {
   'use strict';
   /* 控制台自身版本号 —— 每次改完 dev.html 记得同步改这里，玩家端「检查更新」靠它对比 */
-  var DEV_VERSION = 'W19.47';
+  var DEV_VERSION = 'W19.102';
   /* ---------- 后端（与游戏同一套 anon 通道） ---------- */
   var SB_URL = 'https://a189ce61ac0be9d3b.app.workbuddy.host';
   var SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJ1bmJhc2UiLCJyb2xlIjoiYW5vbiIsInByb2plY3QiOiJwXzdmNDFjZWY5ZWEwNCIsInJlZiI6ImIxZWU0ZjRlNTkwMSIsImlhdCI6MTc5NDgzMjk0MX0.vCVpMj1yW-uv2uum4H5DBI5uQ7yc6S1DqFMAG6Mhj1k';
@@ -733,7 +733,25 @@ function isSystemKey(k) {
     var banRec = BAN_CFG.bans[p.uid] || null;
     var banOn = !!(banRec && devBanActive(banRec));
     /* W19.5：该账号登录过的设备（读 sys:devices）+ 每台设备的封禁状态（读 sys:bandev） */
-    var playerDevs = (DEV_CFG.accounts[p.nick] || DEV_CFG.accounts[p.uid] || []) || [];
+    /* W19.102：合并查询——旧记录按登录时昵称存，玩家改名后就查不到（显示 0 台）。
+       现在按 昵称 + UID + 存档昵称 + 忽略大小写昵称 多键合并，按设备 ID 去重 */
+    var playerDevs = (function () {
+      var keys = [p.nick, p.uid];
+      if (p.save && p.save.data && p.save.data.nick) keys.push(p.save.data.nick);
+      try {
+        Object.keys(DEV_CFG.accounts).forEach(function (k) {
+          if (keys.indexOf(k) >= 0) return;
+          if (p.nick && String(k).toLowerCase() === String(p.nick).toLowerCase()) keys.push(k);
+        });
+      } catch (e) {}
+      var seen = {}, out = [];
+      keys.forEach(function (k) {
+        (DEV_CFG.accounts[k] || []).forEach(function (dv) {
+          if (dv && dv.id && !seen[dv.id]) { seen[dv.id] = 1; out.push(dv); }
+        });
+      });
+      return out;
+    })();
     function devIsBanned(id) { var r = DEV_BAN_CFG.devs[id]; return !!(r && (!r.until || r.until === 'permanent' || Date.now() < Number(r.until))); }
     var devRowsHtml = playerDevs.length
       ? playerDevs.map(function (dv, i) {
@@ -1121,6 +1139,18 @@ function isSystemKey(k) {
         p.nick = nn;
         if (p.acct) p.acct.nick = nn;
         if (p.lb) p.lb.nick = nn;
+        /* W19.102：改名时把旧昵名下的设备记录迁到新昵名下（UID 键不动），控制台改名后仍能看到设备 */
+        try {
+          var oldDevs = DEV_CFG.accounts[old] || [];
+          if (oldDevs.length) {
+            var seenR = {}, mg = (DEV_CFG.accounts[nn] || []);
+            mg.forEach(function (d) { if (d && d.id) seenR[d.id] = 1; });
+            oldDevs.forEach(function (d) { if (d && d.id && !seenR[d.id]) { seenR[d.id] = 1; mg.push(d); } });
+            DEV_CFG.accounts[nn] = mg;
+            delete DEV_CFG.accounts[old];
+            devCfgSave();
+          }
+        } catch (e2) {}
         toast('昵称已从「' + old + '」改为「' + nn + '」', 'ok');
         renderList(); renderDetail();
       }).catch(function (e) { el.disabled = false; toast('改名失败：' + e.message, 'err'); });
