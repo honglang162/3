@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.98 2027-01-02 10:17';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.99 2027-01-02 10:28';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -15257,7 +15257,7 @@ addEventListener('keydown', function(e) {
     'https://gh-proxy.com/' + WIN_RELEASE,
     WIN_RELEASE
   ];
-  /* W19.98：Windows 跳转外壳改为真 EXE（mingw 编译，17KB，调系统 Edge/Chrome --app 打开软件版），zip 内含 exe + 使用说明 */
+  /* W19.99：外壳 EXE 加三角图标（windres 嵌 ico）+ 启动时自动在桌面创建「三角形突围」快捷方式（IShellLink COM） */
   var SHELL_ZIP_NAME = '三角形突围-电脑外壳.zip';
   var SHELL_ZIP_URL = 'https://raw.githubusercontent.com/honglang162/3/master/' + encodeURIComponent(SHELL_ZIP_NAME);
   var WIN_PARTS = ['ws00.bin','ws01.bin','ws02.bin','ws03.bin','ws04.bin','ws05.bin'];
@@ -15285,8 +15285,8 @@ addEventListener('keydown', function(e) {
       + '<h3>💻 Windows 电脑版下载</h3>'
       + '<p class="wd-status" id="wd-status">正在启动下载…</p>'
       + '<div class="wd-bar"><i class="wd-fill" id="wd-fill"></i></div>'
-      + '<div class="wd-pct" id="wd-pct">跳转外壳 EXE · 17KB · 双击即以独立窗口打开游戏</div>'
-      + '<button class="wd-btn primary" id="wd-m1" type="button">⬇ 下载电脑版外壳 EXE（17KB · 双击即玩）</button>'
+      + '<div class="wd-pct" id="wd-pct">跳转外壳 EXE · 96KB · 双击自动建桌面快捷方式并打开游戏</div>'
+      + '<button class="wd-btn primary" id="wd-m1" type="button">⬇ 下载电脑版外壳 EXE（96KB · 双击即玩）</button>'
       + '<button class="wd-close" id="wd-close" type="button">关闭</button>'
       + '</div>';
     document.body.appendChild(el);
@@ -15299,7 +15299,7 @@ addEventListener('keydown', function(e) {
     var el = winEnsurePanel();
     var s = el.querySelector('#wd-status'); if (s) s.textContent = msg;
     var f = el.querySelector('#wd-fill'); if (f) f.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
-    var p = el.querySelector('#wd-pct'); if (p) p.textContent = '跳转外壳 EXE · 17KB · 双击即以独立窗口打开游戏';
+    var p = el.querySelector('#wd-pct'); if (p) p.textContent = '跳转外壳 EXE · 96KB · 双击自动建桌面快捷方式并打开游戏';
   }
   function winDirect(url) {
     winEnsurePanel().style.display = 'flex';
@@ -15375,7 +15375,7 @@ addEventListener('keydown', function(e) {
   }
   function winShellDownload() {
     winEnsurePanel().style.display = 'flex';
-    winStatus('外壳下载中（17KB，秒下）…', 0);
+    winStatus('外壳下载中（96KB，秒下）…', 0);
     fetch(SHELL_ZIP_URL).then(function(r){
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.blob();
@@ -15384,7 +15384,7 @@ addEventListener('keydown', function(e) {
       a.href = URL.createObjectURL(blob); a.download = SHELL_ZIP_NAME;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function(){ try{ URL.revokeObjectURL(a.href); }catch(e){} }, 60000);
-      winStatus('✅ 外壳已下载！解压后双击「三角形突围.exe」，即以独立窗口打开游戏。', 0);
+      winStatus('✅ 外壳已下载！解压后双击「三角形突围.exe」：会自动在桌面创建「三角形突围」快捷方式（三角图标），并以独立窗口打开游戏。', 0);
     }).catch(function(){
       winStatus('直连失败，已打开 GitHub 页面，请手动点「三角形突围-电脑外壳.zip」右侧下载按钮。', 0);
       try{ window.open(SHELL_ZIP_URL, '_blank', 'noopener'); }catch(e){}
@@ -16141,7 +16141,7 @@ var CHANGELOG = [
       <button id="dl-windows" class="dl-opt" type="button">
         <span class="dl-ico">💻</span>
         <b>Windows 电脑</b>
-        <small>下载电脑版外壳 EXE · 17KB · 双击即玩</small>
+        <small>下载电脑版外壳 EXE · 96KB · 自带图标 · 建桌面快捷方式</small>
       </button>
     </div>
     <div id="dl-ios-tip" class="dl-tip" hidden>
