@@ -35,7 +35,7 @@
                             devId: _q.get('devid') || '', devName: _q.get('devname') || '' };
     } catch (e) {}
   })();
-  var BUILD = 'W19.102 2027-01-02 12:30';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
+  var BUILD = 'W19.103 2027-01-02 13:05';   // S2：W19.41 仅曼信登录+新号覆盖云端 / W19.42 与曼信好友消息互通 / W19.43 正式服曼信登录同步生效   // S2测试服：跨年公共大厅撤离即离场+清理幽灵队友(顶部队友卡/小地图绿点)+房主撤离自动移交下一位玩家   // W19.35：登录注册页改tab+头像仅注册页+登录后云端同步头像+图床URL设头像
   window.__BUILD = BUILD;
   /* 在保留原参数（如 sharecode）的前提下加/换 __v，确保强刷后分享链接不失效 */
   function withV() {
@@ -310,11 +310,12 @@
   .close-btn { flex:0 0 auto; min-width:44px; min-height:44px; border:1px solid #475569; border-radius:6px;
     background:#172033; color:var(--text); cursor:pointer; }
   .close-btn:hover { border-color:#94a3b8; background:#243047; }
-  .loot-layout { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px; padding:18px; }
+  .loot-layout { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:18px; padding:18px; align-items:start; }
   .loot-layout.bag-only { grid-template-columns:1fr; }
-  /* W16.51：局内装备栏（武器 / 护甲 / 背包 / 胸挂） */
-  /* W16.52：装备栏在滚动区内、跨满整行，放最顶上随内容一起滚 */
-  .gear-bar { grid-column:1 / -1; padding:0 0 2px; margin-bottom:-4px; }
+  /* W19.103：左右分栏 —— 左栏=容器，右栏=装备+安全箱+背包 */
+  .loot-right { display:flex; flex-direction:column; gap:14px; min-width:0; }
+  /* W16.51：局内装备栏（武器 / 护甲 / 背包 / 胸挂）—— 挪到右栏顶部 */
+  .gear-bar { padding:0 0 2px; margin-bottom:-4px; }
   .gear-bar-head { display:flex; align-items:baseline; gap:10px; margin-bottom:7px; }
   .gear-bar-head span { color:#cbd5e1; font-size:13px; font-weight:600; letter-spacing:.06em; }
   .gear-bar-head small { color:var(--muted); font-size:11px; }
@@ -1766,7 +1767,9 @@
     .settlement-actions { padding:0 14px 16px; }
     #loot-overlay { padding:10px; align-items:flex-start; }
     .loot-window { max-height:calc(100dvh - 20px); }
-    .loot-layout { grid-template-columns:1fr; padding:12px; gap:16px; }
+    /* W19.103：窄屏也保持左容器/右装备背包两栏 */
+    .loot-layout { grid-template-columns:repeat(2, minmax(0,1fr)); padding:10px; gap:12px; }
+    .loot-right { gap:10px; }
     .loot-header { padding:12px; }
     .loot-header h1 { font-size:16px; }
     .gear-bar { padding:0 0 2px; }
@@ -1783,6 +1786,10 @@
   @media (max-width:360px) {
     .loot-layout { padding:8px; }
     .slot-grid { gap:4px; }
+  }
+  /* W19.103：极窄竖屏退回单列堆叠（假横屏 pl-rotated 仍强制两栏） */
+  @media (max-width:480px) and (orientation:portrait) {
+    .loot-layout { grid-template-columns:1fr; }
   }
   @media (prefers-reduced-motion:reduce) {
     *, *::before, *::after { transition:none !important; }
@@ -1879,15 +1886,17 @@
       <button id="loot-close" class="close-btn" type="button" aria-label="关闭搜刮界面">关闭</button>
     </header>
     <div id="loot-layout" class="loot-layout">
-      <!-- W16.51：局内装备栏 —— 放在滚动区最顶部，随内容一起滚动，不挡住下面 -->
+      <!-- W19.103：左右分栏 —— 左=容器内容，右=当前装备+安全箱+背包 -->
+      <section id="container-panel" aria-label="容器物品">
+      <div class="panel-heading"><h2 id="container-title">容器</h2><span id="container-meta" class="panel-meta"></span><button id="take-all-btn" class="mini-btn" type="button">全部拿取</button></div>
+      <div id="container-grid" class="slot-grid"></div>
+    </section>
+    <div class="loot-right">
+      <!-- W16.51：局内装备栏 —— 放在右栏顶部 -->
       <div class="gear-bar">
         <div class="gear-bar-head"><span>当前装备</span><small>点装备格卸下 · 点背包里的装备可替换</small></div>
         <div id="gear-slots" class="gear-slots"></div>
       </div>
-      <section id="container-panel" aria-label="容器物品">
-        <div class="panel-heading"><h2 id="container-title">容器</h2><span id="container-meta" class="panel-meta"></span><button id="take-all-btn" class="mini-btn" type="button">全部拿取</button></div>
-        <div id="container-grid" class="slot-grid"></div>
-      </section>
       <section aria-label="背包物品">
         <!-- S1：安全箱默认 2 格，商店可购买 4/6/9 格 -->
         <div class="panel-heading safebox-heading"><h2>安全箱 <span id="safebox-cap" class="panel-meta">2 格</span></h2><span class="panel-meta">阵亡不掉落 · 把物品拖进来即可保存</span></div>
@@ -1896,6 +1905,7 @@
         <div id="bag-grid" class="slot-grid"></div>
       </section>
     </div>
+  </div>
     <div class="item-detail"><div id="item-detail">将鼠标移到物品上，或点击物品查看详情。</div>
       <div class="detail-actions">
         <button id="equip-btn" class="mini-btn" type="button" disabled>装备</button>
